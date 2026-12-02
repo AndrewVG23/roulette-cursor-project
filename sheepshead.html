@@ -98,7 +98,7 @@
       align-items: center;
       gap: 0.35rem;
       min-width: 0;
-      flex: 1 1 16rem;
+      flex: 1 1 18rem;
     }
     .join input {
       min-width: 0;
@@ -523,6 +523,7 @@
       .coach { grid-column: 1; grid-row: 2; max-height: 2.7rem; overflow: hidden; }
       .status, .tip { white-space: nowrap; text-overflow: ellipsis; }
       .actions { grid-column: 1; grid-row: 3; }
+      .actions [data-act="text"] { flex: 1 1 100%; }
       .seat.s0 {
         width: max-content;
         max-width: 72%;
@@ -855,6 +856,8 @@
         gap: 0.55rem;
       }
       .controls.is-open .menu-panel { display: flex; }
+      .menu-panel .join { flex-direction: column; align-items: stretch; flex-basis: 100%; }
+      .menu-panel .join .btn { width: 100%; }
       .controls.is-open #menuChrome {
         display: flex;
         flex-direction: column;
@@ -947,7 +950,7 @@
     <label class="join" id="joinLine" hidden>
       <span class="chip-label">Table</span>
       <input id="joinUrl" type="text" readonly spellcheck="false" aria-label="Table link">
-      <button class="btn" id="copyJoin" type="button">Copy</button>
+      <button class="btn primary" id="copyJoin" type="button" data-act="text">Text the link</button>
     </label>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
@@ -2966,18 +2969,25 @@ function showJoin(url) {
   const input = document.getElementById('joinUrl');
   if (create) create.hidden = true;
   if (line) line.hidden = false;
-  if (input) input.value = url;
+  if (input) {
+    input.value = url;
+    requestAnimationFrame(() => { input.scrollLeft = input.scrollWidth; });
+  }
 }
 
 function paintNetActions() {
   if (!netMode) return;
+  if (phase === 'lobby') {
+    const deal = mySeat === 0 ? '<button class="btn" type="button" data-act="deal">Deal</button>' : '';
+    setActions(`<button class="btn primary" type="button" data-act="text">Text the link</button>${deal}`);
+    return;
+  }
   if (mySeat == null) {
     setActions('');
     return;
   }
-  if ((phase === 'lobby' || phase === 'done') && mySeat === 0) {
-    const label = phase === 'done' ? 'Next hand' : 'Deal';
-    setActions(`<button class="btn primary" type="button" data-act="deal">${label}</button>`);
+  if (phase === 'done' && mySeat === 0) {
+    setActions('<button class="btn primary" type="button" data-act="deal">Next hand</button>');
     return;
   }
   if (phase === 'bid' && toAct === mySeat) {
@@ -3018,7 +3028,7 @@ function coachNet() {
   if (phase === 'lobby') {
     coach(
       mySeat === 0
-        ? 'Share the table link. Press Deal. Empty seats play themselves.'
+        ? 'Text the link, then press Deal. Empty seats play themselves.'
         : 'Waiting for the host to deal. Empty seats play themselves.',
       OPEN_TIP
     );
@@ -3146,6 +3156,10 @@ function applyNetState(view) {
 }
 
 function onNetClick(event) {
+  if (event.target.closest('[data-act="text"]')) {
+    textTableLink();
+    return;
+  }
   const stakeBtn = event.target.closest('[data-stake]');
   if (stakeBtn) {
     if (mySeat !== 0 || (phase !== 'lobby' && phase !== 'done') || !netSend) return;
@@ -3166,9 +3180,9 @@ function onNetClick(event) {
 
 function bootNet() {
   showJoin(`${location.origin}/sheepshead/r/${netRoomId}`);
-  note = 'Joining the table.';
-  tip = 'The link in the bar is this table. Send it to a friend.';
-  setActions('');
+  note = 'Text the link to the people you want at this table.';
+  tip = 'The message already has the table link. Send it, then deal when they are here.';
+  setActions('<button class="btn primary" type="button" data-act="text">Text the link</button>');
   render();
   const table = openTable(netRoomId, {
     token: playerToken(netRoomId),
@@ -3182,6 +3196,21 @@ function bootNet() {
   netSend = table.send;
 }
 
+function tableLink() {
+  const input = document.getElementById('joinUrl');
+  if (input && input.value) return input.value;
+  return `${location.origin}${location.pathname}`;
+}
+
+function textTableLink() {
+  const url = tableLink();
+  const link = document.createElement('a');
+  link.href = `sms:?&body=${encodeURIComponent(`Join my sheepshead table ${url}`)}`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
 document.getElementById('createTable').addEventListener('click', async () => {
   const button = document.getElementById('createTable');
   button.disabled = true;
@@ -3193,16 +3222,6 @@ document.getElementById('createTable').addEventListener('click', async () => {
     note = 'Could not create a table.';
     tip = 'Stay on this page to play alone, and try the table again in a moment.';
     render();
-  }
-});
-
-document.getElementById('copyJoin').addEventListener('click', async () => {
-  const input = document.getElementById('joinUrl');
-  try {
-    await navigator.clipboard.writeText(input.value);
-  } catch (_) {
-    input.focus();
-    input.select();
   }
 });
 
