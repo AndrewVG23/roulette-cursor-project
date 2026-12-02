@@ -113,7 +113,7 @@
       position: absolute;
       display: flex;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: space-between;
       gap: 0.35rem;
       width: 28%;
       max-width: 168px;
@@ -142,9 +142,19 @@
     @keyframes your-turn {
       50% { box-shadow: 0 0 0 5px rgba(232,200,120,.9); }
     }
-    .seat-name { min-width: 0; flex: 0 1 auto; }
-    .seat-play { flex: 0 0 auto; margin-left: 0.2rem; display: flex; }
-    .seat-play .card { width: 36px; height: 50px; font-size: 0.72rem; border-radius: 6px; }
+    .seat-name { min-width: 0; }
+    .trick-card {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+    }
+    .trick-card .card { width: 58px; height: 82px; font-size: 1.05rem; border-radius: 8px; }
+    .trick-card.t0 { left: 50%; top: 68%; }
+    .trick-card.t1 { left: 22%; top: 48%; }
+    .trick-card.t2 { left: 30%; top: 28%; }
+    .trick-card.t3 { left: 70%; top: 28%; }
+    .trick-card.t4 { left: 78%; top: 48%; }
     .seat strong { display: block; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .seat-tags { color: #d7c9aa; }
     .seat-pts {
@@ -153,7 +163,6 @@
       font-size: 1.85rem;
       line-height: 1;
       color: #e8c878;
-      margin-left: auto;
     }
     .middle {
       position: absolute;
@@ -231,7 +240,7 @@
     .called {
       position: absolute;
       left: 50%;
-      top: 0.2rem;
+      top: 16%;
       z-index: 3;
       transform: translateX(-50%);
       display: flex;
@@ -249,9 +258,9 @@
       text-transform: uppercase;
     }
     .called .card {
-      width: 34px;
-      height: 48px;
-      font-size: 0.8rem;
+      width: 52px;
+      height: 74px;
+      font-size: 1rem;
       box-shadow: 0 0 0 2px #e8c878;
     }
     .trick {
@@ -297,8 +306,15 @@
       .seat.s3 { right: 0; }
       .seat strong { font-size: 0.78rem; }
       .seat-pts { font-size: 1.05rem; }
-      .seat-play .card { width: 24px; height: 34px; font-size: 0.6rem; }
-      .middle { width: min(156px, 38%); top: 54%; gap: 0.12rem; padding: 0.15rem 0.12rem 0.2rem; }
+      .trick-card .card { width: 52px; height: 68px; font-size: 1rem; }
+      .trick-card.t0 { top: 78%; }
+      .trick-card.t1 { left: 22%; top: 52%; }
+      .trick-card.t2 { left: 30%; top: 24%; }
+      .trick-card.t3 { left: 70%; top: 24%; }
+      .trick-card.t4 { left: 78%; top: 52%; }
+      .called { top: 18%; }
+      .called .card { width: 42px; height: 58px; font-size: 0.85rem; }
+      .middle { width: min(132px, 34%); top: 54%; gap: 0.12rem; padding: 0.15rem 0.12rem 0.2rem; }
       .trick { gap: 0.12rem; }
       .score-num { font-size: 1.25rem; }
       .score-kicker { font-size: 0.6rem; letter-spacing: .08em; }
@@ -532,9 +548,7 @@ function seatMarkup(seat) {
   const live = handLive();
   const points = live ? `<b class="seat-pts">${S.handPoints(taken[seat])}</b>` : '';
   const tags = seatTags(seat) || (live ? '' : 'waiting');
-  const play = trick.find((item) => item.seat === seat);
-  const card = play ? `<div class="seat-play">${cardFace(play.card)}</div>` : '';
-  return `<div class="seat-name"><strong>${NAMES[seat]}</strong><span class="seat-tags">${tags}</span></div>${card}${points}`;
+  return `<div class="seat-name"><strong>${NAMES[seat]}</strong><span class="seat-tags">${tags}</span></div>${points}`;
 }
 
 function scoreMarkup() {
@@ -569,7 +583,9 @@ function render() {
     const turn = toAct === seat ? ' is-turn' : '';
     const you = seat === YOU ? ' you' : '';
     return `<div class="seat s${seat}${you}${turn}">${seatMarkup(seat)}</div>`;
-  }).join('');
+  }).join('') + trick.map((play) => (
+    `<div class="trick-card t${play.seat}">${cardFace(play.card)}</div>`
+  )).join('');
   if (calledAce && !alone) {
     calledEl.hidden = false;
     calledEl.innerHTML = `<span class="called-kicker">Called</span>${cardFace({ rank: 'A', suit: calledAce })}`;
