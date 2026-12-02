@@ -60,7 +60,9 @@ export function assignDeck(order, codes, rng = Math.random) {
 
 async function gbifSearch(params) {
   const query = new URLSearchParams({ datasetKey: BACKBONE, ...params });
-  const res = await fetch(`${SEARCH}?${query}`);
+  let signal;
+  try { signal = AbortSignal.timeout(8000); } catch (_) { signal = undefined; }
+  const res = await fetch(`${SEARCH}?${query}`, signal ? { signal } : undefined);
   if (!res.ok) throw new Error(`GBIF ${res.status}`);
   return res.json();
 }
@@ -120,12 +122,16 @@ export function listOrders() {
 export async function sampleOrderSpecies(orderKey, n = 32, rng = Math.random) {
   const maxOffset = WINDOW - PAGE;
   const offset = Math.floor(rng() * (maxOffset + 1));
-  const [sample, anchor] = await Promise.all([
-    speciesPage(orderKey, offset).catch(() => []),
-    speciesPage(orderKey, 0).catch(() => [])
-  ]);
-  const rows = shuffle(sample, rng).concat(shuffle(anchor, rng));
-  return binomialsFromRows(rows, n);
+  const jobs = [
+    speciesPage(orderKey, 0).catch(() => []),
+    speciesPage(orderKey, offset).catch(() => [])
+  ];
+  const tagged = jobs.map((job, index) => job.then((rows) => ({ index, rows })));
+  const first = await Promise.race(tagged);
+  const early = binomialsFromRows(shuffle(first.rows, rng), n);
+  if (early.length >= n) return early;
+  const other = await tagged[1 - first.index];
+  return binomialsFromRows(shuffle(other.rows, rng).concat(shuffle(first.rows, rng)), n);
 }
 
 export function cacheThumbs(map) {

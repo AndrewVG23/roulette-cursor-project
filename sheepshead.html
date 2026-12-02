@@ -435,6 +435,8 @@
       display: block;
       padding: 0;
       overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
     }
     .pip {
       position: absolute;
@@ -1065,22 +1067,29 @@ function paintPictures() {
   }
 }
 
+function rememberLater(name, url) {
+  const key = `${name}\n${url}`;
+  if (warmImages.has(key)) return;
+  warmImages.set(key, setTimeout(() => {
+    retainPhoto(name, url).then((local) => {
+      if (local && images[name] === url) {
+        images[name] = local;
+        paintPictures();
+      }
+    }).catch(() => {});
+  }, 700));
+}
+
 function startImageFetches(found) {
   for (const [name, url] of Object.entries(found || {})) {
-    if (!name || !url || warmImages.has(url)) continue;
+    if (!name || !url) continue;
     if (String(url).startsWith('blob:')) {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = url;
-      warmImages.set(url, img);
+      images[name] = url;
       continue;
     }
-    if (images[name] === url) delete images[name];
-    warmImages.set(url, retainPhoto(name, url).then((local) => {
-      images[name] = local || url;
-      paintPictures();
-      return images[name];
-    }));
+    if (String(images[name] || '').startsWith('blob:')) continue;
+    images[name] = url;
+    rememberLater(name, url);
   }
   paintPictures();
 }
@@ -1107,56 +1116,52 @@ async function searchMisses(names, generation) {
   if (workers > 0) await Promise.all(Array.from({ length: workers }, () => worker()));
 }
 
-async function loadPictures() {
-  const generation = ++themeGeneration;
-  let markReady = () => {};
-  picturesReady = new Promise((resolve) => { markReady = resolve; });
-  try {
-    const assigned = [...new Set(Object.values(theme.assign))].filter(Boolean);
-    let stored = {};
-    try {
-      stored = await urlsFor(assigned);
-    } catch (_) {
-      stored = {};
-    }
-    if (generation === themeGeneration) {
-      for (const [name, url] of Object.entries(stored)) {
-        if (url) images[name] = url;
-      }
-      if (Object.keys(stored).length) paintPictures();
-    }
-  } finally {
-    markReady();
-  }
+function showThumbs(found, generation) {
   if (generation !== themeGeneration) return;
-  const names = [...new Set(Object.values(theme.assign))].filter(Boolean);
-  const ready = {};
-  const pending = [];
-  for (const name of names) {
-    const url = images[name] || cachedThumb(name);
-    if (url) {
-      if (!images[name]) images[name] = url;
-      ready[name] = url;
-    } else pending.push(name);
+  const visible = {};
+  for (const [name, url] of Object.entries(found || {})) {
+    if (!name || !url) continue;
+    if (String(images[name] || '').startsWith('blob:')) continue;
+    visible[name] = url;
   }
-  if (Object.keys(ready).length) startImageFetches(ready);
+  if (Object.keys(visible).length) startImageFetches(visible);
+}
+
+function loadPictures() {
+  const generation = ++themeGeneration;
+  picturesReady = Promise.resolve();
+  const names = [...new Set(Object.values(theme.assign))].filter(Boolean);
+  const cached = {};
+  for (const name of names) {
+    const url = cachedThumb(name);
+    if (url) cached[name] = url;
+  }
+  showThumbs(cached, generation);
+  urlsFor(names).then((stored) => {
+    if (generation !== themeGeneration) return;
+    let painted = false;
+    for (const [name, url] of Object.entries(stored || {})) {
+      if (!url) continue;
+      images[name] = url;
+      painted = true;
+    }
+    if (painted) paintPictures();
+  }).catch(() => {});
+  const pending = names.filter((name) => !cached[name]);
   if (!pending.length) {
-    if (generation === themeGeneration) saveTheme();
+    saveTheme();
     return;
   }
-  let found = {};
-  try {
-    found = await wikiPageImageThumbs(pending, (chunk) => {
-      keepThumbs(chunk);
-      if (generation === themeGeneration) startImageFetches(chunk);
-    });
-  } catch (_) {
-    found = {};
-  }
-  if (generation !== themeGeneration) return;
-  const missed = pending.filter((name) => !found[name] && !images[name]);
-  if (missed.length) await searchMisses(missed, generation);
-  if (generation === themeGeneration) saveTheme();
+  wikiPageImageThumbs(pending, (chunk) => {
+    keepThumbs(chunk);
+    showThumbs(chunk, generation);
+  }).then((found) => {
+    if (generation !== themeGeneration) return null;
+    const missed = pending.filter((name) => !found[name] && !String(images[name] || '').startsWith('blob:'));
+    return missed.length ? searchMisses(missed, generation) : null;
+  }).then(() => {
+    if (generation === themeGeneration) saveTheme();
+  }).catch(() => {});
 }
 
 document.addEventListener('error', (event) => {
@@ -1176,7 +1181,9 @@ function escapeText(value) {
 function cardInner(card) {
   const name = theme.assign[S.cardCode(card)] || '';
   const src = images[name];
-  const picture = src ? `<img src="${escapeText(src)}" alt="">` : '<span class="life-ph"></span>';
+  const picture = src
+    ? `<img src="${escapeText(src)}" alt="" decoding="async" fetchpriority="high">`
+    : '<span class="life-ph"></span>';
   const pip = (corner) => `<span class="pip ${corner}"><b>${card.rank}</b><i>${GLYPH[card.suit]}</i></span>`;
   return `${pip('tl')}<span class="face">${picture}<em>${escapeText(name)}</em></span>${pip('br')}`;
 }
@@ -1826,19 +1833,75 @@ function closeSpeciesReader() {
   }
 }
 
-function onSpeciesFaceClick(event) {
-  const face = event.target instanceof Element ? event.target.closest('.face') : null;
-  if (!face) return;
-  const host = face.closest('[data-species]');
-  if (!host || host.closest('#called, #speciesReader')) return;
+const CARD_HOLD_MS = 280;
+let cardHold = 0;
+
+function speciesNameFrom(event) {
+  const host = event.target instanceof Element ? event.target.closest('[data-species]') : null;
+  if (!host || host.closest('#called, #speciesReader')) return '';
   const name = host.dataset.species || '';
-  if (!isBinomial(name)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  openSpeciesReader(name);
+  return isBinomial(name) ? name : '';
 }
 
-document.addEventListener('click', onSpeciesFaceClick, true);
+function heldCard(event) {
+  const btn = event.target instanceof Element
+    ? event.target.closest('[data-act="card"], [data-act="ace"]')
+    : null;
+  if (!btn || btn.closest('#speciesReader, #called')) return null;
+  return btn;
+}
+
+function selectLocalCard(act, code, ace) {
+  if (!waiter) return;
+  if (waiter.kind === 'bury' && act === 'card') {
+    if (buryPick.has(code)) buryPick.delete(code);
+    else if (buryPick.size < 2) buryPick.add(code);
+    const buryBtn = document.querySelector('[data-act="bury"]');
+    if (buryBtn) buryBtn.disabled = buryPick.size !== 2;
+    render();
+  } else if (waiter.kind === 'call' && act === 'ace') answer({ alone: false, ace });
+  else if (waiter.kind === 'play' && act === 'card') {
+    const card = S.cardFromCode(code);
+    const legal = S.legalPlays(hands[YOU], trick[0] && trick[0].card);
+    if (legal.some((item) => S.cardCode(item) === code)) answer(card);
+  }
+}
+
+function selectNetCard(act, code, ace) {
+  if (!netSend || mySeat == null) return;
+  if (act === 'card' && phase === 'bury' && toAct === mySeat) {
+    if (buryPick.has(code)) buryPick.delete(code);
+    else if (buryPick.size < 2) buryPick.add(code);
+    render();
+    paintNetActions();
+  } else if (act === 'ace' && phase === 'call' && toAct === mySeat) {
+    netSend({ type: 'call', alone: false, ace });
+  } else if (act === 'card' && phase === 'play' && toAct === mySeat) {
+    const legal = S.legalPlays(hands[mySeat] || [], trick[0] && trick[0].card);
+    if (legal.some((item) => S.cardCode(item) === code)) netSend({ type: 'play', code });
+  }
+}
+
+function queueCardSelect(btn) {
+  const act = btn.dataset.act;
+  const code = btn.dataset.code || '';
+  const ace = btn.dataset.ace || '';
+  clearTimeout(cardHold);
+  cardHold = setTimeout(() => {
+    cardHold = 0;
+    if (netMode) selectNetCard(act, code, ace);
+    else selectLocalCard(act, code, ace);
+  }, CARD_HOLD_MS);
+}
+
+document.addEventListener('dblclick', (event) => {
+  const name = speciesNameFrom(event);
+  if (!name) return;
+  clearTimeout(cardHold);
+  cardHold = 0;
+  event.preventDefault();
+  openSpeciesReader(name);
+});
 document.getElementById('speciesReader').addEventListener('click', (event) => {
   if (event.target instanceof Element && event.target.closest('[data-close]')) closeSpeciesReader();
 });
@@ -1851,6 +1914,11 @@ document.addEventListener('keydown', (event) => {
 });
 
 document.body.addEventListener('click', (event) => {
+  const card = heldCard(event);
+  if (card) {
+    queueCardSelect(card);
+    return;
+  }
   if (netMode) {
     onNetClick(event);
     return;
@@ -1871,22 +1939,10 @@ document.body.addEventListener('click', (event) => {
   if (!btn || !waiter) return;
   const act = btn.dataset.act;
   if (waiter.kind === 'bid' && (act === 'pass' || act === 'pick')) answer(act);
-  else if (waiter.kind === 'bury' && act === 'card') {
-    const code = btn.dataset.code;
-    if (buryPick.has(code)) buryPick.delete(code);
-    else if (buryPick.size < 2) buryPick.add(code);
-    const buryBtn = document.querySelector('[data-act="bury"]');
-    if (buryBtn) buryBtn.disabled = buryPick.size !== 2;
-    render();
-  } else if (waiter.kind === 'bury' && act === 'bury' && buryPick.size === 2) {
+  else if (waiter.kind === 'bury' && act === 'bury' && buryPick.size === 2) {
     answer([...buryPick]);
   } else if (waiter.kind === 'call' && act === 'alone') answer({ alone: true, ace: null });
-  else if (waiter.kind === 'call' && act === 'ace') answer({ alone: false, ace: btn.dataset.ace });
-  else if (waiter.kind === 'play' && act === 'card') {
-    const card = S.cardFromCode(btn.dataset.code);
-    const legal = S.legalPlays(hands[YOU], trick[0] && trick[0].card);
-    if (legal.some((item) => S.cardCode(item) === S.cardCode(card))) answer(card);
-  } else if (waiter.kind === 'score' && act === 'score') answer();
+  else if (waiter.kind === 'score' && act === 'score') answer();
   else if (waiter.kind === 'next' && act === 'next') answer();
   else if (act === 'deal' && !busy) startHand();
 });
@@ -2426,21 +2482,10 @@ function onNetClick(event) {
   if (act === 'deal' && mySeat === 0 && (phase === 'lobby' || phase === 'done')) netSend({ type: 'deal' });
   else if (act === 'pass' && phase === 'bid' && toAct === mySeat) netSend({ type: 'bid', choice: 'pass' });
   else if (act === 'pick' && phase === 'bid' && toAct === mySeat) netSend({ type: 'bid', choice: 'pick' });
-  else if (act === 'card' && phase === 'bury' && toAct === mySeat) {
-    const code = btn.dataset.code;
-    if (buryPick.has(code)) buryPick.delete(code);
-    else if (buryPick.size < 2) buryPick.add(code);
-    render();
-    paintNetActions();
-  } else if (act === 'bury' && phase === 'bury' && toAct === mySeat && buryPick.size === 2) {
+  else if (act === 'bury' && phase === 'bury' && toAct === mySeat && buryPick.size === 2) {
     netSend({ type: 'bury', codes: [...buryPick] });
   } else if (act === 'alone' && phase === 'call' && toAct === mySeat) netSend({ type: 'call', alone: true, ace: null });
-  else if (act === 'ace' && phase === 'call' && toAct === mySeat) netSend({ type: 'call', alone: false, ace: btn.dataset.ace });
-  else if (act === 'card' && phase === 'play' && toAct === mySeat) {
-    const card = S.cardFromCode(btn.dataset.code);
-    const legal = S.legalPlays(hands[mySeat] || [], trick[0] && trick[0].card);
-    if (legal.some((item) => S.cardCode(item) === S.cardCode(card))) netSend({ type: 'play', code: S.cardCode(card) });
-  } else if (act === 'score' && phase === 'score') netSend({ type: 'score' });
+  else if (act === 'score' && phase === 'score') netSend({ type: 'score' });
 }
 
 function bootNet() {
