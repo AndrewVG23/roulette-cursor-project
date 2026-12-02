@@ -511,6 +511,10 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .menu-toggle { display: none; }
+    .menu-panel { display: contents; }
+    .menu-games { display: none; }
+    #menuChrome { display: none; }
     @media (max-width: 640px) {
       .felt { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; width: 100%; min-width: 0; height: 100%; min-height: 0; justify-items: stretch; }
       .dock { display: contents; }
@@ -777,6 +781,109 @@
       text-transform: uppercase;
       color: #6a5a40;
     }
+    @media (max-width: 720px) {
+      .game-logo,
+      .purse-hud-cluster,
+      .world-nav,
+      .board-chip,
+      .online-count,
+      .player-note,
+      .score-offer { display: none !important; }
+      body.has-game-logo > .app > .controls,
+      body.has-purse-hud > .app > .controls,
+      .controls {
+        position: fixed;
+        z-index: 60;
+        top: max(6px, env(safe-area-inset-top));
+        left: 50%;
+        right: auto;
+        width: max-content;
+        height: auto;
+        margin: 0;
+        padding: 0 !important;
+        border: 0;
+        background: transparent;
+        transform: translateX(-50%);
+        gap: 0;
+      }
+      .menu-toggle {
+        display: inline-flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        width: 42px;
+        height: 42px;
+        padding: 0 10px;
+        border-radius: 12px;
+        border: 1px solid rgba(238, 194, 97, 0.45);
+        background: rgba(12, 26, 21, 0.92);
+      }
+      .menu-toggle span {
+        display: block;
+        height: 2px;
+        border-radius: 1px;
+        background: #f7ead0;
+      }
+      .menu-panel {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 50%;
+        width: min(300px, calc(100vw - 16px));
+        max-height: calc(100dvh - 64px);
+        overflow: auto;
+        padding: 0.7rem;
+        border-radius: 14px;
+        border: 1px solid rgba(238, 194, 97, 0.28);
+        background: linear-gradient(180deg, rgba(20, 53, 40, 0.98), rgba(12, 26, 21, 0.98));
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+        transform: translateX(-50%);
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.55rem;
+      }
+      .controls.is-open .menu-panel { display: flex; }
+      .controls.is-open #menuChrome {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.45rem;
+      }
+      .menu-panel .game-logo {
+        display: block !important;
+        position: static !important;
+        height: 36px;
+        max-width: 180px;
+      }
+      .menu-panel .purse-hud-cluster {
+        display: flex !important;
+        position: static !important;
+        top: auto !important;
+        right: auto !important;
+        max-width: 100%;
+      }
+      .menu-panel .board-chip {
+        display: inline-flex !important;
+        position: static !important;
+        top: auto !important;
+        left: auto !important;
+      }
+      .menu-panel .spacer,
+      .menu-panel .chip-label { display: none; }
+      .menu-panel .chip-row { flex-wrap: wrap; }
+      .menu-panel .btn { width: 100%; }
+      .menu-panel .btn.chip { width: auto; flex: 1 1 0; }
+      .menu-panel #orderBtn { max-width: none; }
+      .menu-panel .join { flex-basis: auto; width: 100%; }
+      .controls.is-open .menu-games {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 0.75rem;
+        padding-top: 0.2rem;
+        border-top: 1px solid rgba(238, 194, 97, 0.22);
+      }
+      .menu-games a { color: #efbb49; font-weight: 700; font-size: 0.85rem; }
+    }
     @media (max-width: 640px) {
       .species-photo { height: 132px; }
       .species-map { height: 168px; }
@@ -807,6 +914,11 @@
 </details>
 <div class="app">
   <div class="controls" aria-label="Sheepshead controls">
+    <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="gameMenu" aria-label="Menu">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="menu-panel" id="gameMenu">
+    <div id="menuChrome"></div>
     <div class="chip-row" aria-label="Point value">
       <span class="chip-label">Point</span>
       <button class="btn chip" type="button" data-stake="1">$1</button>
@@ -827,6 +939,19 @@
     </label>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
+    <nav class="menu-games" aria-label="Cash 4 Copper games">
+      <a href="/">Night Drive</a>
+      <a href="/roulette">Roulette</a>
+      <a href="/craps">Craps</a>
+      <a href="/sheepshead">Sheepshead</a>
+      <a href="/burger">Night Shift Grill</a>
+      <a href="/liquor">Bottle Run</a>
+      <a href="/gas">Quik-Fill 64</a>
+      <a href="/hospital">Medication Time</a>
+      <a href="/coins">Bullion Desk</a>
+      <a href="/bank">Teller Window</a>
+    </nav>
+    </div>
   </div>
   <div class="felt">
     <div class="table">
@@ -2335,9 +2460,15 @@ document.getElementById('speciesReader').addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   const root = document.getElementById('speciesReader');
-  if (!root || root.hidden) return;
-  event.preventDefault();
-  closeSpeciesReader();
+  if (root && !root.hidden) {
+    event.preventDefault();
+    closeSpeciesReader();
+    return;
+  }
+  if (document.querySelector('.controls.is-open')) {
+    event.preventDefault();
+    setMenu(false);
+  }
 });
 
 document.body.addEventListener('click', (event) => {
@@ -2377,6 +2508,49 @@ document.body.addEventListener('click', (event) => {
 document.getElementById('helpBtn').addEventListener('click', () => {
   rulesEl.open = !rulesEl.open;
 });
+
+const menuToggle = document.getElementById('menuToggle');
+const menuPanel = document.getElementById('gameMenu');
+const controlsEl = menuToggle.closest('.controls');
+const menuQuery = window.matchMedia('(max-width: 720px)');
+
+function headerChrome() {
+  return [
+    document.getElementById('gameLogo'),
+    document.getElementById('boardChip'),
+    document.getElementById('purseHudCluster')
+  ].filter(Boolean);
+}
+
+function parkChrome(intoMenu) {
+  const slot = document.getElementById('menuChrome');
+  for (const node of headerChrome()) {
+    if (intoMenu) slot.append(node);
+    else document.body.append(node);
+  }
+}
+
+function setMenu(open) {
+  const show = Boolean(open && menuQuery.matches);
+  controlsEl.classList.toggle('is-open', show);
+  menuToggle.setAttribute('aria-expanded', show ? 'true' : 'false');
+  parkChrome(show);
+}
+
+menuToggle.addEventListener('click', () => {
+  setMenu(!controlsEl.classList.contains('is-open'));
+});
+menuPanel.addEventListener('click', (event) => {
+  const hit = event.target instanceof Element ? event.target.closest('a, button') : null;
+  if (!hit || hit.id === 'createTable' || hit.id === 'copyJoin' || hit.id === 'menuToggle') return;
+  setMenu(false);
+});
+document.addEventListener('click', (event) => {
+  if (!controlsEl.classList.contains('is-open')) return;
+  if (event.target instanceof Element && event.target.closest('.controls')) return;
+  setMenu(false);
+});
+menuQuery.addEventListener('change', () => setMenu(false));
 
 function holdsAce(cards, suit) {
   return cards.some((card) => card.rank === 'A' && card.suit === suit);
