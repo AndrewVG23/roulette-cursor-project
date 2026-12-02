@@ -1,92 +1,27 @@
-// A sheepshead deck themed as one class of life. Each of the 32 cards
-// carries a species from that class. Randomize picks a different class.
+// A sheepshead deck themed as one order of life. The 32 cards are species
+// drawn at random from the accepted species in that order.
 
-export const LIFE = [
-  {
-    name: 'Mammalia',
-    color: '#5b4fd6',
-    species: [
-      'Panthera leo', 'Panthera tigris', 'Panthera pardus', 'Acinonyx jubatus',
-      'Felis catus', 'Lynx rufus', 'Canis lupus', 'Vulpes vulpes',
-      'Ursus arctos', 'Ursus maritimus', 'Ailuropoda melanoleuca', 'Loxodonta africana',
-      'Equus caballus', 'Equus quagga', 'Giraffa camelopardalis', 'Hippopotamus amphibius',
-      'Ceratotherium simum', 'Sus scrofa', 'Bos taurus', 'Ovis aries',
-      'Odocoileus virginianus', 'Alces alces', 'Homo sapiens', 'Gorilla gorilla',
-      'Pan troglodytes', 'Macaca mulatta', 'Balaenoptera musculus', 'Orcinus orca',
-      'Tursiops truncatus', 'Castor canadensis', 'Sciurus carolinensis', 'Erethizon dorsatum'
-    ]
-  },
-  {
-    name: 'Aves',
-    color: '#3aa0e8',
-    species: [
-      'Haliaeetus leucocephalus', 'Aquila chrysaetos', 'Bubo virginianus', 'Corvus corax',
-      'Turdus migratorius', 'Cardinalis cardinalis', 'Sturnus vulgaris', 'Passer domesticus',
-      'Columba livia', 'Anas platyrhynchos', 'Branta canadensis', 'Cygnus olor',
-      'Ardea herodias', 'Pelecanus occidentalis', 'Spheniscus demersus', 'Aptenodytes forsteri',
-      'Struthio camelus', 'Gallus gallus', 'Meleagris gallopavo', 'Pavo cristatus',
-      'Falco peregrinus', 'Tyto alba', 'Dryobates pubescens', 'Apus apus',
-      'Hirundo rustica', 'Troglodytes aedon', 'Sialia sialis', 'Cyanocitta cristata',
-      'Pica hudsonia', 'Grus americana', 'Phoenicopterus ruber', 'Strix varia'
-    ]
-  },
-  {
-    name: 'Reptilia',
-    color: '#2ec4b6',
-    species: [
-      'Alligator mississippiensis', 'Crocodylus niloticus', 'Crocodylus porosus', 'Python bivittatus',
-      'Boa constrictor', 'Eunectes murinus', 'Pantherophis obsoletus', 'Crotalus atrox',
-      'Naja naja', 'Ophiophagus hannah', 'Morelia spilota', 'Agkistrodon contortrix',
-      'Thamnophis sirtalis', 'Natrix natrix', 'Varanus komodoensis', 'Iguana iguana',
-      'Anolis carolinensis', 'Chamaeleo calyptratus', 'Pogona vitticeps', 'Eublepharis macularius',
-      'Heloderma suspectum', 'Basiliscus basiliscus', 'Lacerta agilis', 'Sphenodon punctatus',
-      'Chelonia mydas', 'Caretta caretta', 'Terrapene carolina', 'Chelydra serpentina',
-      'Gopherus agassizii', 'Malaclemys terrapin', 'Chrysemys picta', 'Trachemys scripta'
-    ]
-  },
-  {
-    name: 'Amphibia',
-    color: '#7bd36a',
-    species: [
-      'Lithobates catesbeianus', 'Lithobates pipiens', 'Rana temporaria', 'Dryophytes cinereus',
-      'Dryophytes versicolor', 'Pseudacris crucifer', 'Bufo bufo', 'Anaxyrus americanus',
-      'Rhinella marina', 'Agalychnis callidryas', 'Dendrobates tinctorius', 'Phyllobates terribilis',
-      'Ceratophrys ornata', 'Xenopus laevis', 'Bombina orientalis', 'Alytes obstetricans',
-      'Scaphiopus holbrookii', 'Gastrophryne carolinensis', 'Osteopilus septentrionalis', 'Eleutherodactylus coqui',
-      'Ranoidea caerulea', 'Ambystoma tigrinum', 'Ambystoma mexicanum', 'Notophthalmus viridescens',
-      'Salamandra salamandra', 'Cryptobranchus alleganiensis', 'Andrias japonicus', 'Plethodon cinereus',
-      'Siren lacertina', 'Dicamptodon ensatus', 'Taricha granulosa', 'Triturus cristatus'
-    ]
-  },
-  {
-    name: 'Insecta',
-    color: '#e2c044',
-    species: [
-      'Apis mellifera', 'Danaus plexippus', 'Papilio glaucus', 'Bombyx mori',
-      'Manduca sexta', 'Vanessa cardui', 'Morpho menelaus', 'Attacus atlas',
-      'Limenitis archippus', 'Coccinella septempunctata', 'Harmonia axyridis', 'Lucanus cervus',
-      'Dynastes hercules', 'Goliathus goliatus', 'Photuris pennsylvanica', 'Periplaneta americana',
-      'Blattella germanica', 'Musca domestica', 'Drosophila melanogaster', 'Anopheles gambiae',
-      'Aedes aegypti', 'Culex pipiens', 'Formica rufa', 'Solenopsis invicta',
-      'Vespula vulgaris', 'Xylocopa virginica', 'Gryllus campestris', 'Schistocerca gregaria',
-      'Magicicada septendecim', 'Mantis religiosa', 'Forficula auricularia', 'Pediculus humanus'
-    ]
-  },
-  {
-    name: 'Actinopterygii',
-    color: '#e09a3e',
-    species: [
-      'Salmo salar', 'Oncorhynchus mykiss', 'Thunnus thynnus', 'Gadus morhua',
-      'Hippocampus kuda', 'Amphiprion ocellaris', 'Pterois volitans', 'Mola mola',
-      'Anguilla anguilla', 'Esox lucius', 'Micropterus salmoides', 'Cyprinus carpio',
-      'Carassius auratus', 'Danio rerio', 'Betta splendens', 'Xiphias gladius',
-      'Istiophorus platypterus', 'Katsuwonus pelamis', 'Clupea harengus', 'Scomber scombrus',
-      'Perca flavescens', 'Sander vitreus', 'Lepomis macrochirus', 'Ictalurus punctatus',
-      'Silurus glanis', 'Electrophorus electricus', 'Arapaima gigas', 'Oreochromis niloticus',
-      'Paracanthurus hepatus', 'Balistoides conspicillum', 'Diodon holocanthus', 'Pleuronectes platessa'
-    ]
+const BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
+const SEARCH = 'https://api.gbif.org/v1/species/search';
+const WINDOW = 100000;
+const BINOMIAL = /^[A-Z][a-z]+ [a-z]+$/;
+
+export function orderColor(name) {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 33 + ch.charCodeAt(0)) % 360;
+  return `hsl(${hash} 48% 42%)`;
+}
+
+export function pickOffsets(count, n, rng = Math.random) {
+  const span = Math.min(Math.max(count, 0), WINDOW);
+  const picks = new Set();
+  let tries = 0;
+  while (picks.size < Math.min(n, span) && tries < n * 30) {
+    picks.add(Math.floor(rng() * span));
+    tries += 1;
   }
-];
+  return [...picks];
+}
 
 function shuffle(list, rng) {
   const cards = list.slice();
@@ -99,13 +34,171 @@ function shuffle(list, rng) {
   return cards;
 }
 
-export function assignDeck(life, codes, rng = Math.random) {
-  const species = shuffle(life.species, rng);
+export function assignDeck(order, codes, rng = Math.random) {
+  const pool = order.species.length ? shuffle(order.species, rng) : [''];
   const assign = {};
   codes.forEach((code, index) => {
-    assign[code] = species[index % species.length];
+    assign[code] = pool[index % pool.length];
   });
-  return { className: life.name, color: life.color, assign };
+  return {
+    orderKey: order.key,
+    orderName: order.name,
+    color: order.color || orderColor(order.name || ''),
+    assign
+  };
+}
+
+async function gbifSearch(params) {
+  const query = new URLSearchParams({ datasetKey: BACKBONE, ...params });
+  const res = await fetch(`${SEARCH}?${query}`);
+  if (!res.ok) throw new Error(`GBIF ${res.status}`);
+  return res.json();
+}
+
+async function mapPool(items, limit, fn) {
+  const out = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      out[index] = await fn(items[index]);
+    }
+  }
+  const width = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: width }, () => worker()));
+  return out;
+}
+
+function binomial(row) {
+  const name = row && row.canonicalName;
+  return typeof name === 'string' && BINOMIAL.test(name) ? name : '';
+}
+
+async function speciesAt(taxonKey, offset) {
+  try {
+    const data = await gbifSearch({
+      rank: 'SPECIES',
+      status: 'ACCEPTED',
+      highertaxonKey: String(taxonKey),
+      limit: '1',
+      offset: String(offset)
+    });
+    return binomial(data.results && data.results[0]);
+  } catch (_) {
+    return '';
+  }
+}
+
+async function speciesCount(taxonKey) {
+  const data = await gbifSearch({
+    rank: 'SPECIES',
+    status: 'ACCEPTED',
+    highertaxonKey: String(taxonKey),
+    limit: '0'
+  });
+  return data.count || 0;
+}
+
+async function collectSpecies(taxonKey, count, n, rng) {
+  const names = new Set();
+  let round = 0;
+  while (names.size < Math.min(n, count) && round < 5) {
+    round += 1;
+    const need = Math.min(n, count) - names.size;
+    const found = await mapPool(pickOffsets(count, need + 6, rng), 6, (offset) => speciesAt(taxonKey, offset));
+    for (const name of found) {
+      if (name) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+async function listFamilies(orderKey) {
+  const families = [];
+  let offset = 0;
+  while (families.length < 3000) {
+    const data = await gbifSearch({
+      rank: 'FAMILY',
+      status: 'ACCEPTED',
+      highertaxonKey: String(orderKey),
+      limit: '1000',
+      offset: String(offset)
+    });
+    const rows = data.results || [];
+    for (const row of rows) {
+      if (row.key) families.push(row.key);
+    }
+    if (data.endOfRecords || !rows.length) break;
+    offset += rows.length;
+  }
+  return families;
+}
+
+async function sampleAcrossFamilies(orderKey, n, rng) {
+  const families = shuffle(await listFamilies(orderKey), rng);
+  const names = new Set();
+  for (let i = 0; i < families.length && names.size < n; i += 8) {
+    const batch = families.slice(i, i + 8);
+    const counts = await mapPool(batch, 4, (key) => speciesCount(key).catch(() => 0));
+    const jobs = [];
+    batch.forEach((key, index) => {
+      const count = counts[index];
+      if (!count) return;
+      for (const offset of pickOffsets(count, Math.min(4, n - names.size), rng)) {
+        jobs.push({ key, offset });
+      }
+    });
+    const found = await mapPool(jobs, 6, (job) => speciesAt(job.key, job.offset));
+    for (const name of found) {
+      if (name) names.add(name);
+    }
+  }
+  if (names.size < n) {
+    for (const name of await collectSpecies(orderKey, WINDOW, n - names.size, rng)) names.add(name);
+  }
+  return [...names].slice(0, n);
+}
+
+export async function listOrders() {
+  const rows = [];
+  let offset = 0;
+  while (rows.length < 20000) {
+    const data = await gbifSearch({
+      rank: 'ORDER',
+      status: 'ACCEPTED',
+      limit: '1000',
+      offset: String(offset)
+    });
+    const page = data.results || [];
+    for (const row of page) {
+      const name = row.canonicalName;
+      if (!row.key || !name || !/^[A-Z][A-Za-z-]+$/.test(name)) continue;
+      rows.push({ key: row.key, name, kingdom: row.kingdom || '' });
+    }
+    if (data.endOfRecords || !page.length) break;
+    offset += page.length;
+  }
+  const seen = new Map();
+  for (const row of rows) {
+    const hit = seen.get(row.name) || { count: 0 };
+    hit.count += 1;
+    seen.set(row.name, hit);
+  }
+  return rows
+    .map((row) => ({
+      key: row.key,
+      name: row.name,
+      label: seen.get(row.name).count > 1 && row.kingdom ? `${row.name} (${row.kingdom})` : row.name
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+export async function sampleOrderSpecies(orderKey, n = 32, rng = Math.random) {
+  const count = await speciesCount(orderKey);
+  if (!count) return [];
+  if (count > WINDOW) return sampleAcrossFamilies(orderKey, n, rng);
+  return (await collectSpecies(orderKey, count, n, rng)).slice(0, n);
 }
 
 async function summaryThumb(title) {

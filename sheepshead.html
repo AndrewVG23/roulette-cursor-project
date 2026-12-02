@@ -472,11 +472,9 @@
       background: repeating-linear-gradient(45deg, #6e2430, #6e2430 6px, #4a1822 6px, #4a1822 12px);
       color: transparent;
     }
-    #classBtn {
-      max-width: 9.5rem;
-      overflow: hidden;
+    #orderSelect {
+      max-width: 11rem;
       text-overflow: ellipsis;
-      white-space: nowrap;
     }
     @media (max-width: 640px) {
       .felt { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; width: 100%; min-width: 0; height: 100%; min-height: 0; justify-items: stretch; }
@@ -545,8 +543,10 @@
     </div>
     <div class="spacer"></div>
     <div class="chip-row" aria-label="Deck theme">
-      <span class="chip-label">Class</span>
-      <button class="btn" id="classBtn" type="button">Mammalia</button>
+      <span class="chip-label">Order</span>
+      <select class="btn" id="orderSelect" aria-label="Order of life" disabled>
+        <option>Loading orders</option>
+      </select>
     </div>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
@@ -588,7 +588,7 @@
 </div>
 <script type="module">
 import * as S from './sheepshead.js';
-import { LIFE, assignDeck, wikiThumb } from './sheepshead-life.js';
+import { assignDeck, listOrders, orderColor, sampleOrderSpecies, wikiThumb } from './sheepshead-life.js';
 
 const PEOPLE = ['Randy', 'John', 'Marla', 'Tom', 'Mike', 'Jane', 'Sandy', 'Dave', 'Henry', 'Paul', 'Emma', 'Matt', 'Andrew'];
 let NAMES = PEOPLE.slice(0, 5);
@@ -618,7 +618,7 @@ const tipTextEl = document.getElementById('tipText');
 const actionsEl = document.getElementById('actions');
 const handEl = document.getElementById('hand');
 const rulesEl = document.getElementById('rules');
-const classBtn = document.getElementById('classBtn');
+const orderSelect = document.getElementById('orderSelect');
 const CODES = S.buildDeck().map(S.cardCode);
 const THEME_KEY = 'sheepshead-life-theme';
 
@@ -649,10 +649,15 @@ let themeGeneration = 0;
 function loadTheme() {
   try {
     const data = JSON.parse(sessionStorage.getItem(THEME_KEY) || 'null');
-    const life = data && LIFE.find((item) => item.name === data.className);
-    if (!life || !data.assign || !CODES.every((code) => data.assign[code])) return null;
+    if (data == null || data.orderKey == null || !data.orderName || !data.assign) return null;
+    if (!CODES.every((code) => data.assign[code])) return null;
     Object.assign(images, data.images || {});
-    return { className: life.name, color: life.color, assign: data.assign };
+    return {
+      orderKey: data.orderKey,
+      orderName: data.orderName,
+      color: data.color || orderColor(data.orderName),
+      assign: data.assign
+    };
   } catch (_) {
     return null;
   }
@@ -661,26 +666,26 @@ function loadTheme() {
 function saveTheme() {
   try {
     sessionStorage.setItem(THEME_KEY, JSON.stringify({
-      className: theme.className,
+      orderKey: theme.orderKey,
+      orderName: theme.orderName,
+      color: theme.color,
       assign: theme.assign,
       images
     }));
   } catch (_) { /* ignore quota */ }
 }
 
-function useTheme(next) {
+function useTheme(next, persist = true) {
   theme = next;
-  classBtn.textContent = theme.className;
-  classBtn.setAttribute('aria-label', `Randomize the deck to another class of life. Now ${theme.className}.`);
+  if (next.orderKey != null && orderSelect.querySelector(`option[value="${next.orderKey}"]`)) {
+    orderSelect.value = String(next.orderKey);
+  }
+  orderSelect.setAttribute('aria-label', `Choose an order of life. Now ${theme.orderName}.`);
   document.documentElement.style.setProperty('--life', theme.color);
-  saveTheme();
+  if (persist && next.orderKey != null) saveTheme();
 }
 
-function randomizeClass() {
-  const others = LIFE.filter((item) => item.name !== theme.className);
-  const life = others[Math.floor(Math.random() * others.length)];
-  useTheme(assignDeck(life, CODES));
-  render();
+function paintCalledAces() {
   document.querySelectorAll('#actions [data-ace]').forEach((btn) => {
     const card = { rank: 'A', suit: btn.dataset.ace };
     const name = theme.assign[S.cardCode(card)] || '';
@@ -688,7 +693,55 @@ function randomizeClass() {
     btn.innerHTML = cardInner(card);
     btn.setAttribute('aria-label', `Call the ace of ${SUIT_NAME[card.suit]}, ${name}`);
   });
+}
+
+let orderGeneration = 0;
+
+async function applyOrder(order) {
+  const generation = ++orderGeneration;
+  orderSelect.disabled = true;
+  let species = [];
+  try {
+    species = await sampleOrderSpecies(order.key);
+  } catch (_) {
+    species = [];
+  }
+  if (generation !== orderGeneration) return;
+  useTheme(assignDeck({
+    key: order.key,
+    name: order.name,
+    color: orderColor(order.name),
+    species
+  }, CODES));
+  paintCalledAces();
+  render();
+  orderSelect.disabled = false;
   loadPictures();
+}
+
+async function initOrders() {
+  let orders = [];
+  try {
+    orders = await listOrders();
+  } catch (_) {
+    orders = [];
+  }
+  if (!orders.length) {
+    orderSelect.innerHTML = '<option>Orders unavailable</option>';
+    return;
+  }
+  orderSelect.innerHTML = orders.map((order) => (
+    `<option value="${order.key}">${escapeText(order.label)}</option>`
+  )).join('');
+  orderSelect.disabled = false;
+  const saved = theme.orderKey != null ? theme : null;
+  if (saved && orders.some((order) => order.key === saved.orderKey)) {
+    orderSelect.value = String(saved.orderKey);
+    orderSelect.setAttribute('aria-label', `Choose an order of life. Now ${saved.orderName}.`);
+    return;
+  }
+  const start = orders.find((order) => order.name === 'Carnivora' && order.label === 'Carnivora') || orders[0];
+  await applyOrder(start);
 }
 
 function paintPictures() {
@@ -746,9 +799,15 @@ function cardInner(card) {
   return `${pip('tl')}<span class="face">${picture}<em>${escapeText(name)}</em></span>${pip('br')}`;
 }
 
-useTheme(loadTheme() || assignDeck(LIFE[0], CODES, () => 0));
-loadPictures();
-classBtn.addEventListener('click', () => randomizeClass());
+theme = loadTheme() || assignDeck({ key: null, name: '…', species: [] }, CODES, () => 0);
+document.documentElement.style.setProperty('--life', theme.color);
+if (theme.orderKey != null) loadPictures();
+orderSelect.addEventListener('change', () => {
+  const option = orderSelect.selectedOptions[0];
+  const label = option ? option.textContent : '';
+  applyOrder({ key: Number(orderSelect.value), name: label.replace(/ \([^)]+\)$/, '') });
+});
+initOrders();
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function money(n) {
