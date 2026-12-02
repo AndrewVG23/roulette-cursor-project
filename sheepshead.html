@@ -295,7 +295,8 @@
       font-size: 0.68rem;
       margin-right: 0.35rem;
     }
-    .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; align-items: center; }
+    .actions .card { width: 54px; height: 76px; }
     .hand { display: flex; flex-wrap: nowrap; gap: 0.35rem; justify-content: center; }
     @media (max-width: 720px) {
       .app { height: 100dvh; max-height: 100dvh; overflow: hidden; }
@@ -353,6 +354,7 @@
       .btn.chip { min-width: 36px; padding: 0 0.4rem; }
     }
     .card {
+      position: relative;
       width: 72px;
       height: 102px;
       border-radius: 10px;
@@ -362,8 +364,54 @@
       font-weight: 800;
       font-size: 1.2rem;
       display: inline-flex;
+      align-items: stretch;
+      justify-content: stretch;
+      padding: 0;
+      overflow: hidden;
+    }
+    .pip {
+      position: absolute;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
+      line-height: 0.85;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .pip b, .pip i { display: block; font-style: normal; }
+    .pip i { font-size: 0.9em; }
+    .pip.tl { top: 2px; left: 3px; }
+    .pip.br { right: 3px; bottom: 2px; transform: rotate(180deg); }
+    .face {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 1px;
+      padding: 14px 3px 12px;
+    }
+    .face img, .life-ph {
+      width: 74%;
+      height: 46%;
+      object-fit: cover;
+      border-radius: 4px;
+      background: var(--life, #5b4fd6);
+    }
+    .life-ph { display: block; }
+    .face em {
+      font-style: italic;
+      font-weight: 650;
+      font-size: 8px;
+      line-height: 1.05;
+      text-align: center;
+      max-width: 100%;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
     .card.red { color: #9d1c2b; }
     .card.trump { box-shadow: inset 0 0 0 2px #c6a15a; }
@@ -373,8 +421,19 @@
       background: repeating-linear-gradient(45deg, #6e2430, #6e2430 6px, #4a1822 6px, #4a1822 12px);
       color: transparent;
     }
+    #classBtn {
+      max-width: 9.5rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     @media (max-width: 640px) {
-      .card { width: 42px; height: 58px; font-size: 0.85rem; }
+      .card { width: 50px; height: 70px; }
+      .actions .card { width: 44px; height: 60px; }
+      .pip { font-size: 8px; }
+      .face { padding: 11px 2px 9px; }
+      .face em { font-size: 6.5px; }
+      .trick-card .card, .called .card { width: 48px; height: 64px; }
       .trick .card { width: 22px; height: 32px; font-size: 0.62rem; border-radius: 5px; }
       .play { font-size: 0.62rem; gap: 0; }
     }
@@ -417,6 +476,10 @@
       <button class="btn chip" type="button" data-stake="100">$100</button>
     </div>
     <div class="spacer"></div>
+    <div class="chip-row" aria-label="Deck theme">
+      <span class="chip-label">Class</span>
+      <button class="btn" id="classBtn" type="button">Mammalia</button>
+    </div>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
   </div>
@@ -455,6 +518,7 @@
 </div>
 <script type="module">
 import * as S from './sheepshead.js';
+import { LIFE, assignDeck, wikiThumb } from './sheepshead-life.js';
 
 const NAMES = ['You', 'Greta', 'Otto', 'Helen', 'Frank'];
 const SUIT_NAME = { c: 'clubs', s: 'spades', h: 'hearts', d: 'diamonds' };
@@ -472,6 +536,9 @@ const tipTextEl = document.getElementById('tipText');
 const actionsEl = document.getElementById('actions');
 const handEl = document.getElementById('hand');
 const rulesEl = document.getElementById('rules');
+const classBtn = document.getElementById('classBtn');
+const CODES = S.buildDeck().map(S.cardCode);
+const THEME_KEY = 'sheepshead-life-theme';
 
 let stake = 5;
 let dealer = 2;
@@ -493,6 +560,113 @@ let waiter = null;
 let buryPick = new Set();
 let note = 'Deal. You get six cards, and two more sit face down.';
 let tip = OPEN_TIP;
+const images = {};
+let theme = null;
+let themeGeneration = 0;
+
+function loadTheme() {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(THEME_KEY) || 'null');
+    const life = data && LIFE.find((item) => item.name === data.className);
+    if (!life || !data.assign || !CODES.every((code) => data.assign[code])) return null;
+    Object.assign(images, data.images || {});
+    return { className: life.name, color: life.color, assign: data.assign };
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveTheme() {
+  try {
+    sessionStorage.setItem(THEME_KEY, JSON.stringify({
+      className: theme.className,
+      assign: theme.assign,
+      images
+    }));
+  } catch (_) { /* ignore quota */ }
+}
+
+function useTheme(next) {
+  theme = next;
+  classBtn.textContent = theme.className;
+  classBtn.setAttribute('aria-label', `Randomize the deck to another class of life. Now ${theme.className}.`);
+  document.documentElement.style.setProperty('--life', theme.color);
+  saveTheme();
+}
+
+function randomizeClass() {
+  const others = LIFE.filter((item) => item.name !== theme.className);
+  const life = others[Math.floor(Math.random() * others.length)];
+  useTheme(assignDeck(life, CODES));
+  render();
+  document.querySelectorAll('#actions [data-ace]').forEach((btn) => {
+    const card = { rank: 'A', suit: btn.dataset.ace };
+    const name = theme.assign[S.cardCode(card)] || '';
+    btn.dataset.species = name;
+    btn.innerHTML = cardInner(card);
+    btn.setAttribute('aria-label', `Call the ace of ${SUIT_NAME[card.suit]}, ${name}`);
+  });
+  loadPictures();
+}
+
+function paintPictures() {
+  document.querySelectorAll('[data-species]').forEach((el) => {
+    const url = images[el.dataset.species];
+    if (!url || el.querySelector('img')) return;
+    const placeholder = el.querySelector('.life-ph');
+    if (!placeholder) return;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = url;
+    placeholder.replaceWith(img);
+  });
+}
+
+async function loadPictures() {
+  const generation = ++themeGeneration;
+  const names = [...new Set(Object.values(theme.assign))].filter((name) => !images[name]);
+  let index = 0;
+  async function worker() {
+    while (index < names.length) {
+      const name = names[index];
+      index += 1;
+      const url = await wikiThumb(name);
+      if (generation !== themeGeneration) return;
+      if (url) {
+        images[name] = url;
+        paintPictures();
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (generation === themeGeneration) saveTheme();
+}
+
+document.addEventListener('error', (event) => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || !img.closest('.face')) return;
+  const placeholder = document.createElement('span');
+  placeholder.className = 'life-ph';
+  img.replaceWith(placeholder);
+}, true);
+
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+}
+
+function cardInner(card) {
+  const name = theme.assign[S.cardCode(card)] || '';
+  const src = images[name];
+  const picture = src ? `<img src="${escapeText(src)}" alt="">` : '<span class="life-ph"></span>';
+  const pip = (corner) => `<span class="pip ${corner}"><b>${card.rank}</b><i>${GLYPH[card.suit]}</i></span>`;
+  return `${pip('tl')}<span class="face">${picture}<em>${escapeText(name)}</em></span>${pip('br')}`;
+}
+
+useTheme(loadTheme() || assignDeck(LIFE[0], CODES, () => 0));
+loadPictures();
+classBtn.addEventListener('click', () => randomizeClass());
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function money(n) {
@@ -508,7 +682,8 @@ function pay(n) {
 
 function cardFace(card) {
   const red = card.suit === 'h' || card.suit === 'd';
-  return `<span class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}">${card.rank}${GLYPH[card.suit]}</span>`;
+  const name = theme.assign[S.cardCode(card)] || '';
+  return `<span class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}" data-species="${escapeText(name)}">${cardInner(card)}</span>`;
 }
 
 function cardLabel(card, extra) {
@@ -516,7 +691,9 @@ function cardLabel(card, extra) {
   const trump = S.isTrump(card) ? ', trump' : '';
   const tail = extra ? `, ${extra}` : '';
   const unit = pts === 1 ? 'point' : 'points';
-  return `${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}, ${pts} ${unit}${trump}${tail}`;
+  const species = theme.assign[S.cardCode(card)] || '';
+  const who = species ? `, ${species}` : '';
+  return `${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}, ${pts} ${unit}${trump}${tail}${who}`;
 }
 
 function coach(nextNote, nextTip) {
@@ -614,7 +791,8 @@ function render() {
     const on = buryPick.has(code) ? ' on' : '';
     const disabled = waiter && waiter.kind === 'play' && !legalCodes.has(code);
     const extra = buryPick.has(code) ? 'selected to set aside' : (disabled ? 'not legal now' : '');
-    return `<button type="button" class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}${on}" data-act="card" data-code="${code}" aria-label="${cardLabel(card, extra)}" ${disabled ? 'disabled' : ''}>${card.rank}${GLYPH[card.suit]}</button>`;
+    const name = theme.assign[code] || '';
+    return `<button type="button" class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}${on}" data-act="card" data-code="${code}" data-species="${escapeText(name)}" aria-label="${cardLabel(card, extra)}" ${disabled ? 'disabled' : ''}>${cardInner(card)}</button>`;
   }).join('');
 }
 
@@ -731,8 +909,10 @@ async function humanBury() {
 async function humanCall() {
   const held = new Set(S.failAcesHeld(hands[YOU].concat(buried)));
   const buttons = ['c', 's', 'h'].filter((suit) => !held.has(suit)).map((suit) => {
+    const card = { rank: 'A', suit };
+    const name = theme.assign[S.cardCode(card)] || '';
     const red = suit === 'h';
-    return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" aria-label="Call the ace of ${SUIT_NAME[suit]}">A${GLYPH[suit]}</button>`;
+    return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" data-species="${escapeText(name)}" aria-label="Call the ace of ${SUIT_NAME[suit]}, ${name}">${cardInner(card)}</button>`;
   });
   buttons.push('<button class="btn primary" type="button" data-act="alone">No partner</button>');
   toAct = YOU;
