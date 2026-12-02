@@ -22,7 +22,17 @@ export function orderColor(name) {
   return `hsl(${hash} 48% 42%)`;
 }
 
-export function pickOffsets(count, n, rng = Math.random) {
+export function randomUnit() {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    cryptoObj.getRandomValues(buf);
+    return buf[0] / 4294967296;
+  }
+  return Math.random();
+}
+
+export function pickOffsets(count, n, rng = randomUnit) {
   const span = Math.min(Math.max(count, 0), WINDOW);
   const picks = new Set();
   let tries = 0;
@@ -44,7 +54,18 @@ function shuffle(list, rng) {
   return cards;
 }
 
-export function assignDeck(order, codes, rng = Math.random) {
+export function shuffled(list, rng = randomUnit) {
+  return shuffle(Array.isArray(list) ? list : [], rng);
+}
+
+export function pickOne(list, exceptKey, rng = randomUnit) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const pool = exceptKey == null ? list : list.filter((item) => !item || item.key !== exceptKey);
+  const choices = pool.length ? pool : list;
+  return choices[Math.floor(rng() * choices.length)];
+}
+
+export function assignDeck(order, codes, rng = randomUnit) {
   const unique = [];
   const seen = new Set();
   for (const name of shuffle(order.species || [], rng)) {
@@ -157,19 +178,29 @@ export async function moreSpecies(orderKey, offset = 0) {
   return { names: binomialsFromRows(rows, PAGE), next: start + PAGE };
 }
 
-export async function sampleOrderSpecies(orderKey, n = 32, rng = Math.random) {
-  const maxOffset = WINDOW - PAGE;
-  const offset = Math.floor(rng() * (maxOffset + 1));
-  const jobs = [
-    speciesPage(orderKey, 0).catch(() => []),
-    speciesPage(orderKey, offset).catch(() => [])
-  ];
-  const tagged = jobs.map((job, index) => job.then((rows) => ({ index, rows })));
-  const first = await Promise.race(tagged);
-  const early = binomialsFromRows(shuffle(first.rows, rng), n);
-  if (early.length >= n) return early;
-  const other = await tagged[1 - first.index];
-  return binomialsFromRows(shuffle(other.rows, rng).concat(shuffle(first.rows, rng)), n);
+export function samplePageOffsets(count, pagesWanted = 4, rng = randomUnit) {
+  const span = Math.min(Math.max(Number(count) || 0, 0), WINDOW);
+  const pages = Math.max(1, Math.ceil((span || PAGE) / PAGE));
+  const wanted = Math.min(pages, Math.max(1, pagesWanted));
+  return pickOffsets(pages, wanted, rng).map((page) => page * PAGE);
+}
+
+export async function sampleOrderSpecies(orderKey, n = 32, rng = randomUnit) {
+  let count = 0;
+  try {
+    const head = await gbifSearch({
+      rank: 'SPECIES',
+      status: 'ACCEPTED',
+      highertaxonKey: String(orderKey),
+      limit: '0'
+    });
+    count = Number(head.count) || 0;
+  } catch (_) {
+    count = 0;
+  }
+  const offsets = samplePageOffsets(count || WINDOW, 4, rng);
+  const chunks = await Promise.all(offsets.map((offset) => speciesPage(orderKey, offset).catch(() => [])));
+  return binomialsFromRows(shuffle(chunks.flat(), rng), n);
 }
 
 export function storedThumb(url) {
@@ -201,7 +232,7 @@ export function speciesFromDeck(rows, n = 32) {
   const species = [];
   const thumbs = {};
   if (!Array.isArray(rows)) return { species, thumbs };
-  const limit = Number.isFinite(n) ? n : 32;
+  const limit = n == null ? Infinity : (Number.isFinite(n) ? n : 32);
   for (const row of rows) {
     if (!Array.isArray(row)) continue;
     const name = typeof row[0] === 'string' ? row[0].trim() : '';

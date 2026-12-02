@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, richOrderKeys,
-  sourceAnchor, sourceRankIndex,
+  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, pickOne, richOrderKeys,
+  samplePageOffsets, shuffled, sourceAnchor, sourceRankIndex,
   occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
@@ -58,6 +58,22 @@ test('a full order gives every card its own species', () => {
   assert.deepEqual(Object.keys(deck.assign).sort(), CODES.slice().sort());
   assert.equal(new Set(Object.values(deck.assign)).size, 32);
   for (const name of Object.values(deck.assign)) assert.ok(species.includes(name));
+});
+
+test('a wide order deals species from the whole list', () => {
+  const species = Array.from({ length: 40 }, (_, index) => `Name ${index}`);
+  const deck = assignDeck({ key: 1, name: 'Wide', species }, ['7C', '8C'], () => 0);
+  assert.deepEqual(Object.values(deck.assign).filter(Boolean), ['Name 1', 'Name 2']);
+  const orders = [{ key: 1, name: 'A' }, { key: 2, name: 'B' }, { key: 3, name: 'C' }];
+  assert.equal(pickOne(orders, 2, () => 0).key, 1);
+  assert.equal(pickOne(orders, 2, () => 0.99).key, 3);
+  assert.equal(pickOne([], null, () => 0), null);
+  let step = 0;
+  const seq = [0.1, 0.9, 0.4, 0.7];
+  const pages = samplePageOffsets(8000, 4, () => seq[step++ % seq.length]);
+  assert.deepEqual(pages, [800, 7200, 3200, 5600]);
+  assert.deepEqual(samplePageOffsets(10, 4, () => 0.5), [0]);
+  assert.equal(shuffled([1, 2, 3], () => 0).join(','), '2,3,1');
 });
 
 test('order names load from the shipped catalog', () => {
@@ -194,6 +210,9 @@ test('a shipped photo deck is species with ready image addresses', () => {
   assert.equal(storedThumb('/sheepshead-img/ab/wolf.webp'), true);
   assert.equal(storedThumb('http://insecure.example/fox.jpg'), false);
   assert.deepEqual(speciesFromDeck(null), { species: [], thumbs: {} });
+  const many = Array.from({ length: 40 }, (_, index) => [`Genus ${'a'.repeat(index + 1)}`, '/sheepshead-img/aa/x.webp']);
+  assert.equal(speciesFromDeck(many, null).species.length, 40);
+  assert.equal(speciesFromDeck(many).species.length, 32);
 });
 
 test('occurrence tiles use density points, or native adhoc hexes when the tag is reliable', () => {
