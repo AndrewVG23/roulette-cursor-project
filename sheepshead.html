@@ -498,9 +498,11 @@
       background: repeating-linear-gradient(45deg, #6e2430, #6e2430 6px, #4a1822 6px, #4a1822 12px);
       color: transparent;
     }
-    #orderSelect {
+    #orderBtn {
       max-width: 11rem;
+      overflow: hidden;
       text-overflow: ellipsis;
+      white-space: nowrap;
     }
     @media (max-width: 640px) {
       .felt { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; width: 100%; min-width: 0; height: 100%; min-height: 0; justify-items: stretch; }
@@ -570,7 +572,7 @@
     <div class="spacer"></div>
     <div class="chip-row" aria-label="Deck theme">
       <span class="chip-label">Order</span>
-      <select class="btn" id="orderSelect" aria-label="Order of life"></select>
+      <button class="btn" id="orderBtn" type="button">…</button>
     </div>
     <button class="btn" id="createTable" type="button">Create table</button>
     <label class="join" id="joinLine" hidden>
@@ -649,7 +651,7 @@ const tipTextEl = document.getElementById('tipText');
 const actionsEl = document.getElementById('actions');
 const handEl = document.getElementById('hand');
 const rulesEl = document.getElementById('rules');
-const orderSelect = document.getElementById('orderSelect');
+const orderBtn = document.getElementById('orderBtn');
 const CODES = S.buildDeck().map(S.cardCode);
 const THEME_KEY = 'sheepshead-life-theme';
 
@@ -715,12 +717,14 @@ function saveTheme() {
   } catch (_) { /* ignore quota */ }
 }
 
+function showOrder(name) {
+  orderBtn.textContent = name || '…';
+  orderBtn.setAttribute('aria-label', `Switch to a new random order. Now ${orderBtn.textContent}.`);
+}
+
 function useTheme(next, persist = true) {
   theme = next;
-  if (next.orderKey != null && orderSelect.querySelector(`option[value="${next.orderKey}"]`)) {
-    orderSelect.value = String(next.orderKey);
-  }
-  orderSelect.setAttribute('aria-label', `Choose an order of life. Now ${theme.orderName}.`);
+  showOrder(theme.orderName);
   document.documentElement.style.setProperty('--life', theme.color);
   if (persist && next.orderKey != null) saveTheme();
   publishTheme();
@@ -758,25 +762,29 @@ async function applyOrder(order) {
   loadPictures();
 }
 
+function randomOrder(orders, exceptKey) {
+  if (!orders.length) return null;
+  if (orders.length === 1) return orders[0];
+  let pick = orders[Math.floor(Math.random() * orders.length)];
+  while (pick.key === exceptKey) pick = orders[Math.floor(Math.random() * orders.length)];
+  return pick;
+}
+
 function initOrders() {
   const orders = listOrders();
   if (!orders.length) {
-    orderSelect.innerHTML = '<option>Orders unavailable</option>';
+    showOrder('Orders unavailable');
+    orderBtn.disabled = true;
     return;
   }
-  orderSelect.innerHTML = orders.map((order) => (
-    `<option value="${order.key}">${escapeText(order.label)}</option>`
-  )).join('');
-  const saved = theme.orderKey != null ? theme : null;
-  if (saved && orders.some((order) => order.key === saved.orderKey)) {
-    orderSelect.value = String(saved.orderKey);
-    orderSelect.setAttribute('aria-label', `Choose an order of life. Now ${saved.orderName}.`);
+  const saved = theme.orderKey != null && orders.some((order) => order.key === theme.orderKey);
+  if (saved) {
+    showOrder(theme.orderName);
     return;
   }
-  const start = orders.find((order) => order.name === 'Carnivora' && order.label === 'Carnivora') || orders[0];
-  orderSelect.value = String(start.key);
-  orderSelect.setAttribute('aria-label', `Choose an order of life. Now ${start.name}.`);
-  applyOrder(start);
+  const start = randomOrder(orders);
+  showOrder(start.label);
+  applyOrder({ key: start.key, name: start.label });
 }
 
 function paintPictures() {
@@ -808,7 +816,7 @@ async function loadPictures() {
       }
     }
   }
-  await Promise.all([worker(), worker(), worker(), worker()]);
+  await Promise.all(Array.from({ length: 12 }, () => worker()));
   if (generation === themeGeneration) saveTheme();
 }
 
@@ -837,10 +845,11 @@ function cardInner(card) {
 theme = loadTheme() || assignDeck({ key: null, name: '…', species: [] }, CODES, () => 0);
 document.documentElement.style.setProperty('--life', theme.color);
 if (theme.orderKey != null) loadPictures();
-orderSelect.addEventListener('change', () => {
-  const option = orderSelect.selectedOptions[0];
-  const label = option ? option.textContent : '';
-  applyOrder({ key: Number(orderSelect.value), name: label.replace(/ \([^)]+\)$/, '') });
+orderBtn.addEventListener('click', () => {
+  const next = randomOrder(listOrders(), theme.orderKey);
+  if (!next) return;
+  showOrder(next.label);
+  applyOrder({ key: next.key, name: next.label });
 });
 initOrders();
 

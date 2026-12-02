@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assignDeck, listOrders, pickOffsets } from '../sheepshead-life.js';
+import { assignDeck, binomialsFromRows, listOrders, pickOffsets } from '../sheepshead-life.js';
 
 const CODES = ['7', '8', '9', '10', 'K', 'A', 'J', 'Q'].flatMap((rank) => (
   ['C', 'S', 'H', 'D'].map((suit) => rank + suit)
@@ -36,6 +36,17 @@ test('order names load from the shipped catalog', () => {
     assert.equal(Number.isInteger(order.key), true);
     assert.match(order.name, /^[A-Z][A-Za-z-]+$/);
   }
+});
+
+test('a species page keeps the first unique binomials', () => {
+  const rows = [
+    { canonicalName: 'Panthera leo' },
+    { canonicalName: 'Panthera leo' },
+    { canonicalName: 'not a name' },
+    { canonicalName: 'Canis lupus' },
+    { canonicalName: 'Vulpes vulpes' }
+  ];
+  assert.deepEqual(binomialsFromRows(rows, 2), ['Panthera leo', 'Canis lupus']);
 });
 
 test('species offsets stay inside the names that can be drawn', () => {

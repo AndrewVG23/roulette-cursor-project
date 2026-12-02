@@ -58,109 +58,35 @@ async function gbifSearch(params) {
   return res.json();
 }
 
-async function mapPool(items, limit, fn) {
-  const out = new Array(items.length);
-  let cursor = 0;
-  async function worker() {
-    while (cursor < items.length) {
-      const index = cursor;
-      cursor += 1;
-      out[index] = await fn(items[index]);
-    }
-  }
-  const width = Math.min(limit, items.length);
-  await Promise.all(Array.from({ length: width }, () => worker()));
-  return out;
-}
-
 function binomial(row) {
   const name = row && row.canonicalName;
   return typeof name === 'string' && BINOMIAL.test(name) ? name : '';
 }
 
-async function speciesAt(taxonKey, offset) {
-  try {
-    const data = await gbifSearch({
-      rank: 'SPECIES',
-      status: 'ACCEPTED',
-      highertaxonKey: String(taxonKey),
-      limit: '1',
-      offset: String(offset)
-    });
-    return binomial(data.results && data.results[0]);
-  } catch (_) {
-    return '';
+export function binomialsFromRows(rows, n) {
+  const names = [];
+  const seen = new Set();
+  for (const row of rows) {
+    const name = binomial(row);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    names.push(name);
+    if (names.length >= n) break;
   }
+  return names;
 }
 
-async function speciesCount(taxonKey) {
+const PAGE = 80;
+
+async function speciesPage(taxonKey, offset) {
   const data = await gbifSearch({
     rank: 'SPECIES',
     status: 'ACCEPTED',
     highertaxonKey: String(taxonKey),
-    limit: '0'
+    limit: String(PAGE),
+    offset: String(offset)
   });
-  return data.count || 0;
-}
-
-async function collectSpecies(taxonKey, count, n, rng) {
-  const names = new Set();
-  let round = 0;
-  while (names.size < Math.min(n, count) && round < 5) {
-    round += 1;
-    const need = Math.min(n, count) - names.size;
-    const found = await mapPool(pickOffsets(count, need + 6, rng), 6, (offset) => speciesAt(taxonKey, offset));
-    for (const name of found) {
-      if (name) names.add(name);
-    }
-  }
-  return [...names];
-}
-
-async function listFamilies(orderKey) {
-  const families = [];
-  let offset = 0;
-  while (families.length < 3000) {
-    const data = await gbifSearch({
-      rank: 'FAMILY',
-      status: 'ACCEPTED',
-      highertaxonKey: String(orderKey),
-      limit: '1000',
-      offset: String(offset)
-    });
-    const rows = data.results || [];
-    for (const row of rows) {
-      if (row.key) families.push(row.key);
-    }
-    if (data.endOfRecords || !rows.length) break;
-    offset += rows.length;
-  }
-  return families;
-}
-
-async function sampleAcrossFamilies(orderKey, n, rng) {
-  const families = shuffle(await listFamilies(orderKey), rng);
-  const names = new Set();
-  for (let i = 0; i < families.length && names.size < n; i += 8) {
-    const batch = families.slice(i, i + 8);
-    const counts = await mapPool(batch, 4, (key) => speciesCount(key).catch(() => 0));
-    const jobs = [];
-    batch.forEach((key, index) => {
-      const count = counts[index];
-      if (!count) return;
-      for (const offset of pickOffsets(count, Math.min(4, n - names.size), rng)) {
-        jobs.push({ key, offset });
-      }
-    });
-    const found = await mapPool(jobs, 6, (job) => speciesAt(job.key, job.offset));
-    for (const name of found) {
-      if (name) names.add(name);
-    }
-  }
-  if (names.size < n) {
-    for (const name of await collectSpecies(orderKey, WINDOW, n - names.size, rng)) names.add(name);
-  }
-  return [...names].slice(0, n);
+  return data.results || [];
 }
 
 export function listOrders() {
@@ -185,10 +111,14 @@ export function listOrders() {
 }
 
 export async function sampleOrderSpecies(orderKey, n = 32, rng = Math.random) {
-  const count = await speciesCount(orderKey);
-  if (!count) return [];
-  if (count > WINDOW) return sampleAcrossFamilies(orderKey, n, rng);
-  return (await collectSpecies(orderKey, count, n, rng)).slice(0, n);
+  const maxOffset = WINDOW - PAGE;
+  const offset = Math.floor(rng() * (maxOffset + 1));
+  const [sample, anchor] = await Promise.all([
+    speciesPage(orderKey, offset).catch(() => []),
+    speciesPage(orderKey, 0).catch(() => [])
+  ]);
+  const rows = shuffle(sample, rng).concat(shuffle(anchor, rng));
+  return binomialsFromRows(rows, n);
 }
 
 async function summaryThumb(title) {
