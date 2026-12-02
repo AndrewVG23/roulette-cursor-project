@@ -523,22 +523,22 @@
       .coach { grid-column: 1; grid-row: 2; max-height: 2.7rem; overflow: hidden; }
       .status, .tip { white-space: nowrap; text-overflow: ellipsis; }
       .actions { grid-column: 1; grid-row: 3; }
-      .seat.s0 { bottom: 150px; }
+      .seat.s0 { bottom: calc(min(64vw, 280px) + 8px); }
       .middle { top: 22%; width: min(108px, 28%); padding: 0.02rem 0.12rem; gap: 0; }
       .middle:has(#called:not([hidden])) { width: min(136px, 38%); top: 26%; padding: 0 0.15rem; }
       .score-num { font-size: 1rem; margin-top: 0; line-height: 1; }
       .score-kicker, .score-sub { font-size: 0.52rem; line-height: 1; margin: 0; }
-      .trick-card .card { width: 64px; height: 88px; }
-      .trick-card.t0 { top: 44%; }
-      .trick-card.t1 { left: 12%; top: 36%; }
-      .trick-card.t2 { left: 32%; top: 8%; }
-      .trick-card.t3 { left: 68%; top: 8%; }
-      .trick-card.t4 { left: 88%; top: 36%; }
+      .trick-card .card { width: min(24vw, 108px); height: min(34vw, 150px); --pip: 18px; }
+      .trick-card.t0 { top: 38%; }
+      .trick-card.t1 { left: 16%; top: 30%; }
+      .trick-card.t2 { left: 34%; top: 6%; }
+      .trick-card.t3 { left: 66%; top: 6%; }
+      .trick-card.t4 { left: 84%; top: 30%; }
       .called-icon { width: 22px; height: 28px; }
       .called-icon b { font-size: 12px; }
       .called-icon i { font-size: 11px; }
-      .card { width: 104px; height: 146px; --pip: 15px; }
-      .actions .card { width: 92px; height: 128px; }
+      .card { width: min(46vw, 200px); height: min(64vw, 280px); --pip: 26px; }
+      .actions .card { width: min(42vw, 180px); height: min(58vw, 252px); }
       .trick .card { width: 44px; height: 62px; font-size: 0.7rem; border-radius: 6px; }
       .play { font-size: 0.62rem; gap: 0; }
     }
