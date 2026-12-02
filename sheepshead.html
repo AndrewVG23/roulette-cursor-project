@@ -97,30 +97,51 @@
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 0.85rem;
-      padding: 2.6rem 1.1rem 1.2rem 1.75rem;
+      gap: 0.55rem;
+      padding: 0.7rem 1.1rem 0.8rem 1.75rem;
       background:
         radial-gradient(ellipse at 50% 42%, rgba(232,200,120,.1), transparent 58%),
         linear-gradient(180deg, #1a4a32, #0e2a1e 72%);
     }
-    .around {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 0.7rem;
+    .table {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 280px;
     }
+    .seats { position: absolute; inset: 0; }
     .seat {
+      position: absolute;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.6rem;
-      min-height: 4.5rem;
-      padding: 0.65rem 0.8rem;
+      gap: 0.35rem;
+      width: 28%;
+      max-width: 168px;
+      min-height: 3.1rem;
+      padding: 0.4rem 0.55rem;
       border-radius: 12px;
       background: rgba(0,0,0,.28);
       border: 1px solid rgba(232,200,120,.18);
       font-size: var(--text-xs);
     }
-    .seat.you { border-color: #e8c878; }
+    .seat.s0 { left: 50%; bottom: 0; transform: translateX(-50%); }
+    .seat.s1 { left: 0; top: 34%; }
+    .seat.s2 { left: 4%; top: 0; }
+    .seat.s3 { right: 4%; top: 0; }
+    .seat.s4 { right: 0; top: 34%; }
+    .seat.you { border-color: rgba(232,200,120,.45); }
+    .seat.is-turn {
+      border-color: #e8c878;
+      box-shadow: 0 0 0 2px #e8c878;
+      z-index: 2;
+    }
+    .seat.you.is-turn {
+      background: rgba(232,200,120,.22);
+      animation: your-turn 1.1s ease-in-out infinite;
+    }
+    @keyframes your-turn {
+      50% { box-shadow: 0 0 0 5px rgba(232,200,120,.9); }
+    }
     .seat-name { min-width: 0; }
     .seat strong { display: block; font-size: 1.05rem; }
     .seat-tags { color: #d7c9aa; }
@@ -132,15 +153,23 @@
       color: #e8c878;
     }
     .middle {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%);
+      width: min(280px, 42%);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 0.85rem;
-      padding: 0.9rem 1rem 1rem;
+      gap: 0.35rem;
+      padding: 0.45rem 0.4rem 0.5rem;
       border-radius: 18px;
       background: rgba(0,0,0,.2);
       border: 1px solid rgba(232,200,120,.14);
+      pointer-events: none;
     }
+    .dock { display: flex; flex-direction: column; gap: 0.35rem; min-height: 0; }
+    .hand.is-turn .card:not(:disabled) { box-shadow: 0 0 0 2px #e8c878; }
     .score {
       width: min(560px, 100%);
       display: grid;
@@ -197,12 +226,12 @@
       margin-right: 0.2rem;
     }
     .trick {
-      min-height: 118px;
+      min-height: 78px;
       width: 100%;
       display: flex;
       flex-wrap: wrap;
-      gap: 0.65rem;
-      align-items: center;
+      gap: 0.3rem;
+      align-items: flex-start;
       justify-content: center;
     }
     .play { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; font-size: 0.75rem; color: #d7c9aa; }
@@ -229,23 +258,53 @@
       margin-right: 0.35rem;
     }
     .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; }
-    .your-place { display: flex; flex-direction: column; gap: 0.55rem; }
-    .hand { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+    .hand { display: flex; flex-wrap: nowrap; gap: 0.35rem; justify-content: center; }
     @media (max-width: 720px) {
-      .around { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
-      .seat { min-height: 3.6rem; padding: 0.45rem 0.6rem; }
-      .seat strong { font-size: 0.95rem; }
-      .seat-pts { font-size: 1.45rem; }
-      .felt { padding: 0.65rem; gap: 0.6rem; }
-      .middle { padding: 0.7rem 0.6rem 0.8rem; }
+      .app { height: 100dvh; max-height: 100dvh; overflow: hidden; }
+      .felt { padding: 0.3rem 0.4rem 0.25rem; gap: 0.25rem; }
+      .table { min-height: 0; }
+      .seat { width: 27%; min-height: 0; padding: 0.22rem 0.32rem; }
+      .seat.s2 { left: 0; }
+      .seat.s3 { right: 0; }
+      .seat strong { font-size: 0.78rem; }
+      .seat-pts { font-size: 1.05rem; }
+      .middle { width: min(156px, 38%); top: 54%; gap: 0.12rem; padding: 0.15rem 0.12rem 0.2rem; }
+      .trick { min-height: 46px; gap: 0.12rem; }
+      .score-num { font-size: 1.25rem; }
+      .score-kicker { font-size: 0.6rem; letter-spacing: .08em; }
+      .score-sub { font-size: 0.62rem; margin-top: 0; }
+      .tip {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .status { font-size: 0.82rem; line-height: 1.25; }
+      .rules:not([open]) { display: none; }
+      .rules[open] {
+        position: fixed;
+        left: 0.45rem;
+        right: 0.45rem;
+        bottom: 0.45rem;
+        z-index: 40;
+        max-height: 42dvh;
+        overflow: auto;
+        margin: 0;
+        padding: 0.55rem 0.7rem;
+        background: #10241c;
+        border: 1px solid rgba(232,200,120,.35);
+        border-radius: 12px;
+      }
     }
     @media (max-width: 640px) {
       body.has-game-logo > .app > .controls,
       body.has-purse-hud > .app > .controls {
-        padding: 9.25rem 0.45rem 0.4rem;
+        padding-top: calc(var(--game-logo-top, 8px) + max(var(--game-logo-height, 42px), var(--purse-hud-height, 62px)) + 4px);
+        padding-bottom: 0.2rem;
       }
-      .btn { min-height: 40px; padding: 0 0.65rem; }
-      .btn.chip { min-width: 44px; padding: 0 0.45rem; }
+      .controls { gap: 0.3rem; }
+      .btn { min-height: 36px; padding: 0 0.5rem; font-size: 0.75rem; }
+      .btn.chip { min-width: 36px; padding: 0 0.4rem; }
     }
     .card {
       width: 72px;
@@ -269,8 +328,9 @@
       color: transparent;
     }
     @media (max-width: 640px) {
-      .card { width: 48px; height: 68px; font-size: 0.95rem; }
-      .trick .card { width: 44px; height: 62px; }
+      .card { width: 42px; height: 58px; font-size: 0.85rem; }
+      .trick .card { width: 22px; height: 32px; font-size: 0.62rem; border-radius: 5px; }
+      .play { font-size: 0.62rem; gap: 0; }
     }
     .rules {
       margin: 0 0.75rem 0.75rem;
@@ -327,16 +387,20 @@
     <a class="btn" href="/">Night drive</a>
   </div>
   <div class="felt">
-    <div class="around" id="seats"></div>
-    <div class="middle">
-      <div class="score" id="score" aria-live="polite">
-        <div class="score-idle">
-          <span class="score-kicker">Need</span>
-          <strong class="score-num">61</strong>
-          <span class="score-sub">points</span>
+    <div class="table">
+      <div class="seats" id="seats"></div>
+      <div class="middle">
+        <div class="score" id="score" aria-live="polite">
+          <div class="score-idle">
+            <span class="score-kicker">Need</span>
+            <strong class="score-num">61</strong>
+            <span class="score-sub">points</span>
+          </div>
         </div>
+        <div class="trick" id="trick" aria-label="Current trick"></div>
       </div>
-      <div class="trick" id="trick" aria-label="Current trick"></div>
+    </div>
+    <div class="dock">
       <div class="coach" aria-live="polite">
         <p class="status" id="status">Deal. You get six cards, and two more sit face down.</p>
         <p class="tip" id="tip"><span class="tip-kicker">Tip</span> <span id="tipText">Press Deal. Whoever picks up the two face-down cards needs 61 of the 120 points.</span></p>
@@ -344,9 +408,6 @@
       <div class="actions" id="actions">
         <button class="btn primary" type="button" data-act="deal">Deal</button>
       </div>
-    </div>
-    <div class="your-place">
-      <div class="seat you" id="youSeat"><div class="seat-name"><strong>You</strong><span class="seat-tags">waiting</span></div></div>
       <div class="hand" id="hand" aria-label="Your hand"></div>
     </div>
   </div>
@@ -368,7 +429,6 @@ const GLYPH = { c: '♣', s: '♠', h: '♥', d: '♦' };
 const YOU = 0;
 
 const seatsEl = document.getElementById('seats');
-const youSeatEl = document.getElementById('youSeat');
 const scoreEl = document.getElementById('score');
 const trickEl = document.getElementById('trick');
 const statusEl = document.getElementById('status');
@@ -391,6 +451,7 @@ let leaster = false;
 let aceSeen = false;
 let taken = [[], [], [], [], []];
 let trick = [];
+let toAct = null;
 let busy = false;
 let waiter = null;
 let buryPick = new Set();
@@ -436,9 +497,10 @@ function knownPartner() {
 
 function seatTags(seat) {
   const tags = [];
+  if (toAct === seat) tags.push(seat === YOU ? 'your turn' : 'playing');
   if (seat === dealer) tags.push('dealing');
   if (picker === seat) tags.push(alone ? 'no partner' : 'picked up');
-  if ((aceSeen || seat === YOU) && partner === seat && partner !== picker) tags.push('scoring together');
+  if (!trick.length && (aceSeen || seat === YOU) && partner === seat && partner !== picker) tags.push('scoring together');
   return tags.join(' · ');
 }
 
@@ -454,6 +516,10 @@ function seatMarkup(seat) {
 }
 
 function scoreMarkup() {
+  if (trick.length) {
+    const onTable = S.handPoints(trick.map((play) => play.card));
+    return `<div class="score-idle"><span class="score-kicker">On the table</span><strong class="score-num">${onTable}</strong><span class="score-sub">not scored yet</span></div>`;
+  }
   if (leaster) {
     const rows = taken.map((pile, seat) => `<span><b>${S.handPoints(pile)}</b> ${NAMES[seat]}</span>`).join('');
     return `<div class="score-leaster"><span class="score-kicker">Fewest points wins</span><div class="leaster-row">${rows}</div></div>`;
@@ -476,9 +542,12 @@ function scoreMarkup() {
 }
 
 function render() {
-  seatsEl.innerHTML = [1, 2, 3, 4].map((seat) => `<div class="seat">${seatMarkup(seat)}</div>`).join('');
-  youSeatEl.innerHTML = seatMarkup(YOU);
-  youSeatEl.classList.add('you');
+  const yourTurn = toAct === YOU;
+  seatsEl.innerHTML = [0, 1, 2, 3, 4].map((seat) => {
+    const turn = toAct === seat ? ' is-turn' : '';
+    const you = seat === YOU ? ' you' : '';
+    return `<div class="seat s${seat}${you}${turn}">${seatMarkup(seat)}</div>`;
+  }).join('');
   scoreEl.innerHTML = scoreMarkup();
   if (trick.length) {
     trickEl.innerHTML = trick.map((play) => (
@@ -495,6 +564,7 @@ function render() {
   const led = trick[0] && trick[0].card;
   const legal = waiter && waiter.kind === 'play' ? S.legalPlays(yours, led) : yours;
   const legalCodes = new Set(legal.map(S.cardCode));
+  handEl.classList.toggle('is-turn', yourTurn && waiter && waiter.kind === 'play');
   handEl.innerHTML = yours.map((card) => {
     const code = S.cardCode(card);
     const red = card.suit === 'h' || card.suit === 'd';
@@ -547,7 +617,8 @@ document.body.addEventListener('click', (event) => {
     const card = S.cardFromCode(btn.dataset.code);
     const legal = S.legalPlays(hands[YOU], trick[0] && trick[0].card);
     if (legal.some((item) => S.cardCode(item) === S.cardCode(card))) answer(card);
-  } else if (waiter.kind === 'next' && act === 'next') answer();
+  } else if (waiter.kind === 'score' && act === 'score') answer();
+  else if (waiter.kind === 'next' && act === 'next') answer();
   else if (act === 'deal' && !busy) startHand();
 });
 
@@ -577,6 +648,7 @@ function removeCard(seat, card) {
 async function bidAround() {
   for (let step = 1; step <= 5; step += 1) {
     const seat = (dealer + step) % 5;
+    toAct = seat;
     coach(
       seat === YOU
         ? 'Your turn. Pick up the two face-down cards, or pass.'
@@ -601,6 +673,7 @@ async function bidAround() {
 
 async function humanBury() {
   buryPick = new Set();
+  toAct = YOU;
   coach(
     'The two face-down cards are in your hand. Choose two cards to set aside.',
     'Tap two cards, then press Set two aside. You still score them. You cannot play them, or call an ace you set aside.'
@@ -618,6 +691,7 @@ async function humanCall() {
     `<button class="btn" type="button" data-act="ace" data-ace="${suit}">Ace of ${SUIT_NAME[suit]}</button>`
   ));
   buttons.push('<button class="btn primary" type="button" data-act="alone">No partner</button>');
+  toAct = YOU;
   coach(
     held.size === 3
       ? 'You already have the ace of clubs, spades, and hearts. Play with no partner.'
@@ -682,6 +756,7 @@ async function playTrick(leader) {
   trick = [];
   for (let i = 0; i < 5; i += 1) {
     let card;
+    toAct = seat;
     if (seat === YOU) {
       const spoken = playCoach();
       coach(spoken.note, spoken.tip);
@@ -710,14 +785,21 @@ async function playTrick(leader) {
     render();
     seat = (seat + 1) % 5;
   }
-  await sleep(520);
+  toAct = null;
+  coach(
+    'The trick is full. Score it when you are ready.',
+    'Points stay on the table until you score. The highest card of the led suit takes them, unless trump was played.'
+  );
+  setActions('<button class="btn primary" type="button" data-act="score">Score trick</button>');
+  render();
+  await ask('score');
   const winner = S.trickWinner(trick);
   taken[winner.seat].push(...trick.map((play) => play.card));
   const won = S.handPoints(trick.map((play) => play.card));
-  coach(`${NAMES[winner.seat]} wins this trick, ${won} points.`, trickTip());
   trick = [];
+  setActions('');
+  coach(`${NAMES[winner.seat]} wins this trick, ${won} points.`, trickTip());
   render();
-  await sleep(280);
   return winner.seat;
 }
 
@@ -764,6 +846,7 @@ function settleLeaster() {
 async function startHand() {
   if (busy) return;
   busy = true;
+  toAct = null;
   hands = [[], [], [], [], []];
   buried = [];
   blindDown = true;
