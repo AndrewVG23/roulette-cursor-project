@@ -1,0 +1,19 @@
+---
+description: Deploy cashforcopper.us by hand with Wrangler, not the GitHub Action
+alwaysApply: true
+---
+
+# Deploy cashforcopper.us manually
+
+The live site is Cloudflare Pages project `cashforcopper`. The GitHub Action fails because the repo has no Cloudflare secrets. Do not treat that red check as the deploy.
+
+When the user asks to push, ship, or deploy this project, publish from this machine after the commit is on `main`:
+
+```bash
+node scripts/ensure-board-db.mjs
+npm run deploy
+```
+
+`npm run deploy` runs `wrangler pages deploy . --project-name=cashforcopper --branch=main`. Wrangler must already be logged in locally (`npx wrangler whoami`). Do not print API tokens. Confirm the new markup is on https://cashforcopper.us before saying it is live.
+
+Do not use `npm run deploy:vercel` for the public site.
