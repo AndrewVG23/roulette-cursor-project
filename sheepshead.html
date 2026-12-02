@@ -522,8 +522,9 @@
       .hand { grid-column: 1; grid-row: 1; align-self: end; z-index: 6; width: calc(100vw - 1.1rem); max-width: none; min-width: 0; justify-self: center; padding: 0 0.15rem 0.1rem; }
       .coach { grid-column: 1; grid-row: 2; max-height: 2.7rem; overflow: hidden; }
       .status, .tip { white-space: nowrap; text-overflow: ellipsis; }
-      .actions { grid-column: 1; grid-row: 3; }
-      .actions [data-act="text"] { flex: 1 1 100%; }
+      .actions { grid-column: 1; grid-row: 3; flex-wrap: nowrap; }
+      .actions [data-act="text"] { flex: 1 1 auto; min-width: 0; }
+      .actions [data-act="deal"] { flex: 0 0 auto; }
       .seat.s0 {
         width: max-content;
         max-width: 72%;
