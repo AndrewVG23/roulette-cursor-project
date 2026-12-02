@@ -1,0 +1,15 @@
+# Sheepshead Durable Object. Pages cannot create this class.
+# Deploy once, before the Pages project binding can resolve:
+#   npx wrangler deploy --config workers/sheepshead-room/wrangler.toml
+name = "cashforcopper-sheepshead"
+main = "index.js"
+compatibility_date = "2024-07-01"
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "SHEEPSHEAD_ROOMS"
+class_name = "SheepsheadRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SheepsheadRoom"]

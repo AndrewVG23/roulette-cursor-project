@@ -18,9 +18,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=7">
-  <script src="wallet.js?v=8"></script>
-  <script src="music.js"></script>
+  <link rel="stylesheet" href="/wallet.css?v=7">
+  <script src="/wallet.js?v=8"></script>
+  <script src="/music.js"></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -90,6 +90,32 @@
     .btn.chip { min-width: 52px; border-radius: 999px; }
     .btn.chip.active { background: linear-gradient(180deg, #d0a23a, #8a6a22); color: #1a1307; }
     .chip-label { color: #d0a23a; font-size: var(--text-xs); letter-spacing: .12em; font-weight: 700; }
+    .btn[hidden], .join[hidden] { display: none; }
+    .join {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-width: 0;
+      flex: 1 1 16rem;
+    }
+    .join input {
+      min-width: 0;
+      flex: 1;
+      height: 44px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,238,198,.22);
+      background: #0e2218;
+      color: #f7ead0;
+      padding: 0 0.55rem;
+      font: inherit;
+      font-size: var(--text-xs);
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    @media (max-width: 640px) {
+      .join { flex-basis: 100%; }
+      .join input { height: 36px; }
+    }
     .felt {
       flex: 1;
       min-height: 0;
@@ -546,6 +572,12 @@
       <span class="chip-label">Order</span>
       <select class="btn" id="orderSelect" aria-label="Order of life"></select>
     </div>
+    <button class="btn" id="createTable" type="button">Create table</button>
+    <label class="join" id="joinLine" hidden>
+      <span class="chip-label">Table</span>
+      <input id="joinUrl" type="text" readonly spellcheck="false" aria-label="Table link">
+      <button class="btn" id="copyJoin" type="button">Copy</button>
+    </label>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
   </div>
@@ -585,8 +617,9 @@
   </details>
 </div>
 <script type="module">
-import * as S from './sheepshead.js';
-import { assignDeck, listOrders, orderColor, sampleOrderSpecies, wikiThumb } from './sheepshead-life.js';
+import * as S from '/sheepshead.js';
+import { assignDeck, listOrders, orderColor, sampleOrderSpecies, wikiThumb } from '/sheepshead-life.js';
+import { createRoom, openTable, playerToken, roomIdFromLocation } from '/sheepshead-net.js?v=1';
 
 const PEOPLE = ['Randy', 'John', 'Marla', 'Tom', 'Mike', 'Jane', 'Sandy', 'Dave', 'Henry', 'Paul', 'Emma', 'Matt', 'Andrew'];
 let NAMES = PEOPLE.slice(0, 5);
@@ -640,6 +673,15 @@ let waiter = null;
 let buryPick = new Set();
 let note = 'Deal. You get six cards, and two more sit face down.';
 let tip = OPEN_TIP;
+let mySeat = YOU;
+let phase = 'lobby';
+let takenPoints = [0, 0, 0, 0, 0];
+let buriedPoints = 0;
+let myBuried = [];
+let handResult = null;
+let netSend = null;
+const netRoomId = roomIdFromLocation(window.location);
+const netMode = Boolean(netRoomId);
 const images = {};
 let theme = null;
 let themeGeneration = 0;
@@ -681,6 +723,7 @@ function useTheme(next, persist = true) {
   orderSelect.setAttribute('aria-label', `Choose an order of life. Now ${theme.orderName}.`);
   document.documentElement.style.setProperty('--life', theme.color);
   if (persist && next.orderKey != null) saveTheme();
+  publishTheme();
 }
 
 function paintCalledAces() {
@@ -834,9 +877,21 @@ function coach(nextNote, nextTip) {
   tip = nextTip;
 }
 
+function seatLabel(seat) {
+  return netMode && seat === mySeat ? 'You' : NAMES[seat];
+}
+
+function shownPoints(seat) {
+  return netMode ? (takenPoints[seat] || 0) : S.handPoints(taken[seat]);
+}
+
+function shownBury() {
+  return netMode ? buriedPoints : S.handPoints(buried);
+}
+
 function knownPartner() {
   if (alone || picker == null) return null;
-  if (partner === YOU) return YOU;
+  if (partner === mySeat) return mySeat;
   if (aceSeen && partner != null && partner !== picker) return partner;
   return null;
 }
@@ -850,7 +905,7 @@ function partnerSeats() {
 
 function seatTags(seat) {
   const tags = [];
-  if (toAct === seat) tags.push(seat === YOU ? 'your turn' : 'playing');
+  if (toAct === seat) tags.push(seat === mySeat ? 'your turn' : 'playing');
   if (seat === dealer) tags.push('dealing');
   if (picker === seat) tags.push(alone ? 'no partner' : 'picked up');
   if (partnerSeats().includes(seat)) tags.push('partner');
@@ -863,9 +918,9 @@ function handLive() {
 
 function seatMarkup(seat) {
   const live = handLive();
-  const points = live ? `<b class="seat-pts">${S.handPoints(taken[seat])}</b>` : '';
+  const points = live ? `<b class="seat-pts">${shownPoints(seat)}</b>` : '';
   const tags = seatTags(seat) || (live ? '' : 'waiting');
-  return `<div class="seat-name"><strong>${NAMES[seat]}</strong><span class="seat-tags">${tags}</span></div>${points}`;
+  return `<div class="seat-name"><strong>${escapeText(seatLabel(seat))}</strong><span class="seat-tags">${tags}</span></div>${points}`;
 }
 
 function scoreMarkup() {
@@ -874,7 +929,7 @@ function scoreMarkup() {
     return `<div class="score-idle"><span class="score-kicker">On the table</span><strong class="score-num">${onTable}</strong><span class="score-sub">not scored yet</span></div>`;
   }
   if (leaster) {
-    const rows = taken.map((pile, seat) => `<span><b>${S.handPoints(pile)}</b> ${NAMES[seat]}</span>`).join('');
+    const rows = [0, 1, 2, 3, 4].map((seat) => `<span><b>${shownPoints(seat)}</b> ${escapeText(seatLabel(seat))}</span>`).join('');
     return `<div class="score-leaster"><span class="score-kicker">Fewest points wins</span><div class="leaster-row">${rows}</div></div>`;
   }
   if (picker == null) {
@@ -882,27 +937,26 @@ function scoreMarkup() {
   }
   const friend = knownPartner();
   const makers = friend == null ? [picker] : [picker, friend];
-  let pickerPoints = S.handPoints(taken[picker].concat(buried));
-  if (friend != null) pickerPoints += S.handPoints(taken[friend]);
+  let pickerPoints = shownPoints(picker) + shownBury();
+  if (friend != null) pickerPoints += shownPoints(friend);
   let tablePoints = 0;
   for (let seat = 0; seat < 5; seat += 1) {
-    if (!makers.includes(seat)) tablePoints += S.handPoints(taken[seat]);
+    if (!makers.includes(seat)) tablePoints += shownPoints(seat);
   }
-  const buryPoints = S.handPoints(buried);
+  const buryPoints = shownBury();
   const pickClass = pickerPoints >= 61 ? ' is-made' : (tablePoints >= 60 ? ' is-set' : '');
   const buryNote = buryPoints ? `<span class="score-sub">${buryPoints} set aside</span>` : '<span class="score-sub">from tricks</span>';
   const pair = friend != null && friend !== picker && !trick.length
-    ? `${NAMES[picker]} & ${NAMES[friend]}`
+    ? `${escapeText(seatLabel(picker))} & ${escapeText(seatLabel(friend))}`
     : 'Pickers';
   return `<div class="score-side is-pick${pickClass}"><span class="score-kicker">${pair}</span><strong class="score-num">${pickerPoints}</strong>${buryNote}</div><div class="score-goal"><strong>61</strong><span>needed</span></div><div class="score-side"><span class="score-kicker">Everyone else</span><strong class="score-num">${tablePoints}</strong><span class="score-sub">from tricks</span></div>`;
 }
 
 function render() {
-  const yourTurn = toAct === YOU;
   const partners = new Set(partnerSeats());
   seatsEl.innerHTML = [0, 1, 2, 3, 4].map((seat) => {
     const turn = toAct === seat ? ' is-turn' : '';
-    const you = seat === YOU ? ' you' : '';
+    const you = seat === mySeat ? ' you' : '';
     const mate = partners.has(seat) ? ' is-partner' : '';
     return `<div class="seat s${seat}${you}${turn}${mate}">${seatMarkup(seat)}</div>`;
   }).join('') + trick.map((play) => (
@@ -925,16 +979,17 @@ function render() {
   }
   statusEl.textContent = note;
   tipTextEl.textContent = tip;
-  const yours = S.sortHand(hands[YOU]);
+  const yours = S.sortHand(mySeat == null ? [] : (hands[mySeat] || []));
   const led = trick[0] && trick[0].card;
-  const legal = waiter && waiter.kind === 'play' ? S.legalPlays(yours, led) : yours;
+  const choosingPlay = netMode ? phase === 'play' && toAct === mySeat : Boolean(waiter && waiter.kind === 'play');
+  const legal = choosingPlay ? S.legalPlays(yours, led) : yours;
   const legalCodes = new Set(legal.map(S.cardCode));
-  handEl.classList.toggle('is-turn', yourTurn && waiter && waiter.kind === 'play');
+  handEl.classList.toggle('is-turn', choosingPlay);
   handEl.innerHTML = yours.map((card) => {
     const code = S.cardCode(card);
     const red = card.suit === 'h' || card.suit === 'd';
     const on = buryPick.has(code) ? ' on' : '';
-    const disabled = waiter && waiter.kind === 'play' && !legalCodes.has(code);
+    const disabled = choosingPlay && !legalCodes.has(code);
     const extra = buryPick.has(code) ? 'selected to set aside' : (disabled ? 'not legal now' : '');
     const name = theme.assign[code] || '';
     return `<button type="button" class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}${on}" data-act="card" data-code="${code}" data-species="${escapeText(name)}" aria-label="${cardLabel(card, extra)}" ${disabled ? 'disabled' : ''}>${cardInner(card)}</button>`;
@@ -952,6 +1007,10 @@ function answer(value) {
 }
 
 document.body.addEventListener('click', (event) => {
+  if (netMode) {
+    onNetClick(event);
+    return;
+  }
   const stakeBtn = event.target.closest('[data-stake]');
   if (stakeBtn && !busy) {
     stake = Number(stakeBtn.dataset.stake);
@@ -1082,7 +1141,7 @@ function playCoach() {
   }
   const led = trick[0].card;
   const who = NAMES[trick[0].seat];
-  const has = hands[YOU].some((card) => S.suitKey(card) === S.suitKey(led));
+  const has = (hands[mySeat] || []).some((card) => S.suitKey(card) === S.suitKey(led));
   if (S.isTrump(led)) {
     return has
       ? {
@@ -1316,8 +1375,277 @@ async function startHand() {
   startHand();
 }
 
-seatPeople();
-render();
+function themeSnapshot() {
+  if (!theme || theme.orderKey == null || !theme.orderName || theme.orderName === '…') return null;
+  return { orderKey: theme.orderKey, orderName: theme.orderName, color: theme.color || '' };
+}
+
+function publishTheme() {
+  if (!netMode || !netSend) return;
+  const snap = themeSnapshot();
+  if (snap) netSend({ type: 'theme', theme: snap });
+}
+
+function showJoin(url) {
+  const create = document.getElementById('createTable');
+  const line = document.getElementById('joinLine');
+  const input = document.getElementById('joinUrl');
+  if (create) create.hidden = true;
+  if (line) line.hidden = false;
+  if (input) input.value = url;
+}
+
+function paintNetActions() {
+  if (!netMode) return;
+  if (mySeat == null) {
+    setActions('');
+    return;
+  }
+  if ((phase === 'lobby' || phase === 'done') && mySeat === 0) {
+    const label = phase === 'done' ? 'Next hand' : 'Deal';
+    setActions(`<button class="btn primary" type="button" data-act="deal">${label}</button>`);
+    return;
+  }
+  if (phase === 'bid' && toAct === mySeat) {
+    setActions('<button class="btn" type="button" data-act="pass">Pass</button><button class="btn primary" type="button" data-act="pick">Pick up</button>');
+    return;
+  }
+  if (phase === 'bury' && toAct === mySeat) {
+    setActions(`<button class="btn primary" type="button" data-act="bury" ${buryPick.size === 2 ? '' : 'disabled'}>Set two aside</button>`);
+    return;
+  }
+  if (phase === 'call' && toAct === mySeat) {
+    const held = new Set(S.failAcesHeld((hands[mySeat] || []).concat(myBuried)));
+    const buttons = ['c', 's', 'h'].filter((suit) => !held.has(suit)).map((suit) => {
+      const card = { rank: 'A', suit };
+      const name = theme.assign[S.cardCode(card)] || '';
+      const red = suit === 'h';
+      return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" data-species="${escapeText(name)}" aria-label="Call the ace of ${SUIT_NAME[suit]}, ${name}">${cardInner(card)}</button>`;
+    });
+    buttons.push('<button class="btn primary" type="button" data-act="alone">No partner</button>');
+    setActions(buttons.join(''));
+    paintCalledAces();
+    paintPictures();
+    return;
+  }
+  if (phase === 'score') {
+    setActions('<button class="btn primary" type="button" data-act="score">Score trick</button>');
+    return;
+  }
+  setActions('');
+}
+
+function coachNet() {
+  const nextTip = mySeat === 0
+    ? 'Press Next hand. The deal moves to the next player.'
+    : 'The host deals the next hand.';
+  if (phase === 'lobby') {
+    coach(
+      mySeat === 0
+        ? 'Share the table link. Press Deal. Empty seats play themselves.'
+        : 'Waiting for the host to deal. Empty seats play themselves.',
+      OPEN_TIP
+    );
+    return;
+  }
+  if (phase === 'done') {
+    if (mySeat == null || !handResult) {
+      coach('The hand is over.', nextTip);
+      return;
+    }
+    const dollars = handResult.payouts[mySeat];
+    if (handResult.kind === 'tie') {
+      coach('Two players tied for the fewest points. Nobody pays.', nextTip);
+      return;
+    }
+    if (handResult.kind === 'leaster') {
+      const winner = handResult.leasterSeat;
+      const low = handResult.leasterPoints;
+      const line = winner === mySeat
+        ? `You have the fewest points, ${low}, and you took a trick. ${money(dollars)} for you.`
+        : `${NAMES[winner]} has the fewest points, ${low}, and took a trick. ${money(dollars)} for you.`;
+      coach(line, nextTip);
+      return;
+    }
+    const makers = handResult.makers || [];
+    const who = makers.length === 2 ? makers.find((seat) => seat !== picker) : null;
+    const pts = handResult.makerPoints;
+    const enough = pts >= 61 ? 'That is enough.' : 'That is short of 61.';
+    let side = 'The picking side has';
+    if (makers.length === 1 && makers[0] === mySeat) side = 'You have';
+    else if (makers.includes(mySeat)) side = 'You and your partner have';
+    else if (makers.length === 1) side = `${NAMES[makers[0]]} has`;
+    else side = `${NAMES[picker]} and ${NAMES[who]} have`;
+    coach(`${side} ${pts} points. ${enough} ${money(dollars)} for you.`, nextTip);
+    return;
+  }
+  if (phase === 'bid') {
+    coach(
+      toAct === mySeat
+        ? 'Your turn. Pick up the two face-down cards, or pass.'
+        : `${NAMES[toAct]} may pick up the two face-down cards, or pass.`,
+      toAct === mySeat
+        ? 'Pick up when you have several trump cards. You set two aside, name an ace you do not hold, and try to reach 61 with that player. Pass if the hand is thin.'
+        : 'Only one player can pick up the blind. If everyone passes, the fewest points wins, but that player must take at least one trick.'
+    );
+    return;
+  }
+  if (phase === 'bury') {
+    if (toAct === mySeat) {
+      coach(
+        'The two face-down cards are in your hand. Choose two cards to set aside.',
+        'Tap two cards, then press Set two aside. You still score them. You cannot play them, or call an ace you set aside.'
+      );
+    } else {
+      coach(`${NAMES[toAct]} is setting two cards aside.`, 'Those points still count for the picker. The cards are not played.');
+    }
+    return;
+  }
+  if (phase === 'call') {
+    if (toAct === mySeat) {
+      const held = new Set(S.failAcesHeld((hands[mySeat] || []).concat(myBuried)));
+      coach(
+        held.size === 3
+          ? 'You already have the ace of clubs, spades, and hearts. Play with no partner.'
+          : 'Name an ace of clubs, spades, or hearts you do not have. That player scores with you. Or play with no partner.',
+        held.size === 3
+          ? 'Press No partner. You need 61 by yourself. If you get there, each other player pays you. If you fall short, you pay each of them.'
+          : 'Press an ace you do not hold. That player scores with you. No partner means you need 61 alone. Making it pays more, and missing it costs more.'
+      );
+    } else {
+      coach(`${NAMES[toAct]} is naming a partner, or playing alone.`, 'The named ace is an ace of clubs, spades, or hearts they do not hold.');
+    }
+    return;
+  }
+  if (phase === 'play') {
+    if (toAct === mySeat) {
+      const spoken = playCoach();
+      coach(spoken.note, spoken.tip);
+    } else {
+      coach(
+        `Waiting on ${NAMES[toAct]}.`,
+        trick.length
+          ? 'The highest card of the led suit is winning, unless someone out of that suit plays trump.'
+          : 'The leader may play any card. Aces and tens are the ones worth winning.'
+      );
+    }
+    return;
+  }
+  if (phase === 'score') {
+    coach(
+      'The trick is full. Score it when you are ready.',
+      'Points stay on the table until you score. The highest card of the led suit takes them, unless trump was played.'
+    );
+  }
+}
+
+function applyNetState(view) {
+  mySeat = view.mySeat == null ? null : view.mySeat;
+  dealer = view.dealer;
+  stake = view.stake;
+  document.querySelectorAll('[data-stake]').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.stake) === stake);
+  });
+  picker = view.picker;
+  partner = view.partner;
+  calledAce = view.calledAce;
+  alone = Boolean(view.alone);
+  leaster = Boolean(view.leaster);
+  aceSeen = Boolean(view.aceSeen);
+  trick = Array.isArray(view.trick) ? view.trick : [];
+  toAct = view.toAct == null ? null : view.toAct;
+  blindDown = Boolean(view.blindDown);
+  buriedPoints = view.buriedPoints || 0;
+  takenPoints = Array.isArray(view.takenPoints) ? view.takenPoints : [0, 0, 0, 0, 0];
+  handResult = view.handResult || null;
+  phase = view.phase || 'lobby';
+  myBuried = Array.isArray(view.myBuried) ? view.myBuried : [];
+  if (Array.isArray(view.names) && view.names.length === 5) NAMES = view.names.slice();
+  hands = [[], [], [], [], []];
+  if (mySeat != null) hands[mySeat] = Array.isArray(view.myHand) ? view.myHand : [];
+  if (phase !== 'bury') buryPick = new Set();
+  coachNet();
+  render();
+  paintNetActions();
+}
+
+function onNetClick(event) {
+  const stakeBtn = event.target.closest('[data-stake]');
+  if (stakeBtn) {
+    if (mySeat !== 0 || (phase !== 'lobby' && phase !== 'done') || !netSend) return;
+    netSend({ type: 'stake', stake: Number(stakeBtn.dataset.stake) });
+    return;
+  }
+  const btn = event.target.closest('[data-act]');
+  if (!btn || !netSend || mySeat == null) return;
+  const act = btn.dataset.act;
+  if (act === 'deal' && mySeat === 0 && (phase === 'lobby' || phase === 'done')) netSend({ type: 'deal' });
+  else if (act === 'pass' && phase === 'bid' && toAct === mySeat) netSend({ type: 'bid', choice: 'pass' });
+  else if (act === 'pick' && phase === 'bid' && toAct === mySeat) netSend({ type: 'bid', choice: 'pick' });
+  else if (act === 'card' && phase === 'bury' && toAct === mySeat) {
+    const code = btn.dataset.code;
+    if (buryPick.has(code)) buryPick.delete(code);
+    else if (buryPick.size < 2) buryPick.add(code);
+    render();
+    paintNetActions();
+  } else if (act === 'bury' && phase === 'bury' && toAct === mySeat && buryPick.size === 2) {
+    netSend({ type: 'bury', codes: [...buryPick] });
+  } else if (act === 'alone' && phase === 'call' && toAct === mySeat) netSend({ type: 'call', alone: true, ace: null });
+  else if (act === 'ace' && phase === 'call' && toAct === mySeat) netSend({ type: 'call', alone: false, ace: btn.dataset.ace });
+  else if (act === 'card' && phase === 'play' && toAct === mySeat) {
+    const card = S.cardFromCode(btn.dataset.code);
+    const legal = S.legalPlays(hands[mySeat] || [], trick[0] && trick[0].card);
+    if (legal.some((item) => S.cardCode(item) === S.cardCode(card))) netSend({ type: 'play', code: S.cardCode(card) });
+  } else if (act === 'score' && phase === 'score') netSend({ type: 'score' });
+}
+
+function bootNet() {
+  showJoin(`${location.origin}/sheepshead/r/${netRoomId}`);
+  note = 'Joining the table.';
+  tip = 'The link in the bar is this table. Send it to a friend.';
+  setActions('');
+  render();
+  const table = openTable(netRoomId, {
+    token: playerToken(netRoomId),
+    theme: themeSnapshot(),
+    onState: applyNetState,
+    onError(msg) {
+      note = msg && msg.message ? msg.message : 'That play was not allowed.';
+      statusEl.textContent = note;
+    }
+  });
+  netSend = table.send;
+}
+
+document.getElementById('createTable').addEventListener('click', async () => {
+  const button = document.getElementById('createTable');
+  button.disabled = true;
+  try {
+    const created = await createRoom();
+    location.assign(created.joinUrl);
+  } catch (_) {
+    button.disabled = false;
+    note = 'Could not create a table.';
+    tip = 'Stay on this page to play alone, and try the table again in a moment.';
+    render();
+  }
+});
+
+document.getElementById('copyJoin').addEventListener('click', async () => {
+  const input = document.getElementById('joinUrl');
+  try {
+    await navigator.clipboard.writeText(input.value);
+  } catch (_) {
+    input.focus();
+    input.select();
+  }
+});
+
+if (netMode) bootNet();
+else {
+  seatPeople();
+  render();
+}
 </script>
 </body>
 </html>

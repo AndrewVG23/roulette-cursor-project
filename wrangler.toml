@@ -6,3 +6,10 @@ pages_build_output_dir = "."
 binding = "DB"
 database_name = "cashforcopper-board"
 database_id = "29512612-d2b1-47c2-aefa-d9eec39dcd64"
+
+# Sheepshead tables are Durable Objects in the cashforcopper-sheepshead worker.
+# Pages cannot create the class. The migration is workers/sheepshead-room/wrangler.toml.
+[[durable_objects.bindings]]
+name = "SHEEPSHEAD_ROOMS"
+class_name = "SheepsheadRoom"
+script_name = "cashforcopper-sheepshead"
