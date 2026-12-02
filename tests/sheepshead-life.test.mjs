@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, listOrders, orderIsPlayable,
+  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, listOrders, orderIsPlayable, richOrderKeys,
   occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
@@ -10,6 +10,11 @@ import {
 const CODES = ['7', '8', '9', '10', 'K', 'A', 'J', 'Q'].flatMap((rank) => (
   ['C', 'S', 'H', 'D'].map((suit) => rank + suit)
 ));
+
+test('a dealt order needs photos for most of the deck', () => {
+  assert.deepEqual(richOrderKeys({ 732: 32, 1005: 1, 691: 24, 1076: 23 }).sort((a, b) => a - b), [691, 732]);
+  assert.deepEqual(richOrderKeys(null), []);
+});
 
 test('a short order uses each species once', () => {
   const deck = assignDeck({

@@ -114,6 +114,19 @@ export function orderIsPlayable(kingdom, phylum, name) {
     && !SINGLE_CELL_ORDERS.has(name || '');
 }
 
+export const PHOTO_DECK_FLOOR = 24;
+
+export function richOrderKeys(counts, floor = PHOTO_DECK_FLOOR) {
+  if (!counts || typeof counts !== 'object') return [];
+  const keys = [];
+  for (const [key, count] of Object.entries(counts)) {
+    const orderKey = Number(key);
+    if (!Number.isFinite(orderKey) || !(Number(count) >= floor)) continue;
+    keys.push(orderKey);
+  }
+  return keys;
+}
+
 export function listOrders() {
   const rows = ORDER_ROWS.map((row) => ({
     key: row[0],
