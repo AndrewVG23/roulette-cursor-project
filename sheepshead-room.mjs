@@ -214,17 +214,10 @@ function displayNames(room) {
   });
 }
 
-function holdsAce(cards, suit) {
-  return cards.some((card) => card.rank === 'A' && card.suit === suit);
-}
-
 export function viewFor(room, seat) {
   let partner = null;
   const trickOpen = room.trick.length > 0;
   if (!trickOpen && room.aceSeen) partner = room.partner;
-  else if (!trickOpen && seat != null && room.calledAce && !room.alone && holdsAce(room.hands[seat], room.calledAce)) {
-    partner = seat;
-  }
   const mine = seat == null ? [] : room.hands[seat];
   const buried = seat != null && seat === room.picker ? room.buried : [];
   return {

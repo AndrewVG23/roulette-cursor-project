@@ -45,10 +45,16 @@ function shuffle(list, rng) {
 }
 
 export function assignDeck(order, codes, rng = Math.random) {
-  const pool = order.species.length ? shuffle(order.species, rng) : [''];
+  const unique = [];
+  const seen = new Set();
+  for (const name of shuffle(order.species || [], rng)) {
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    unique.push(name);
+  }
   const assign = {};
   codes.forEach((code, index) => {
-    assign[code] = pool[index % pool.length];
+    assign[code] = unique[index] || '';
   });
   return {
     orderKey: order.key,
@@ -132,6 +138,12 @@ export function listOrders() {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+export async function moreSpecies(orderKey, offset = 0) {
+  const start = Number.isFinite(offset) && offset > 0 ? Math.floor(offset) : 0;
+  const rows = await speciesPage(orderKey, start);
+  return { names: binomialsFromRows(rows, PAGE), next: start + PAGE };
+}
+
 export async function sampleOrderSpecies(orderKey, n = 32, rng = Math.random) {
   const maxOffset = WINDOW - PAGE;
   const offset = Math.floor(rng() * (maxOffset + 1));
@@ -147,11 +159,14 @@ export async function sampleOrderSpecies(orderKey, n = 32, rng = Math.random) {
   return binomialsFromRows(shuffle(other.rows, rng).concat(shuffle(first.rows, rng)), n);
 }
 
+export function storedThumb(url) {
+  return typeof url === 'string' && (url.startsWith('https://') || url.startsWith('/sheepshead-img/'));
+}
+
 export function cacheThumbs(map) {
   if (!map || typeof map !== 'object') return;
   for (const [name, url] of Object.entries(map)) {
-    if (typeof name !== 'string' || !name) continue;
-    if (typeof url !== 'string' || !url.startsWith('https://')) continue;
+    if (typeof name !== 'string' || !name || !storedThumb(url)) continue;
     if (thumbCache.has(name)) thumbCache.delete(name);
     thumbCache.set(name, url);
   }
@@ -180,7 +195,7 @@ export function speciesFromDeck(rows, n = 32) {
     const url = typeof row[1] === 'string' ? row[1] : '';
     if (!BINOMIAL.test(name) || species.includes(name)) continue;
     species.push(name);
-    if (url.startsWith('https://')) thumbs[name] = url;
+    if (storedThumb(url)) thumbs[name] = url;
     if (species.length >= limit) break;
   }
   return { species, thumbs };
@@ -479,6 +494,70 @@ export function occurrenceMapPlan(nativeCount, totalCount) {
 
 export function basemapTileUrl(z, x, y) {
   return `https://tile.gbif.org/3857/omt/${z}/${x}/${y}@1x.png?style=gbif-natural`;
+}
+
+export function opaqueBounds(pixels, width, height, alpha = 20) {
+  const count = width * height;
+  if (!pixels || width < 1 || height < 1 || pixels.length < count * 4) return null;
+  const xs = [];
+  const ys = [];
+  for (let i = 0; i < count; i += 1) {
+    if (pixels[i * 4 + 3] < alpha) continue;
+    const x = i % width;
+    xs.push(x);
+    ys.push((i - x) / width);
+  }
+  const n = xs.length;
+  if (!n) return null;
+  if (n < 8) {
+    return {
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+      maxX: Math.max(...xs),
+      maxY: Math.max(...ys),
+      width,
+      height
+    };
+  }
+  const keep = Math.max(1, Math.round(n * 0.8));
+  function tight(vals) {
+    const sorted = vals.slice().sort((a, b) => a - b);
+    let bestLo = sorted[0];
+    let bestHi = sorted[n - 1];
+    let bestSpan = bestHi - bestLo;
+    for (let i = 0; i + keep <= n; i += 1) {
+      const lo = sorted[i];
+      const hi = sorted[i + keep - 1];
+      const span = hi - lo;
+      if (span < bestSpan) {
+        bestSpan = span;
+        bestLo = lo;
+        bestHi = hi;
+      }
+    }
+    return [bestLo, bestHi];
+  }
+  const [minX, maxX] = tight(xs);
+  const [minY, maxY] = tight(ys);
+  return { minX, minY, maxX, maxY, width, height };
+}
+
+export function occurrenceView(bounds, viewWidth, viewHeight, maxZoom = 8) {
+  const world = { z: 0, cx: 0.5, cy: 0.5 };
+  if (!bounds || bounds.width < 1 || bounds.height < 1) return world;
+  const spanX = Math.max(bounds.maxX - bounds.minX + 1, 1) / bounds.width;
+  const spanY = Math.max(bounds.maxY - bounds.minY + 1, 1) / bounds.height;
+  const cx = Math.min(1, Math.max(0, (bounds.minX + bounds.maxX + 1) / 2 / bounds.width));
+  const cy = Math.min(1, Math.max(0, (bounds.minY + bounds.maxY + 1) / 2 / bounds.height));
+  const pad = 1.4;
+  const width = viewWidth > 0 ? viewWidth : 1;
+  const height = viewHeight > 0 ? viewHeight : width;
+  const fitX = Math.log2(1 / (spanX * pad));
+  const fitY = Math.log2((height / width) / (spanY * pad));
+  let zoom = Math.floor(Math.min(fitX, fitY));
+  if (!Number.isFinite(zoom)) zoom = 0;
+  const limit = Number.isFinite(maxZoom) ? maxZoom : 8;
+  return { z: Math.max(0, Math.min(limit, zoom)), cx, cy };
 }
 
 export function occurrenceTileUrl(taxonKey, z, x, y, establishmentMeans = '') {

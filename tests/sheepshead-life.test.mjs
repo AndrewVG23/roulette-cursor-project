@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, listOrders, orderIsPlayable,
-  occurrenceMapPlan, occurrenceTileUrl, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, wikiSummaryUrl,
+  occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
 
@@ -11,7 +11,18 @@ const CODES = ['7', '8', '9', '10', 'K', 'A', 'J', 'Q'].flatMap((rank) => (
   ['C', 'S', 'H', 'D'].map((suit) => rank + suit)
 ));
 
-test('a chosen order fills every card with a species from that order', () => {
+test('a short order uses each species once', () => {
+  const deck = assignDeck({
+    key: 691,
+    name: 'Rosales',
+    species: ['Rosa canina', 'Rosa canina', 'Ulmus glabra']
+  }, CODES, () => 0);
+  const names = Object.values(deck.assign).filter(Boolean);
+  assert.deepEqual(names, ['Rosa canina', 'Ulmus glabra']);
+  assert.equal(CODES.filter((code) => !deck.assign[code]).length, 30);
+});
+
+test('a full order gives every card its own species', () => {
   const species = Array.from({ length: 32 }, (_, index) => `Genus${String.fromCharCode(97 + (index % 26))} species${index}`);
   const deck = assignDeck({ key: 732, name: 'Carnivora', species }, CODES, () => 0.25);
   assert.equal(deck.orderName, 'Carnivora');
@@ -145,11 +156,16 @@ test('a shipped photo deck is species with ready image addresses', () => {
     ['Panthera leo', 'https://upload.wikimedia.org/lion.jpg'],
     ['not a name', 'https://upload.wikimedia.org/nope.jpg'],
     ['Panthera leo', 'https://upload.wikimedia.org/again.jpg'],
-    ['Canis lupus', ''],
+    ['Canis lupus', '/sheepshead-img/ab/wolf.webp'],
     ['Vulpes vulpes', 'http://insecure.example/fox.jpg']
   ], 32);
   assert.deepEqual(deck.species, ['Panthera leo', 'Canis lupus', 'Vulpes vulpes']);
-  assert.deepEqual(deck.thumbs, { 'Panthera leo': 'https://upload.wikimedia.org/lion.jpg' });
+  assert.deepEqual(deck.thumbs, {
+    'Panthera leo': 'https://upload.wikimedia.org/lion.jpg',
+    'Canis lupus': '/sheepshead-img/ab/wolf.webp'
+  });
+  assert.equal(storedThumb('/sheepshead-img/ab/wolf.webp'), true);
+  assert.equal(storedThumb('http://insecure.example/fox.jpg'), false);
   assert.deepEqual(speciesFromDeck(null), { species: [], thumbs: {} });
 });
 
@@ -167,4 +183,30 @@ test('occurrence tiles use density points, or native adhoc hexes when the tag is
   assert.equal(native.pathname, '/v2/map/occurrence/adhoc/0/0/0@1x.png');
   assert.equal(native.searchParams.get('establishmentMeans'), 'native');
   assert.equal(native.searchParams.get('style'), 'classic.poly');
+  const pixels = new Uint8ClampedArray(4 * 4 * 4);
+  pixels[((2 * 4) + 1) * 4 + 3] = 255;
+  assert.deepEqual(opaqueBounds(pixels, 4, 4), {
+    minX: 1, minY: 2, maxX: 1, maxY: 2, width: 4, height: 4
+  });
+  assert.equal(opaqueBounds(new Uint8ClampedArray(16), 2, 2), null);
+  const scattered = new Uint8ClampedArray(16 * 4);
+  for (let x = 0; x < 10; x += 1) scattered[x * 4 + 3] = 255;
+  scattered[15 * 4 + 3] = 255;
+  const core = opaqueBounds(scattered, 16, 1);
+  assert.equal(core.minX, 0);
+  assert.ok(core.maxX < 15);
+  const tight = occurrenceView({
+    minX: 10, minY: 10, maxX: 30, maxY: 30, width: 256, height: 256
+  }, 320, 180, 8);
+  assert.equal(tight.z, 2);
+  assert.ok(tight.cx < 0.15 && tight.cy < 0.15);
+  const everywhere = occurrenceView({
+    minX: 0, minY: 0, maxX: 255, maxY: 255, width: 256, height: 256
+  }, 320, 180, 8);
+  assert.equal(everywhere.z, 0);
+  const speck = occurrenceView({
+    minX: 200, minY: 40, maxX: 200, maxY: 40, width: 256, height: 256
+  }, 320, 180, 8);
+  assert.equal(speck.z, 6);
+  assert.ok(speck.cx > 0.7 && speck.cy < 0.25);
 });

@@ -77,7 +77,7 @@ test('a snapshot gives each player only their hand and hides the blind', () => {
   }
 });
 
-test('a called ace stays a suit, and the partner is private until it is played', () => {
+test('a called ace stays a suit, and the partner stays hidden until that trick is scored', () => {
   const room = roomWith(2);
   room.phase = 'play';
   room.toAct = 1;
@@ -87,7 +87,7 @@ test('a called ace stays a suit, and the partner is private until it is played',
   room.hands[1] = [cardFromCode('AH'), cardFromCode('7C')];
   assert.equal(viewFor(room, 0).partner, null);
   assert.equal(viewFor(room, 0).calledAce, 'h');
-  assert.equal(viewFor(room, 1).partner, 1);
+  assert.equal(viewFor(room, 1).partner, null);
   assert.equal(viewFor(room, 2).partner, null);
   assert.equal(JSON.stringify(viewFor(room, 2)).includes('"rank":"A","suit":"h"'), false);
   applyAction(room, 1, { type: 'play', code: 'AH' });
@@ -172,7 +172,7 @@ test('the partner is the seat that played the called ace, after that trick is ta
     ['8S', '9S']
   ].map((codes) => codes.map(cardFromCode));
 
-  assert.equal(viewFor(room, 1).partner, 1);
+  assert.equal(viewFor(room, 1).partner, null);
   assert.equal(viewFor(room, 1).aceSeen, false);
   assert.equal(viewFor(room, 2).partner, null);
   assert.equal(viewFor(room, 0).calledAce, 'h');

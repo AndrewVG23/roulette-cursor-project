@@ -465,6 +465,42 @@
       overflow: hidden;
       cursor: zoom-in;
     }
+    .face:has(.bicycle) {
+      top: calc(var(--pip) + 1px);
+      bottom: calc(var(--pip) + 1px);
+      cursor: default;
+    }
+    .bicycle {
+      position: absolute;
+      inset: 0;
+      background: #f7f1e4;
+    }
+    .bicycle i {
+      position: absolute;
+      font-style: normal;
+      font-size: calc(var(--pip) * 0.72);
+      line-height: 1;
+      transform: translate(-50%, -50%);
+    }
+    .bicycle i.flip { transform: translate(-50%, -50%) rotate(180deg); }
+    .bicycle.ace i { font-size: calc(var(--pip) * 2.1); }
+    .bicycle.court {
+      inset: 6%;
+      border: 1px solid currentColor;
+      border-radius: 5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.12em 0;
+    }
+    .bicycle.court b { font-size: calc(var(--pip) * 1.15); line-height: 1; }
+    .bicycle.court b.flip { transform: rotate(180deg); }
+    .bicycle.court i {
+      position: static;
+      transform: none;
+      font-size: calc(var(--pip) * 1.35);
+    }
     .face img, .life-ph {
       position: absolute;
       inset: 0;
@@ -824,8 +860,8 @@ import * as S from '/sheepshead.js';
 import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, isBinomial, listOrders,
-  occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, orderColor, readThumbCache,
-  photoDeckUrl, sampleOrderSpecies, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, vernacularNamesUrl,
+  occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, orderColor, readThumbCache,
+  photoDeckUrl, sampleOrderSpecies, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, moreSpecies, vernacularNamesUrl,
   wikiImage, wikiPageImageThumbs, wikiPageUrl, wikiSearchThumb, wikiSummaryUrl, wikiSummaryUsable
 } from '/sheepshead-life.js';
 import { retainPhoto, urlsFor } from '/sheepshead-photo-library.js';
@@ -893,23 +929,39 @@ let netSend = null;
 const netRoomId = roomIdFromLocation(window.location);
 const netMode = Boolean(netRoomId);
 const images = {};
+const photoReady = new Set();
+const photoLoading = new Set();
 let theme = null;
 let themeGeneration = 0;
 let picturesReady = Promise.resolve();
+
+function uniqueAssign(assign) {
+  const seen = new Set();
+  const next = {};
+  for (const code of CODES) {
+    const name = assign && assign[code] || '';
+    if (!name || seen.has(name)) next[code] = '';
+    else {
+      seen.add(name);
+      next[code] = name;
+    }
+  }
+  return next;
+}
 
 function loadTheme() {
   try {
     const data = JSON.parse(sessionStorage.getItem(THEME_KEY) || 'null');
     if (data == null || data.orderKey == null || !data.orderName || !data.assign) return null;
-    if (!CODES.every((code) => data.assign[code])) return null;
+    if (!CODES.every((code) => Object.prototype.hasOwnProperty.call(data.assign, code))) return null;
     for (const [name, url] of Object.entries(data.images || {})) {
-      if (typeof url === 'string' && url.startsWith('https://')) images[name] = url;
+      if (storedThumb(url)) images[name] = url;
     }
     return {
       orderKey: data.orderKey,
       orderName: data.orderName,
       color: data.color || orderColor(data.orderName),
-      assign: data.assign
+      assign: uniqueAssign(data.assign)
     };
   } catch (_) {
     return null;
@@ -919,7 +971,7 @@ function loadTheme() {
 function saveTheme() {
   const persisted = {};
   for (const [name, url] of Object.entries(images)) {
-    if (typeof url === 'string' && url.startsWith('https://')) persisted[name] = url;
+    if (storedThumb(url)) persisted[name] = url;
   }
   try {
     sessionStorage.setItem(THEME_KEY, JSON.stringify({
@@ -962,7 +1014,7 @@ function saveThumbCache() {
 function keepThumbs(found) {
   const saved = {};
   for (const [name, url] of Object.entries(found || {})) {
-    if (!name || typeof url !== 'string' || !url.startsWith('https://')) continue;
+    if (!name || !storedThumb(url)) continue;
     saved[name] = url;
     if (!images[name]) images[name] = url;
   }
@@ -977,7 +1029,12 @@ function showOrder(name) {
 }
 
 function useTheme(next, persist = true) {
+  const changed = !theme || theme.orderKey !== next.orderKey;
   theme = next;
+  if (changed) {
+    photoReady.clear();
+    photoLoading.clear();
+  }
   showOrder(theme.orderName);
   document.documentElement.style.setProperty('--life', theme.color);
   if (persist && next.orderKey != null) saveTheme();
@@ -987,8 +1044,10 @@ function useTheme(next, persist = true) {
 function paintCalledAces() {
   document.querySelectorAll('#actions [data-ace]').forEach((btn) => {
     const card = { rank: 'A', suit: btn.dataset.ace };
-    const name = theme.assign[S.cardCode(card)] || '';
-    btn.dataset.species = name;
+    const code = S.cardCode(card);
+    const name = theme.assign[code] || '';
+    btn.dataset.code = code;
+    btn.dataset.species = name && photoReady.has(name) ? name : '';
     btn.innerHTML = cardInner(card);
     btn.setAttribute('aria-label', `Call the ace of ${SUIT_NAME[card.suit]}, ${name}`);
   });
@@ -1013,15 +1072,7 @@ async function applyOrder(order) {
   const generation = ++orderGeneration;
   const shipped = await readShippedDeck(order.key);
   if (generation !== orderGeneration) return;
-  let species = shipped ? shipped.species : [];
-  if (!species.length) {
-    try {
-      species = await sampleOrderSpecies(order.key);
-    } catch (_) {
-      species = [];
-    }
-  }
-  if (generation !== orderGeneration) return;
+  const species = shipped ? shipped.species.filter((name) => shipped.thumbs[name]) : [];
   useTheme(assignDeck({
     key: order.key,
     name: order.name,
@@ -1029,10 +1080,9 @@ async function applyOrder(order) {
     species
   }, CODES));
   loadPictures();
-  await picturesReady;
-  if (generation !== orderGeneration) return;
   paintCalledAces();
   render();
+  fillSpecies(order.key, generation);
 }
 
 function randomOrder(orders, exceptKey) {
@@ -1054,7 +1104,13 @@ function initOrders() {
   const saved = theme.orderKey != null && orders.some((order) => order.key === theme.orderKey);
   if (saved) {
     showOrder(theme.orderName);
-    readShippedDeck(theme.orderKey).finally(() => loadPictures());
+    readShippedDeck(theme.orderKey).then((deck) => {
+      if (deck) adoptSpecies(deck.species.filter((name) => deck.thumbs[name]));
+    }).finally(() => {
+      loadPictures();
+      render();
+      fillSpecies(theme.orderKey, orderGeneration);
+    });
     return;
   }
   const start = randomOrder(orders);
@@ -1063,21 +1119,12 @@ function initOrders() {
 }
 
 function paintPictures() {
-  document.querySelectorAll('[data-species]').forEach((el) => {
-    const url = images[el.dataset.species];
-    if (!url) return;
+  document.querySelectorAll('[data-code]').forEach((el) => {
+    const name = theme.assign[el.dataset.code] || '';
+    const url = name && images[name];
     const existing = el.querySelector('.face img');
-    if (existing) {
-      if (existing.getAttribute('src') !== url) existing.src = url;
-      return;
-    }
-    const placeholder = el.querySelector('.life-ph');
-    if (!placeholder) return;
-    const img = document.createElement('img');
-    img.alt = '';
-    img.decoding = 'async';
-    img.src = url;
-    placeholder.replaceWith(img);
+    if (existing && url && existing.getAttribute('src') !== url) existing.src = url;
+    if (name && url) primePhoto(name);
   });
   const reader = document.getElementById('speciesPhoto');
   const readerName = reader && reader.dataset.species;
@@ -1088,7 +1135,113 @@ function paintPictures() {
   }
 }
 
+function openCodes() {
+  return CODES.filter((code) => theme && theme.assign && !theme.assign[code]);
+}
+
+function adoptSpecies(names) {
+  const have = new Set(Object.values(theme.assign).filter(Boolean));
+  let added = false;
+  for (const name of names) {
+    if (!name || have.has(name)) continue;
+    const code = openCodes()[0];
+    if (!code) break;
+    theme.assign[code] = name;
+    have.add(name);
+    added = true;
+  }
+  if (added) saveTheme();
+}
+
+function placeSpecies(found) {
+  let placed = false;
+  for (const [name, url] of Object.entries(found || {})) {
+    if (!name || !storedThumb(url) || Object.values(theme.assign).includes(name)) continue;
+    const code = openCodes()[0];
+    if (!code) break;
+    theme.assign[code] = name;
+    images[name] = url;
+    placed = true;
+    primePhoto(name);
+  }
+  if (placed) saveTheme();
+}
+
+async function fillSpecies(orderKey, generation) {
+  let offset = 0;
+  let dry = 0;
+  while (openCodes().length && offset <= 400 && generation === orderGeneration && dry < 3) {
+    let page;
+    try {
+      page = await moreSpecies(orderKey, offset);
+    } catch (_) {
+      return;
+    }
+    if (generation !== orderGeneration) return;
+    offset = page.next;
+    if (!page.names.length) return;
+    const known = new Set(Object.values(theme.assign).filter(Boolean));
+    const fresh = page.names.filter((name) => !known.has(name));
+    if (!fresh.length) {
+      dry += 1;
+      continue;
+    }
+    let found = {};
+    try {
+      found = await wikiPageImageThumbs(fresh, (chunk) => {
+        if (generation === orderGeneration) placeSpecies(chunk);
+      });
+    } catch (_) {
+      found = {};
+    }
+    if (generation !== orderGeneration) return;
+    placeSpecies(found);
+    dry = Object.keys(found).length ? 0 : dry + 1;
+  }
+}
+
+function primePhoto(name) {
+  const url = images[name];
+  if (!name || !url || photoReady.has(name) || photoLoading.has(name)) return;
+  photoLoading.add(name);
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => {
+    photoLoading.delete(name);
+    if (images[name] !== url && images[name] !== img.src) return;
+    photoReady.add(name);
+    revealPhoto(name);
+  };
+  img.onerror = () => photoLoading.delete(name);
+  img.src = url;
+}
+
+function revealPhoto(name) {
+  const url = images[name];
+  if (!url || !theme) return;
+  document.querySelectorAll('[data-code]').forEach((el) => {
+    if ((theme.assign[el.dataset.code] || '') !== name) return;
+    el.dataset.species = name;
+    const face = el.querySelector('.face');
+    if (!face || face.querySelector('img')) return;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = url;
+    const caption = document.createElement('em');
+    caption.textContent = name;
+    face.replaceChildren(img, caption);
+  });
+}
+
+function primeAssigned() {
+  for (const name of Object.values(theme.assign || {})) {
+    if (name && images[name]) primePhoto(name);
+  }
+}
+
 function rememberLater(name, url) {
+  if (typeof url === 'string' && url.startsWith('/')) return;
   const key = `${name}\n${url}`;
   if (warmImages.has(key)) return;
   warmImages.set(key, setTimeout(() => {
@@ -1188,9 +1341,13 @@ function loadPictures() {
 document.addEventListener('error', (event) => {
   const img = event.target;
   if (!(img instanceof HTMLImageElement) || !img.closest('.face')) return;
-  const placeholder = document.createElement('span');
-  placeholder.className = 'life-ph';
-  img.replaceWith(placeholder);
+  const host = img.closest('[data-code]');
+  const card = host && S.cardFromCode(host.dataset.code);
+  const face = img.closest('.face');
+  if (!face || !card) return;
+  if (host.dataset.species) photoReady.delete(host.dataset.species);
+  host.dataset.species = '';
+  face.innerHTML = bicycleMarkup(card);
 }, true);
 
 function escapeText(value) {
@@ -1199,14 +1356,34 @@ function escapeText(value) {
   })[ch]);
 }
 
+const BICYCLE = {
+  A: [[50, 50, 0]],
+  7: [[50, 16, 0], [20, 32, 0], [80, 32, 0], [50, 50, 0], [20, 68, 1], [80, 68, 1], [50, 84, 1]],
+  8: [[20, 18, 0], [80, 18, 0], [20, 38, 0], [80, 38, 0], [20, 62, 1], [80, 62, 1], [20, 82, 1], [80, 82, 1]],
+  9: [[20, 15, 0], [80, 15, 0], [20, 33, 0], [80, 33, 0], [50, 50, 0], [20, 67, 1], [80, 67, 1], [20, 85, 1], [80, 85, 1]],
+  10: [[50, 12, 0], [20, 26, 0], [80, 26, 0], [20, 42, 0], [80, 42, 0], [20, 58, 1], [80, 58, 1], [50, 74, 1], [20, 88, 1], [80, 88, 1]]
+};
+
+function bicycleMarkup(card) {
+  const glyph = GLYPH[card.suit];
+  if (card.rank === 'J' || card.rank === 'Q' || card.rank === 'K') {
+    return `<span class="bicycle court"><b>${card.rank}</b><i>${glyph}</i><b class="flip">${card.rank}</b></span>`;
+  }
+  const spots = (BICYCLE[card.rank] || BICYCLE.A).map(([x, y, flip]) => (
+    `<i class="${flip ? 'flip' : ''}" style="left:${x}%;top:${y}%">${glyph}</i>`
+  )).join('');
+  const ace = card.rank === 'A' ? ' ace' : '';
+  return `<span class="bicycle${ace}">${spots}</span>`;
+}
+
 function cardInner(card) {
   const name = theme.assign[S.cardCode(card)] || '';
-  const src = images[name];
+  const src = name && photoReady.has(name) ? images[name] : '';
   const picture = src
-    ? `<img src="${escapeText(src)}" alt="" decoding="async" fetchpriority="high">`
-    : '<span class="life-ph"></span>';
+    ? `<img src="${escapeText(src)}" alt="" decoding="async" fetchpriority="high"><em>${escapeText(name)}</em>`
+    : bicycleMarkup(card);
   const pip = (corner) => `<span class="pip ${corner}"><b>${card.rank}</b><i>${GLYPH[card.suit]}</i></span>`;
-  return `${pip('tl')}<span class="face">${picture}<em>${escapeText(name)}</em></span>${pip('br')}`;
+  return `${pip('tl')}<span class="face">${picture}</span>${pip('br')}`;
 }
 
 theme = loadTheme() || assignDeck({ key: null, name: '…', species: [] }, CODES, () => 0);
@@ -1235,8 +1412,10 @@ function pay(n) {
 
 function cardFace(card) {
   const red = card.suit === 'h' || card.suit === 'd';
-  const name = theme.assign[S.cardCode(card)] || '';
-  return `<span class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}" data-species="${escapeText(name)}">${cardInner(card)}</span>`;
+  const code = S.cardCode(card);
+  const name = theme.assign[code] || '';
+  const shown = name && photoReady.has(name) ? name : '';
+  return `<span class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}" data-code="${code}" data-species="${escapeText(shown)}">${cardInner(card)}</span>`;
 }
 
 function cardLabel(card, extra) {
@@ -1245,7 +1424,7 @@ function cardLabel(card, extra) {
   const tail = extra ? `, ${extra}` : '';
   const unit = pts === 1 ? 'point' : 'points';
   const species = theme.assign[S.cardCode(card)] || '';
-  const who = species ? `, ${species}` : '';
+  const who = species && photoReady.has(species) ? `, ${species}` : '';
   return `${RANK_NAME[card.rank]} of ${SUIT_NAME[card.suit]}, ${pts} ${unit}${trump}${tail}${who}`;
 }
 
@@ -1267,9 +1446,8 @@ function shownBury() {
 }
 
 function knownPartner() {
-  if (alone || picker == null) return null;
-  if (partner === mySeat) return mySeat;
-  if (aceSeen && partner != null && partner !== picker) return partner;
+  if (alone || picker == null || trick.length || !aceSeen) return null;
+  if (partner != null && partner !== picker) return partner;
   return null;
 }
 
@@ -1369,8 +1547,10 @@ function render() {
     const locked = choosingPlay && !legalCodes.has(code);
     const extra = buryPick.has(code) ? 'selected to set aside' : (locked ? 'not legal now' : '');
     const name = theme.assign[code] || '';
-    return `<button type="button" class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}${on}${locked ? ' is-locked' : ''}" data-act="card" data-code="${code}" data-species="${escapeText(name)}" aria-label="${cardLabel(card, extra)}" ${locked ? 'aria-disabled="true"' : ''}>${cardInner(card)}</button>`;
+    const shown = name && photoReady.has(name) ? name : '';
+    return `<button type="button" class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}${on}${locked ? ' is-locked' : ''}" data-act="card" data-code="${code}" data-species="${escapeText(shown)}" aria-label="${cardLabel(card, extra)}" ${locked ? 'aria-disabled="true"' : ''}>${cardInner(card)}</button>`;
   }).join('');
+  primeAssigned();
 }
 
 function setActions(html) { actionsEl.innerHTML = html; }
@@ -1649,13 +1829,15 @@ function mountOccurrenceMap(host, record) {
   zoom.append(zoomIn, zoomOut);
   host.append(viewport, zoom);
 
-  const maxZoom = 4;
+  const maxZoom = 8;
   let z = 0;
   let cx = 0.5;
   let cy = 0.5;
   let means = record.establishmentMeans || '';
   let fallbackTried = false;
   let destroyed = false;
+  let ready = false;
+  let fitToken = 0;
   const tiles = new Map();
 
   function tileCss() {
@@ -1701,7 +1883,7 @@ function mountOccurrenceMap(host, record) {
   }
 
   function paint() {
-    if (destroyed || viewport.clientWidth < 2) return;
+    if (!ready || destroyed || viewport.clientWidth < 2) return;
     clampCenter();
     const css = tileCss();
     const size = css * (2 ** z);
@@ -1751,7 +1933,7 @@ function mountOccurrenceMap(host, record) {
       occ.addEventListener('error', () => {
         occ.remove();
         if (destroyed) return;
-        if (means && !fallbackTried && tz === 0 && tx === 0 && ty === 0) {
+        if (means && !fallbackTried) {
           fallbackTried = true;
           means = '';
           record.establishmentMeans = '';
@@ -1761,7 +1943,7 @@ function mountOccurrenceMap(host, record) {
           host.setAttribute('aria-label', record.mapLabel);
           for (const tile of tiles.values()) tile.remove();
           tiles.clear();
-          paint();
+          fitToOccurrences();
           return;
         }
         if (tz === 0 && tx === 0 && ty === 0) failMap();
@@ -1811,9 +1993,59 @@ function mountOccurrenceMap(host, record) {
     setZoom(z + (event.deltaY > 0 ? -1 : 1));
   }, { passive: false });
 
+  function fitToOccurrences() {
+    const token = ++fitToken;
+    ready = false;
+    const url = occurrenceTileUrl(record.taxonKey, 0, 0, 0, means);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    let bounds = null;
+    let finished = false;
+    let forced = false;
+    const timer = setTimeout(() => {
+      forced = true;
+      finish();
+    }, 2500);
+    function finish() {
+      if (finished || token !== fitToken || destroyed) return;
+      if (!forced && viewport.clientWidth < 2) {
+        requestAnimationFrame(finish);
+        return;
+      }
+      finished = true;
+      clearTimeout(timer);
+      if (bounds) {
+        const view = occurrenceView(bounds, viewport.clientWidth, viewport.clientHeight, maxZoom);
+        z = view.z;
+        cx = view.cx;
+        cy = view.cy;
+      }
+      ready = true;
+      paint();
+    }
+    img.onload = () => {
+      if (token !== fitToken || destroyed) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        context.drawImage(img, 0, 0);
+        const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        bounds = opaqueBounds(data, canvas.width, canvas.height);
+      } catch (_) {
+        bounds = null;
+      }
+      finish();
+    };
+    img.onerror = () => finish();
+    img.src = url;
+  }
+
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => paint()) : null;
   if (observer) observer.observe(viewport);
-  paint();
+  fitToOccurrences();
   return {
     destroy() {
       destroyed = true;
@@ -1860,6 +2092,7 @@ function speciesNameFrom(event) {
   const host = event.target instanceof Element ? event.target.closest('[data-species]') : null;
   if (!host || host.closest('#called, #speciesReader')) return '';
   const name = host.dataset.species || '';
+  if (!photoReady.has(name)) return '';
   return isBinomial(name) ? name : '';
 }
 
@@ -2036,7 +2269,9 @@ async function humanCall() {
     const card = { rank: 'A', suit };
     const name = theme.assign[S.cardCode(card)] || '';
     const red = suit === 'h';
-    return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" data-species="${escapeText(name)}" aria-label="Call the ace of ${SUIT_NAME[suit]}, ${name}">${cardInner(card)}</button>`;
+    const code = S.cardCode(card);
+    const shown = name && photoReady.has(name) ? name : '';
+    return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" data-code="${code}" data-species="${escapeText(shown)}" aria-label="Call the ace of ${SUIT_NAME[suit]}, ${name}">${cardInner(card)}</button>`;
   });
   buttons.push('<button class="btn primary" type="button" data-act="alone">No partner</button>');
   toAct = YOU;
@@ -2126,10 +2361,6 @@ async function playTrick(leader) {
     }
     removeCard(seat, card);
     trick.push({ seat, card });
-    if (calledAce && card.rank === 'A' && card.suit === calledAce) {
-      partner = seat;
-      aceSeen = true;
-    }
     render();
     seat = (seat + 1) % 5;
   }
@@ -2142,9 +2373,16 @@ async function playTrick(leader) {
   render();
   await ask('score');
   const winner = S.trickWinner(trick);
+  const acePlay = !alone && calledAce
+    ? trick.find((play) => play.card.rank === 'A' && play.card.suit === calledAce && play.seat !== picker)
+    : null;
   taken[winner.seat].push(...trick.map((play) => play.card));
   const won = S.handPoints(trick.map((play) => play.card));
   trick = [];
+  if (acePlay) {
+    partner = acePlay.seat;
+    aceSeen = true;
+  }
   setActions('');
   coach(`${NAMES[winner.seat]} wins this trick, ${won} points.`, trickTip());
   render();
@@ -2255,13 +2493,7 @@ async function startHand() {
       calledAce = call.ace;
       await sleep(400);
     }
-    if (!alone && holdsAce(hands[YOU], calledAce)) {
-      partner = YOU;
-      coach(
-        `The named ace is the ace of ${SUIT_NAME[calledAce]}. You have it, so your points and the picker's count together.`,
-        'Play for points with the picker. Take aces and tens when you can. Your tricks and theirs add up.'
-      );
-    } else if (alone) {
+    if (alone) {
       coach(
         picker === YOU
           ? 'You are playing with no partner. You need 61 points by yourself.'
@@ -2274,10 +2506,10 @@ async function startHand() {
       const withWhom = picker === YOU ? 'you' : NAMES[picker];
       const youCalled = picker === YOU;
       coach(
-        `${youCalled ? 'You' : NAMES[picker]} named the ace of ${SUIT_NAME[calledAce]}. The player who has it scores with ${withWhom}. You see who when that ace is played.`,
+        `${youCalled ? 'You' : NAMES[picker]} named the ace of ${SUIT_NAME[calledAce]}. The player who has it scores with ${withWhom}. You see who after that trick is scored.`,
         youCalled
-          ? 'Until that ace appears, play as if you are alone. When the partner shows, take points together.'
-          : 'If you hold that ace, you are the partner. If you do not, play against the picker until it appears.'
+          ? 'Until that trick is scored, play as if you are alone. Afterward, take points together.'
+          : 'The seat that played that ace stays unmarked until the trick is scored.'
       );
     }
     render();
@@ -2340,7 +2572,9 @@ function paintNetActions() {
       const card = { rank: 'A', suit };
       const name = theme.assign[S.cardCode(card)] || '';
       const red = suit === 'h';
-      return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" data-species="${escapeText(name)}" aria-label="Call the ace of ${SUIT_NAME[suit]}, ${name}">${cardInner(card)}</button>`;
+      const code = `A${suit.toUpperCase()}`;
+      const shown = name && photoReady.has(name) ? name : '';
+      return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" data-code="${code}" data-species="${escapeText(shown)}" aria-label="Call the ace of ${SUIT_NAME[suit]}, ${name}">${cardInner(card)}</button>`;
     });
     buttons.push('<button class="btn primary" type="button" data-act="alone">No partner</button>');
     setActions(buttons.join(''));
