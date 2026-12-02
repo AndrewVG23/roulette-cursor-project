@@ -24,16 +24,18 @@ function readList(stdout) {
 }
 
 function writeBinding(id) {
-  const toml = fs.readFileSync(tomlPath, 'utf8')
-    .replace(/\n*\[\[d1_databases\]\][\s\S]*$/, '')
-    .trimEnd();
-  fs.writeFileSync(tomlPath, `${toml}
-
-[[d1_databases]]
+  const block = `[[d1_databases]]
 binding = "DB"
 database_name = "${DB_NAME}"
-database_id = "${id}"
-`);
+database_id = "${id}"`;
+  let toml = fs.readFileSync(tomlPath, 'utf8');
+  if (/\[\[d1_databases\]\]/.test(toml)) {
+    toml = toml.replace(/\[\[d1_databases\]\][^\n]*(?:\n(?!\[\[|#|\n)[^\n]*)*/, block);
+  } else {
+    toml = `${toml.trimEnd()}\n\n${block}`;
+  }
+  if (!toml.endsWith('\n')) toml += '\n';
+  fs.writeFileSync(tomlPath, toml);
 }
 
 let id = '';
