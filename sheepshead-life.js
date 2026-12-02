@@ -8,6 +8,13 @@ const BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 const SEARCH = 'https://api.gbif.org/v1/species/search';
 const WINDOW = 100000;
 const BINOMIAL = /^[A-Z][a-z]+ [a-z]+$/;
+const WIKI_API = 'https://en.wikipedia.org/w/api.php';
+const PAGEIMAGE_QUERY = 'action=query&prop=pageimages&format=json&pithumbsize=320&pilimit=50&redirects=1&origin=*';
+const TITLE_LIMIT = 50;
+const DEFAULT_MAX_URL = 1800;
+const SEARCH_TIMEOUT_MS = 2500;
+const THUMB_CACHE_LIMIT = 400;
+const thumbCache = new Map();
 
 export function orderColor(name) {
   let hash = 0;
@@ -121,24 +128,336 @@ export async function sampleOrderSpecies(orderKey, n = 32, rng = Math.random) {
   return binomialsFromRows(rows, n);
 }
 
-async function summaryThumb(title) {
-  const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
-  if (!res.ok) return '';
-  const data = await res.json();
-  return (data.thumbnail && data.thumbnail.source) || '';
+export function cacheThumbs(map) {
+  if (!map || typeof map !== 'object') return;
+  for (const [name, url] of Object.entries(map)) {
+    if (typeof name !== 'string' || !name) continue;
+    if (typeof url !== 'string' || !url.startsWith('https://')) continue;
+    if (thumbCache.has(name)) thumbCache.delete(name);
+    thumbCache.set(name, url);
+  }
+  while (thumbCache.size > THUMB_CACHE_LIMIT) {
+    const oldest = thumbCache.keys().next().value;
+    thumbCache.delete(oldest);
+  }
+}
+
+export function cachedThumb(name) {
+  return thumbCache.get(name) || '';
+}
+
+export function readThumbCache() {
+  return Object.fromEntries(thumbCache);
+}
+
+export function wikiThumbRequestUrl(names) {
+  const titles = names.map((name) => encodeURIComponent(name)).join('|');
+  return `${WIKI_API}?${PAGEIMAGE_QUERY}&titles=${titles}`;
+}
+
+export function wikiTitleBatches(names, maxUrl = DEFAULT_MAX_URL) {
+  const unique = [];
+  const seen = new Set();
+  for (const name of names) {
+    if (typeof name !== 'string' || !name || seen.has(name)) continue;
+    seen.add(name);
+    unique.push(name);
+  }
+  const batches = [];
+  let batch = [];
+  for (const name of unique) {
+    const next = batch.concat(name);
+    if (batch.length && (next.length > TITLE_LIMIT || wikiThumbRequestUrl(next).length > maxUrl)) {
+      batches.push(batch);
+      batch = [name];
+    } else {
+      batch = next;
+    }
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
+function pageList(query) {
+  if (!query || query.pages == null) return [];
+  return Array.isArray(query.pages) ? query.pages : Object.values(query.pages);
+}
+
+export function pageImageThumbs(payload, names) {
+  const query = (payload && payload.query) || {};
+  const byTitle = new Map();
+  for (const page of pageList(query)) {
+    const source = page && page.thumbnail && page.thumbnail.source;
+    if (!page || !page.title || typeof source !== 'string' || !source) continue;
+    byTitle.set(page.title, source);
+    byTitle.set(page.title.replace(/ /g, '_'), source);
+  }
+  const hop = new Map();
+  for (const row of query.normalized || []) {
+    if (row && row.from && row.to) hop.set(row.from, row.to);
+  }
+  for (const row of query.redirects || []) {
+    if (row && row.from && row.to) hop.set(row.from, row.to);
+  }
+  function resolve(title) {
+    let current = title;
+    const seen = new Set();
+    while (hop.has(current) && !seen.has(current)) {
+      seen.add(current);
+      current = hop.get(current);
+    }
+    return current;
+  }
+  const found = {};
+  for (const name of names) {
+    if (!name) continue;
+    const keys = [name, name.replace(/ /g, '_')];
+    let url = '';
+    for (const key of keys) {
+      const finalTitle = resolve(key);
+      url = byTitle.get(finalTitle) || byTitle.get(finalTitle.replace(/ /g, '_')) || byTitle.get(key) || '';
+      if (url) break;
+    }
+    if (url) found[name] = url;
+  }
+  return found;
+}
+
+function firstThumb(payload) {
+  for (const page of pageList((payload && payload.query) || {})) {
+    const source = page && page.thumbnail && page.thumbnail.source;
+    if (typeof source === 'string' && source.startsWith('https://')) return source;
+  }
+  return '';
+}
+
+export async function wikiPageImageThumbs(names, onChunk) {
+  const found = {};
+  const pending = [];
+  const seen = new Set();
+  for (const name of names) {
+    if (typeof name !== 'string' || !name || seen.has(name)) continue;
+    seen.add(name);
+    const cached = thumbCache.get(name);
+    if (cached) found[name] = cached;
+    else pending.push(name);
+  }
+  const batches = wikiTitleBatches(pending);
+  await Promise.all(batches.map(async (batch) => {
+    try {
+      const res = await fetch(wikiThumbRequestUrl(batch));
+      if (!res.ok) return;
+      const thumbs = pageImageThumbs(await res.json(), batch);
+      if (!Object.keys(thumbs).length) return;
+      cacheThumbs(thumbs);
+      Object.assign(found, thumbs);
+      if (onChunk) onChunk(thumbs);
+    } catch (_) { /* this chunk can fall through to search */ }
+  }));
+  return found;
+}
+
+export async function wikiSearchThumb(name, timeoutMs = SEARCH_TIMEOUT_MS) {
+  const cached = cachedThumb(name);
+  if (cached) return cached;
+  if (!name) return '';
+  let signal;
+  try {
+    signal = AbortSignal.timeout(timeoutMs);
+  } catch (_) {
+    signal = undefined;
+  }
+  try {
+    const params = new URLSearchParams({
+      action: 'query',
+      format: 'json',
+      origin: '*',
+      generator: 'search',
+      gsrsearch: name,
+      gsrlimit: '1',
+      gsrnamespace: '0',
+      prop: 'pageimages',
+      pithumbsize: '320',
+      pilimit: '1',
+      redirects: '1'
+    });
+    const res = await fetch(`${WIKI_API}?${params}`, signal ? { signal } : undefined);
+    if (!res.ok) return '';
+    const url = firstThumb(await res.json());
+    if (url) cacheThumbs({ [name]: url });
+    return url;
+  } catch (_) {
+    return '';
+  }
 }
 
 export async function wikiThumb(name) {
   try {
-    const direct = await summaryThumb(name.replace(/ /g, '_'));
-    if (direct) return direct;
-    const search = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(name)}&srlimit=1&format=json&origin=*`);
-    if (!search.ok) return '';
-    const data = await search.json();
-    const title = data.query && data.query.search && data.query.search[0] && data.query.search[0].title;
-    if (!title) return '';
-    return await summaryThumb(title);
+    const found = await wikiPageImageThumbs([name]);
+    if (found[name]) return found[name];
+    return await wikiSearchThumb(name);
   } catch (_) {
     return '';
   }
+}
+
+export function isBinomial(name) {
+  return typeof name === 'string' && BINOMIAL.test(name);
+}
+
+export function wikiSummaryUrl(title) {
+  const slug = String(title || '').trim().replace(/ /g, '_');
+  return `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(slug)}`;
+}
+
+export function cleanExtract(extract) {
+  if (typeof extract !== 'string') return '';
+  const text = extract
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&apos;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  const max = 520;
+  if (text.length <= max) return text;
+  const slice = text.slice(0, max);
+  const stop = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '));
+  if (stop >= 140) return slice.slice(0, stop + 1);
+  return `${slice.trim()}…`;
+}
+
+const TAXON_WORD = /(?:ales|aceae|idae|inae|oidea|ida|ini|eae|anae|formes|phyta|mycota|mycetes)$/i;
+
+export function commonNameFromTitle(binomial, title) {
+  const name = String(binomial || '').trim().toLowerCase();
+  const heading = String(title || '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!heading || heading.toLowerCase() === name) return '';
+  if (!heading.includes(' ') && TAXON_WORD.test(heading)) return '';
+  return heading;
+}
+
+export function wikiSummaryUsable(summary) {
+  if (!summary || typeof summary !== 'object') return false;
+  if (summary.type === 'disambiguation') return false;
+  const text = cleanExtract(summary.extract || '');
+  if (!text) return false;
+  if (/may refer to/i.test(text) && text.length < 220) return false;
+  return true;
+}
+
+export function wikiImage(summary) {
+  if (!summary || typeof summary !== 'object') return '';
+  const original = summary.originalimage;
+  const thumb = summary.thumbnail;
+  if (original && original.source && (!original.width || original.width <= 1800)) return original.source;
+  if (thumb && thumb.source) return thumb.source;
+  if (original && original.source) return original.source;
+  return '';
+}
+
+export function wikiPageUrl(summary) {
+  const page = summary && summary.content_urls && summary.content_urls.desktop && summary.content_urls.desktop.page;
+  return typeof page === 'string' ? page : '';
+}
+
+export function englishVernacular(rows, binomial = '') {
+  if (!Array.isArray(rows)) return '';
+  const names = rows.filter((row) => {
+    const lang = String((row && (row.language || row.languageCode)) || '').toLowerCase();
+    return (lang === 'eng' || lang === 'en') && row.vernacularName;
+  });
+  const open = names.filter((row) => !row.country);
+  const preferred = names.find((row) => row.preferred) || open[0] || names[0];
+  const name = preferred ? String(preferred.vernacularName).trim() : '';
+  if (!name || name.toLowerCase() === String(binomial || '').trim().toLowerCase()) return '';
+  if (/[A-Z]/.test(name)) return name;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+export function gbifMatchUrl(name) {
+  const params = new URLSearchParams({ name: String(name || ''), rank: 'SPECIES' });
+  return `https://api.gbif.org/v1/species/match?${params}`;
+}
+
+export function gbifSpeciesSearchUrl(name) {
+  const params = new URLSearchParams({
+    datasetKey: BACKBONE,
+    q: String(name || ''),
+    rank: 'SPECIES',
+    status: 'ACCEPTED',
+    limit: '8'
+  });
+  return `${SEARCH}?${params}`;
+}
+
+export function speciesKeyFromMatch(match, binomial) {
+  if (!match || typeof match !== 'object') return null;
+  if (match.rank !== 'SPECIES' || !Number.isInteger(match.usageKey)) return null;
+  const want = String(binomial || '').trim().toLowerCase();
+  const canonical = String(match.canonicalName || '').trim().toLowerCase();
+  if (match.matchType === 'EXACT' && (!canonical || !want || canonical === want)) return match.usageKey;
+  if (want && canonical === want) return match.usageKey;
+  return null;
+}
+
+export function speciesKeyFromSearch(payload, binomial) {
+  const rows = payload && Array.isArray(payload.results) ? payload.results : [];
+  const want = String(binomial || '').trim().toLowerCase();
+  if (!want) return null;
+  for (const row of rows) {
+    if (!row || row.rank !== 'SPECIES') continue;
+    if (String(row.canonicalName || '').trim().toLowerCase() !== want) continue;
+    const key = Number.isInteger(row.key) ? row.key : row.usageKey;
+    if (Number.isInteger(key)) return key;
+  }
+  return null;
+}
+
+export function occurrenceCountUrl(taxonKey, establishmentMeans = '') {
+  const params = new URLSearchParams({ taxonKey: String(taxonKey), limit: '0' });
+  if (establishmentMeans) params.set('establishmentMeans', String(establishmentMeans));
+  return `https://api.gbif.org/v1/occurrence/search?${params}`;
+}
+
+export function vernacularNamesUrl(usageKey) {
+  return `https://api.gbif.org/v1/species/${encodeURIComponent(usageKey)}/vernacularNames?limit=40`;
+}
+
+// Precalculated density tiles ignore establishmentMeans. Native records use the
+// adhoc tiles, and only when the tag covers most of the species' records.
+export function occurrenceMapPlan(nativeCount, totalCount) {
+  const native = Number.isFinite(nativeCount) ? nativeCount : 0;
+  const total = Number.isFinite(totalCount) ? totalCount : 0;
+  const reliable = native >= 20 && total > 0 && native / total >= 0.5;
+  if (reliable) return { establishmentMeans: 'native', label: 'Natural range' };
+  return { establishmentMeans: '', label: 'Recorded occurrences' };
+}
+
+export function basemapTileUrl(z, x, y) {
+  return `https://tile.gbif.org/3857/omt/${z}/${x}/${y}@1x.png?style=gbif-natural`;
+}
+
+export function occurrenceTileUrl(taxonKey, z, x, y, establishmentMeans = '') {
+  const means = establishmentMeans ? String(establishmentMeans) : '';
+  if (means) {
+    const params = new URLSearchParams({
+      srs: 'EPSG:3857',
+      taxonKey: String(taxonKey),
+      establishmentMeans: means,
+      bin: 'hex',
+      hexPerTile: '48',
+      style: 'classic.poly'
+    });
+    return `https://api.gbif.org/v2/map/occurrence/adhoc/${z}/${x}/${y}@1x.png?${params}`;
+  }
+  const params = new URLSearchParams({
+    srs: 'EPSG:3857',
+    taxonKey: String(taxonKey),
+    style: 'classic.point'
+  });
+  return `https://api.gbif.org/v2/map/occurrence/density/${z}/${x}/${y}@1x.png?${params}`;
 }

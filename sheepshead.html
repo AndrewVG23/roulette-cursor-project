@@ -183,6 +183,7 @@
       pointer-events: none;
       transform: translate(-50%, -50%);
     }
+    .trick-card .face { pointer-events: auto; }
     .trick-card .card { width: 92px; height: 128px; font-size: 1.15rem; border-radius: 10px; }
     .trick-card.t0 { left: 50%; top: 68%; }
     .trick-card.t1 { left: 22%; top: 48%; }
@@ -224,7 +225,7 @@
       min-width: 0;
     }
     .dock { display: flex; flex-direction: column; gap: 0.35rem; min-height: 0; }
-    .hand.is-turn .card:not(:disabled) { box-shadow: 0 0 0 2px #e8c878; }
+    .hand.is-turn .card:not(:disabled):not(.is-locked) { box-shadow: 0 0 0 2px #e8c878; }
     .score {
       width: 100%;
       min-width: 0;
@@ -458,6 +459,7 @@
       bottom: calc(var(--pip) * 1.8 + 2px);
       padding: 0;
       overflow: hidden;
+      cursor: zoom-in;
     }
     .face img, .life-ph {
       position: absolute;
@@ -493,7 +495,7 @@
     .card.red { color: #9d1c2b; }
     .card.trump { box-shadow: inset 0 0 0 2px #c6a15a; }
     .card.on { outline: 3px solid #e8c878; }
-    .card:disabled { opacity: .38; }
+    .card:disabled, .card.is-locked { opacity: .38; }
     .card.back {
       background: repeating-linear-gradient(45deg, #6e2430, #6e2430 6px, #4a1822 6px, #4a1822 12px);
       color: transparent;
@@ -538,6 +540,184 @@
       line-height: 1.45;
     }
     .rules summary { cursor: pointer; color: #e8c878; }
+    .species-reader {
+      position: fixed;
+      inset: 0;
+      z-index: 11020;
+      display: grid;
+      place-items: center;
+      padding: 0.6rem;
+      overflow: hidden;
+    }
+    .species-reader[hidden] { display: none !important; }
+    .species-backdrop {
+      position: absolute;
+      inset: 0;
+      border: 0;
+      padding: 0;
+      background: rgba(8, 16, 13, 0.72);
+    }
+    .species-sheet {
+      position: relative;
+      z-index: 1;
+      width: min(440px, 100%);
+      max-height: calc(100dvh - 1.2rem);
+      overflow: hidden;
+      border-radius: 16px;
+      border: 1px solid #1a1208;
+      background: #f7f1e4;
+      color: #1a1208;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    }
+    .species-scroll {
+      max-height: calc(100dvh - 1.2rem);
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    .species-close {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      z-index: 3;
+      min-height: 36px;
+      padding: 0 0.8rem;
+      border-radius: 999px;
+      border: 1px solid #1a1208;
+      background: #f7f1e4;
+      color: #1a1208;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .species-photo {
+      position: relative;
+      height: 200px;
+      overflow: hidden;
+      background: var(--life, #5b4fd6);
+    }
+    .species-photo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .species-photo em {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      margin: 0;
+      padding: 1.1rem 0.8rem 0.45rem;
+      font-style: italic;
+      font-weight: 650;
+      font-size: 1.05rem;
+      line-height: 1.15;
+      text-align: center;
+      color: #f7f1e4;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+      background: linear-gradient(transparent, rgba(20, 12, 6, 0.78));
+    }
+    .species-common {
+      margin: 0.75rem 0.95rem 0;
+      font-family: var(--font-display);
+      font-size: 1.65rem;
+      font-weight: 500;
+      line-height: 1.1;
+    }
+    .species-latin {
+      margin: 0.2rem 0.95rem 0;
+      font-style: italic;
+      font-size: 1rem;
+      color: #5c4e3a;
+    }
+    .species-blurb {
+      margin: 0.55rem 0.95rem 0.35rem;
+      font-size: 0.95rem;
+      font-weight: 500;
+      line-height: 1.45;
+      color: #2a2118;
+    }
+    .species-wiki {
+      display: inline-block;
+      margin: 0 0.95rem 0.75rem;
+      color: #1f5d39;
+      font-weight: 700;
+    }
+    .species-fail {
+      margin: 0.2rem 0.95rem 0.75rem;
+      color: #8f2430;
+      font-size: 0.88rem;
+      font-weight: 650;
+    }
+    .species-common[hidden],
+    .species-wiki[hidden],
+    .species-map[hidden],
+    .species-map-label[hidden],
+    .species-fail[hidden] { display: none !important; }
+    .species-map {
+      position: relative;
+      height: 210px;
+      margin: 0.15rem 0.85rem 0.2rem;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #d5e0d2;
+      border: 1px solid rgba(26, 18, 8, 0.28);
+      touch-action: none;
+    }
+    .species-map-view {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      touch-action: none;
+      cursor: grab;
+    }
+    .species-map-view:active { cursor: grabbing; }
+    .species-map-layer { position: absolute; left: 0; top: 0; }
+    .species-tile { position: absolute; }
+    .species-tile img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+    .species-zoom {
+      position: absolute;
+      right: 0.4rem;
+      bottom: 0.4rem;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .species-zoom button {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid #1a1208;
+      background: #f7f1e4;
+      color: #1a1208;
+      font-weight: 800;
+      font-size: 1.15rem;
+      line-height: 1;
+    }
+    .species-zoom button:disabled { opacity: 0.4; }
+    .species-map-label {
+      margin: 0.35rem 0.95rem 0.85rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #6a5a40;
+    }
+    @media (max-width: 640px) {
+      .species-photo { height: 132px; }
+      .species-map { height: 168px; }
+      .species-common { font-size: 1.35rem; margin-top: 0.55rem; }
+      .species-blurb { font-size: 0.88rem; }
+    }
   </style>
 </head>
 <body>
@@ -618,9 +798,33 @@
     <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the player with the fewest points who took at least one trick wins the stake from each other player.</p>
   </details>
 </div>
+<div id="speciesReader" class="species-reader" hidden>
+  <div class="species-backdrop" data-close></div>
+  <article class="species-sheet" role="dialog" aria-modal="true" aria-labelledby="speciesLatin">
+    <button type="button" class="species-close" id="speciesClose" data-close>Close</button>
+    <div class="species-scroll">
+      <div class="species-photo" id="speciesPhoto"></div>
+      <h2 class="species-common" id="speciesCommon" hidden></h2>
+      <p class="species-latin" id="speciesLatin"></p>
+      <p class="species-blurb" id="speciesBlurb"></p>
+      <p class="species-fail" id="speciesTextFail" hidden></p>
+      <a class="species-wiki" id="speciesWiki" hidden target="_blank" rel="noopener noreferrer">Read on Wikipedia</a>
+      <div class="species-map" id="speciesMap" hidden></div>
+      <p class="species-map-label" id="speciesMapLabel" hidden></p>
+      <p class="species-fail" id="speciesMapFail" hidden></p>
+    </div>
+  </article>
+</div>
 <script type="module">
 import * as S from '/sheepshead.js';
-import { assignDeck, listOrders, orderColor, sampleOrderSpecies, wikiThumb } from '/sheepshead-life.js';
+import {
+  assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
+  englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, isBinomial, listOrders,
+  occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, orderColor, readThumbCache,
+  sampleOrderSpecies, speciesKeyFromMatch, speciesKeyFromSearch, vernacularNamesUrl,
+  wikiImage, wikiPageImageThumbs, wikiPageUrl, wikiSearchThumb, wikiSummaryUrl, wikiSummaryUsable
+} from '/sheepshead-life.js';
+import { retainPhoto, urlsFor } from '/sheepshead-photo-library.js';
 import { createRoom, openTable, playerToken, roomIdFromLocation } from '/sheepshead-net.js?v=1';
 
 const PEOPLE = ['Randy', 'John', 'Marla', 'Tom', 'Mike', 'Jane', 'Sandy', 'Dave', 'Henry', 'Paul', 'Emma', 'Matt', 'Andrew'];
@@ -687,13 +891,16 @@ const netMode = Boolean(netRoomId);
 const images = {};
 let theme = null;
 let themeGeneration = 0;
+let picturesReady = Promise.resolve();
 
 function loadTheme() {
   try {
     const data = JSON.parse(sessionStorage.getItem(THEME_KEY) || 'null');
     if (data == null || data.orderKey == null || !data.orderName || !data.assign) return null;
     if (!CODES.every((code) => data.assign[code])) return null;
-    Object.assign(images, data.images || {});
+    for (const [name, url] of Object.entries(data.images || {})) {
+      if (typeof url === 'string' && url.startsWith('https://')) images[name] = url;
+    }
     return {
       orderKey: data.orderKey,
       orderName: data.orderName,
@@ -706,15 +913,58 @@ function loadTheme() {
 }
 
 function saveTheme() {
+  const persisted = {};
+  for (const [name, url] of Object.entries(images)) {
+    if (typeof url === 'string' && url.startsWith('https://')) persisted[name] = url;
+  }
   try {
     sessionStorage.setItem(THEME_KEY, JSON.stringify({
       orderKey: theme.orderKey,
       orderName: theme.orderName,
       color: theme.color,
       assign: theme.assign,
-      images
+      images: persisted
     }));
   } catch (_) { /* ignore quota */ }
+}
+
+const THUMB_KEY = 'sheepshead-life-thumbs';
+const warmImages = new Map();
+
+function loadThumbCache() {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(THUMB_KEY) || 'null');
+    if (data && typeof data === 'object') cacheThumbs(data);
+  } catch (_) { /* ignore */ }
+  cacheThumbs(images);
+  for (const [name, url] of Object.entries(readThumbCache())) {
+    if (!images[name]) images[name] = url;
+  }
+}
+
+function saveThumbCache() {
+  try {
+    let entries = Object.entries(readThumbCache());
+    let json = JSON.stringify(Object.fromEntries(entries));
+    while (json.length > 100000 && entries.length > 1) {
+      entries = entries.slice(Math.ceil(entries.length / 2));
+      json = JSON.stringify(Object.fromEntries(entries));
+    }
+    if (json.length > 100000) return;
+    sessionStorage.setItem(THUMB_KEY, json);
+  } catch (_) { /* ignore quota */ }
+}
+
+function keepThumbs(found) {
+  const saved = {};
+  for (const [name, url] of Object.entries(found || {})) {
+    if (!name || typeof url !== 'string' || !url.startsWith('https://')) continue;
+    saved[name] = url;
+    if (!images[name]) images[name] = url;
+  }
+  if (!Object.keys(saved).length) return;
+  cacheThumbs(saved);
+  saveThumbCache();
 }
 
 function showOrder(name) {
@@ -757,9 +1007,11 @@ async function applyOrder(order) {
     color: orderColor(order.name),
     species
   }, CODES));
+  loadPictures();
+  await picturesReady;
+  if (generation !== orderGeneration) return;
   paintCalledAces();
   render();
-  loadPictures();
 }
 
 function randomOrder(orders, exceptKey) {
@@ -790,33 +1042,120 @@ function initOrders() {
 function paintPictures() {
   document.querySelectorAll('[data-species]').forEach((el) => {
     const url = images[el.dataset.species];
-    if (!url || el.querySelector('img')) return;
+    if (!url) return;
+    const existing = el.querySelector('.face img');
+    if (existing) {
+      if (existing.getAttribute('src') !== url) existing.src = url;
+      return;
+    }
     const placeholder = el.querySelector('.life-ph');
     if (!placeholder) return;
     const img = document.createElement('img');
     img.alt = '';
+    img.decoding = 'async';
     img.src = url;
     placeholder.replaceWith(img);
   });
+  const reader = document.getElementById('speciesPhoto');
+  const readerName = reader && reader.dataset.species;
+  const readerUrl = readerName && images[readerName];
+  if (reader && typeof readerUrl === 'string' && readerUrl.startsWith('blob:')) {
+    const img = reader.querySelector('img');
+    if (img && img.getAttribute('src') !== readerUrl) img.src = readerUrl;
+  }
+}
+
+function startImageFetches(found) {
+  for (const [name, url] of Object.entries(found || {})) {
+    if (!name || !url || warmImages.has(url)) continue;
+    if (String(url).startsWith('blob:')) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      warmImages.set(url, img);
+      continue;
+    }
+    if (images[name] === url) delete images[name];
+    warmImages.set(url, retainPhoto(name, url).then((local) => {
+      images[name] = local || url;
+      paintPictures();
+      return images[name];
+    }));
+  }
+  paintPictures();
+}
+
+async function searchMisses(names, generation) {
+  let index = 0;
+  const workers = Math.min(4, names.length);
+  async function worker() {
+    while (index < names.length) {
+      if (generation !== themeGeneration) return;
+      const name = names[index];
+      index += 1;
+      let url = '';
+      try {
+        url = await wikiSearchThumb(name);
+      } catch (_) {
+        url = '';
+      }
+      if (url) keepThumbs({ [name]: url });
+      if (generation !== themeGeneration) return;
+      if (url) startImageFetches({ [name]: url });
+    }
+  }
+  if (workers > 0) await Promise.all(Array.from({ length: workers }, () => worker()));
 }
 
 async function loadPictures() {
   const generation = ++themeGeneration;
-  const names = [...new Set(Object.values(theme.assign))].filter((name) => !images[name]);
-  let index = 0;
-  async function worker() {
-    while (index < names.length) {
-      const name = names[index];
-      index += 1;
-      const url = await wikiThumb(name);
-      if (generation !== themeGeneration) return;
-      if (url) {
-        images[name] = url;
-        paintPictures();
-      }
+  let markReady = () => {};
+  picturesReady = new Promise((resolve) => { markReady = resolve; });
+  try {
+    const assigned = [...new Set(Object.values(theme.assign))].filter(Boolean);
+    let stored = {};
+    try {
+      stored = await urlsFor(assigned);
+    } catch (_) {
+      stored = {};
     }
+    if (generation === themeGeneration) {
+      for (const [name, url] of Object.entries(stored)) {
+        if (url) images[name] = url;
+      }
+      if (Object.keys(stored).length) paintPictures();
+    }
+  } finally {
+    markReady();
   }
-  await Promise.all(Array.from({ length: 12 }, () => worker()));
+  if (generation !== themeGeneration) return;
+  const names = [...new Set(Object.values(theme.assign))].filter(Boolean);
+  const ready = {};
+  const pending = [];
+  for (const name of names) {
+    const url = images[name] || cachedThumb(name);
+    if (url) {
+      if (!images[name]) images[name] = url;
+      ready[name] = url;
+    } else pending.push(name);
+  }
+  if (Object.keys(ready).length) startImageFetches(ready);
+  if (!pending.length) {
+    if (generation === themeGeneration) saveTheme();
+    return;
+  }
+  let found = {};
+  try {
+    found = await wikiPageImageThumbs(pending, (chunk) => {
+      keepThumbs(chunk);
+      if (generation === themeGeneration) startImageFetches(chunk);
+    });
+  } catch (_) {
+    found = {};
+  }
+  if (generation !== themeGeneration) return;
+  const missed = pending.filter((name) => !found[name] && !images[name]);
+  if (missed.length) await searchMisses(missed, generation);
   if (generation === themeGeneration) saveTheme();
 }
 
@@ -844,6 +1183,7 @@ function cardInner(card) {
 
 theme = loadTheme() || assignDeck({ key: null, name: '…', species: [] }, CODES, () => 0);
 document.documentElement.style.setProperty('--life', theme.color);
+loadThumbCache();
 if (theme.orderKey != null) loadPictures();
 orderBtn.addEventListener('click', () => {
   const next = randomOrder(listOrders(), theme.orderKey);
@@ -852,6 +1192,7 @@ orderBtn.addEventListener('click', () => {
   applyOrder({ key: next.key, name: next.label });
 });
 initOrders();
+await picturesReady;
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function money(n) {
@@ -998,10 +1339,10 @@ function render() {
     const code = S.cardCode(card);
     const red = card.suit === 'h' || card.suit === 'd';
     const on = buryPick.has(code) ? ' on' : '';
-    const disabled = choosingPlay && !legalCodes.has(code);
-    const extra = buryPick.has(code) ? 'selected to set aside' : (disabled ? 'not legal now' : '');
+    const locked = choosingPlay && !legalCodes.has(code);
+    const extra = buryPick.has(code) ? 'selected to set aside' : (locked ? 'not legal now' : '');
     const name = theme.assign[code] || '';
-    return `<button type="button" class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}${on}" data-act="card" data-code="${code}" data-species="${escapeText(name)}" aria-label="${cardLabel(card, extra)}" ${disabled ? 'disabled' : ''}>${cardInner(card)}</button>`;
+    return `<button type="button" class="card ${red ? 'red' : 'blk'} ${S.isTrump(card) ? 'trump' : ''}${on}${locked ? ' is-locked' : ''}" data-act="card" data-code="${code}" data-species="${escapeText(name)}" aria-label="${cardLabel(card, extra)}" ${locked ? 'aria-disabled="true"' : ''}>${cardInner(card)}</button>`;
   }).join('');
 }
 
@@ -1014,6 +1355,500 @@ function answer(value) {
   waiter = null;
   if (current) current.resolve(value);
 }
+
+const speciesReady = new Map();
+const speciesPending = new Map();
+let readerToken = 0;
+let mapHandle = null;
+let readerReturn = null;
+
+function fetchJson(url) {
+  return fetch(url).then((res) => {
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json();
+  });
+}
+
+async function loadWiki(name) {
+  try {
+    const direct = await fetchJson(wikiSummaryUrl(name)).catch(() => null);
+    let summary = direct && wikiSummaryUsable(direct) ? direct : null;
+    if (!summary) {
+      const params = new URLSearchParams({
+        action: 'query',
+        list: 'search',
+        srsearch: name,
+        srlimit: '1',
+        format: 'json',
+        origin: '*'
+      });
+      const data = await fetchJson(`https://en.wikipedia.org/w/api.php?${params}`).catch(() => null);
+      const title = data && data.query && data.query.search && data.query.search[0] && data.query.search[0].title;
+      if (title) {
+        const found = await fetchJson(wikiSummaryUrl(title)).catch(() => null);
+        if (found && wikiSummaryUsable(found)) summary = found;
+      }
+    }
+    if (!summary && direct && cleanExtract(direct.extract || '')) summary = direct;
+    if (!summary) return { common: '', extract: '', wikiUrl: '', photo: '' };
+    return {
+      common: commonNameFromTitle(name, summary.title),
+      extract: cleanExtract(summary.extract || ''),
+      wikiUrl: wikiPageUrl(summary),
+      photo: wikiImage(summary)
+    };
+  } catch (_) {
+    return { common: '', extract: '', wikiUrl: '', photo: '' };
+  }
+}
+
+async function loadTaxonKey(name) {
+  try {
+    const match = await fetchJson(gbifMatchUrl(name));
+    const direct = speciesKeyFromMatch(match, name);
+    if (direct) return direct;
+  } catch (_) { /* try the search */ }
+  try {
+    const payload = await fetchJson(gbifSpeciesSearchUrl(name));
+    return speciesKeyFromSearch(payload, name);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function occurrenceCount(taxonKey, means) {
+  const data = await fetchJson(occurrenceCountUrl(taxonKey, means));
+  return Number(data.count) || 0;
+}
+
+function loadPlan(taxonKey) {
+  const counts = Promise.all([
+    occurrenceCount(taxonKey, 'native'),
+    occurrenceCount(taxonKey, '')
+  ]).then(([nativeCount, totalCount]) => occurrenceMapPlan(nativeCount, totalCount))
+    .catch(() => occurrenceMapPlan(0, 0));
+  const timeout = new Promise((resolve) => {
+    setTimeout(() => resolve(occurrenceMapPlan(0, 0)), 4000);
+  });
+  return Promise.race([counts, timeout]);
+}
+
+async function loadCommon(name, taxonKey, wikiCommon) {
+  if (wikiCommon) return wikiCommon;
+  if (taxonKey == null) return '';
+  try {
+    const data = await fetchJson(vernacularNamesUrl(taxonKey));
+    return englishVernacular(data.results, name);
+  } catch (_) {
+    return '';
+  }
+}
+
+async function fetchSpecies(name) {
+  const [wiki, taxonKey] = await Promise.all([loadWiki(name), loadTaxonKey(name)]);
+  const common = await loadCommon(name, taxonKey, wiki.common);
+  if (taxonKey == null) {
+    return {
+      binomial: name,
+      common,
+      extract: wiki.extract,
+      wikiUrl: wiki.wikiUrl,
+      photo: wiki.photo,
+      textError: wiki.extract ? '' : 'No description found.',
+      taxonKey: null,
+      mapLabel: '',
+      establishmentMeans: '',
+      mapError: 'Occurrence map unavailable.'
+    };
+  }
+  const plan = await loadPlan(taxonKey);
+  return {
+    binomial: name,
+    common,
+    extract: wiki.extract,
+    wikiUrl: wiki.wikiUrl,
+    photo: wiki.photo,
+    textError: wiki.extract ? '' : 'No description found.',
+    taxonKey,
+    mapLabel: plan.label,
+    establishmentMeans: plan.establishmentMeans,
+    mapError: ''
+  };
+}
+
+function loadSpecies(name) {
+  if (speciesReady.has(name)) return Promise.resolve(speciesReady.get(name));
+  const pending = speciesPending.get(name);
+  if (pending) return pending;
+  const job = fetchSpecies(name).then((record) => {
+    speciesReady.set(name, record);
+    speciesPending.delete(name);
+    return record;
+  }).catch(() => {
+    const record = {
+      binomial: name,
+      common: '',
+      extract: '',
+      wikiUrl: '',
+      photo: '',
+      textError: 'No description found.',
+      taxonKey: null,
+      mapLabel: '',
+      establishmentMeans: '',
+      mapError: 'Occurrence map unavailable.'
+    };
+    speciesReady.set(name, record);
+    speciesPending.delete(name);
+    return record;
+  });
+  speciesPending.set(name, job);
+  return job;
+}
+
+function clearSpeciesMap() {
+  if (mapHandle) mapHandle.destroy();
+  mapHandle = null;
+  const host = document.getElementById('speciesMap');
+  if (host) host.replaceChildren();
+}
+
+function paintSpeciesPhoto(name, src) {
+  const photo = document.getElementById('speciesPhoto');
+  photo.replaceChildren();
+  photo.dataset.species = name;
+  const known = images[name] || '';
+  function mount(url) {
+    if (!url || photo.dataset.species !== name) return;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = url;
+    img.addEventListener('error', () => {
+      const fallback = images[name];
+      if (fallback && img.getAttribute('src') !== fallback) {
+        img.src = fallback;
+        return;
+      }
+      img.remove();
+    });
+    const caption = photo.querySelector('em');
+    if (caption) photo.insertBefore(img, caption);
+    else photo.append(img);
+  }
+  if (known) mount(known);
+  else if (src) {
+    retainPhoto(name, src).then((local) => {
+      if (local) images[name] = local;
+      mount(local || src);
+      if (local) paintPictures();
+    });
+  }
+  const caption = document.createElement('em');
+  caption.textContent = name;
+  photo.append(caption);
+}
+
+function paintSpecies(record) {
+  const name = record.binomial || '';
+  paintSpeciesPhoto(name, record.photo || '');
+  document.getElementById('speciesLatin').textContent = name;
+  const common = document.getElementById('speciesCommon');
+  common.textContent = record.common || '';
+  common.hidden = !record.common;
+  const blurb = document.getElementById('speciesBlurb');
+  const textFail = document.getElementById('speciesTextFail');
+  const wiki = document.getElementById('speciesWiki');
+  const map = document.getElementById('speciesMap');
+  const mapLabel = document.getElementById('speciesMapLabel');
+  const mapFail = document.getElementById('speciesMapFail');
+  clearSpeciesMap();
+  if (record.loading) {
+    blurb.hidden = false;
+    blurb.textContent = 'Loading…';
+    textFail.hidden = true;
+    wiki.hidden = true;
+    map.hidden = true;
+    mapLabel.hidden = true;
+    mapFail.hidden = true;
+    return;
+  }
+  blurb.hidden = !record.extract;
+  blurb.textContent = record.extract || '';
+  textFail.hidden = !record.textError;
+  textFail.textContent = record.textError || '';
+  if (record.wikiUrl) {
+    wiki.hidden = false;
+    wiki.href = record.wikiUrl;
+  } else {
+    wiki.hidden = true;
+    wiki.removeAttribute('href');
+  }
+  if (record.taxonKey != null && !record.mapError) {
+    map.hidden = false;
+    mapLabel.hidden = false;
+    mapLabel.textContent = record.mapLabel || 'Recorded occurrences';
+    map.setAttribute('aria-label', mapLabel.textContent);
+    mapFail.hidden = true;
+    const token = readerToken;
+    requestAnimationFrame(() => {
+      if (token !== readerToken || document.getElementById('speciesReader').hidden) return;
+      mapHandle = mountOccurrenceMap(map, record);
+    });
+  } else {
+    map.hidden = true;
+    mapLabel.hidden = true;
+    mapFail.hidden = !record.mapError;
+    mapFail.textContent = record.mapError || '';
+  }
+}
+
+function mountOccurrenceMap(host, record) {
+  host.replaceChildren();
+  const viewport = document.createElement('div');
+  viewport.className = 'species-map-view';
+  const layer = document.createElement('div');
+  layer.className = 'species-map-layer';
+  viewport.append(layer);
+  const zoom = document.createElement('div');
+  zoom.className = 'species-zoom';
+  const zoomIn = document.createElement('button');
+  zoomIn.type = 'button';
+  zoomIn.textContent = '+';
+  zoomIn.setAttribute('aria-label', 'Zoom in');
+  const zoomOut = document.createElement('button');
+  zoomOut.type = 'button';
+  zoomOut.textContent = '−';
+  zoomOut.setAttribute('aria-label', 'Zoom out');
+  zoom.append(zoomIn, zoomOut);
+  host.append(viewport, zoom);
+
+  const maxZoom = 4;
+  let z = 0;
+  let cx = 0.5;
+  let cy = 0.5;
+  let means = record.establishmentMeans || '';
+  let fallbackTried = false;
+  let destroyed = false;
+  const tiles = new Map();
+
+  function tileCss() {
+    return Math.max(viewport.clientWidth, 1);
+  }
+
+  function worldSize() {
+    return tileCss() * (2 ** z);
+  }
+
+  function clampCenter() {
+    const size = worldSize();
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight;
+    if (size <= width + 0.5) cx = 0.5;
+    else {
+      const half = width / 2 / size;
+      cx = Math.min(1 - half, Math.max(half, cx));
+    }
+    if (size <= height + 0.5) cy = 0.5;
+    else {
+      const half = height / 2 / size;
+      cy = Math.min(1 - half, Math.max(half, cy));
+    }
+  }
+
+  function place(node, x, y, css) {
+    node.style.width = `${css}px`;
+    node.style.height = `${css}px`;
+    node.style.left = `${x * css}px`;
+    node.style.top = `${y * css}px`;
+  }
+
+  function failMap() {
+    const fail = document.getElementById('speciesMapFail');
+    const label = document.getElementById('speciesMapLabel');
+    if (label) label.hidden = true;
+    if (fail) {
+      fail.hidden = false;
+      fail.textContent = 'Occurrence map unavailable.';
+    }
+    record.mapError = 'Occurrence map unavailable.';
+  }
+
+  function paint() {
+    if (destroyed || viewport.clientWidth < 2) return;
+    clampCenter();
+    const css = tileCss();
+    const size = css * (2 ** z);
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight;
+    const left = cx * size - width / 2;
+    const top = cy * size - height / 2;
+    layer.style.transform = `translate(${-left}px, ${-top}px)`;
+    const n = 2 ** z;
+    const x0 = Math.max(0, Math.floor(left / css));
+    const y0 = Math.max(0, Math.floor(top / css));
+    const x1 = Math.min(n - 1, Math.floor((left + width - 1) / css));
+    const y1 = Math.min(n - 1, Math.floor((top + height - 1) / css));
+    const need = new Set();
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) need.add(`${z}/${x}/${y}`);
+    }
+    for (const [key, node] of tiles) {
+      if (!need.has(key)) {
+        node.remove();
+        tiles.delete(key);
+      }
+    }
+    for (const key of need) {
+      const [tz, tx, ty] = key.split('/').map(Number);
+      const existing = tiles.get(key);
+      if (existing) {
+        place(existing, tx, ty, css);
+        continue;
+      }
+      const node = document.createElement('div');
+      node.className = 'species-tile';
+      place(node, tx, ty, css);
+      const base = document.createElement('img');
+      base.className = 'species-base';
+      base.alt = '';
+      base.draggable = false;
+      base.decoding = 'async';
+      base.src = basemapTileUrl(tz, tx, ty);
+      base.addEventListener('error', () => base.remove());
+      const occ = document.createElement('img');
+      occ.className = 'species-occ';
+      occ.alt = '';
+      occ.draggable = false;
+      occ.decoding = 'async';
+      occ.src = occurrenceTileUrl(record.taxonKey, tz, tx, ty, means);
+      occ.addEventListener('error', () => {
+        occ.remove();
+        if (destroyed) return;
+        if (means && !fallbackTried && tz === 0 && tx === 0 && ty === 0) {
+          fallbackTried = true;
+          means = '';
+          record.establishmentMeans = '';
+          record.mapLabel = 'Recorded occurrences';
+          const label = document.getElementById('speciesMapLabel');
+          if (label) label.textContent = record.mapLabel;
+          host.setAttribute('aria-label', record.mapLabel);
+          for (const tile of tiles.values()) tile.remove();
+          tiles.clear();
+          paint();
+          return;
+        }
+        if (tz === 0 && tx === 0 && ty === 0) failMap();
+      });
+      node.append(base, occ);
+      layer.append(node);
+      tiles.set(key, node);
+    }
+    zoomIn.disabled = z >= maxZoom;
+    zoomOut.disabled = z <= 0;
+  }
+
+  function setZoom(next) {
+    z = Math.max(0, Math.min(maxZoom, next));
+    paint();
+  }
+
+  zoomIn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setZoom(z + 1);
+  });
+  zoomOut.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setZoom(z - 1);
+  });
+
+  let drag = null;
+  viewport.addEventListener('pointerdown', (event) => {
+    if (event.button != null && event.button !== 0) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, cx, cy };
+    viewport.setPointerCapture(event.pointerId);
+  });
+  viewport.addEventListener('pointermove', (event) => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const size = worldSize();
+    cx = drag.cx - (event.clientX - drag.x) / size;
+    cy = drag.cy - (event.clientY - drag.y) / size;
+    paint();
+  });
+  function endDrag(event) {
+    if (drag && drag.id === event.pointerId) drag = null;
+  }
+  viewport.addEventListener('pointerup', endDrag);
+  viewport.addEventListener('pointercancel', endDrag);
+  viewport.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    setZoom(z + (event.deltaY > 0 ? -1 : 1));
+  }, { passive: false });
+
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => paint()) : null;
+  if (observer) observer.observe(viewport);
+  paint();
+  return {
+    destroy() {
+      destroyed = true;
+      if (observer) observer.disconnect();
+      host.replaceChildren();
+    }
+  };
+}
+
+function openSpeciesReader(name) {
+  const token = ++readerToken;
+  const root = document.getElementById('speciesReader');
+  const app = document.querySelector('.app');
+  readerReturn = document.activeElement;
+  root.hidden = false;
+  if (app) app.setAttribute('aria-hidden', 'true');
+  const cached = speciesReady.get(name);
+  paintSpecies(cached || { binomial: name, loading: true });
+  const closeBtn = document.getElementById('speciesClose');
+  if (closeBtn) closeBtn.focus({ preventScroll: true });
+  if (cached) return;
+  loadSpecies(name).then((record) => {
+    if (token !== readerToken || root.hidden) return;
+    paintSpecies(record);
+  });
+}
+
+function closeSpeciesReader() {
+  readerToken += 1;
+  const root = document.getElementById('speciesReader');
+  if (root) root.hidden = true;
+  clearSpeciesMap();
+  const app = document.querySelector('.app');
+  if (app) app.removeAttribute('aria-hidden');
+  if (readerReturn && readerReturn.focus) {
+    try { readerReturn.focus({ preventScroll: true }); } catch (_) { /* the card may have been redrawn */ }
+  }
+}
+
+function onSpeciesFaceClick(event) {
+  const face = event.target instanceof Element ? event.target.closest('.face') : null;
+  if (!face) return;
+  const host = face.closest('[data-species]');
+  if (!host || host.closest('#called, #speciesReader')) return;
+  const name = host.dataset.species || '';
+  if (!isBinomial(name)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openSpeciesReader(name);
+}
+
+document.addEventListener('click', onSpeciesFaceClick, true);
+document.getElementById('speciesReader').addEventListener('click', (event) => {
+  if (event.target instanceof Element && event.target.closest('[data-close]')) closeSpeciesReader();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const root = document.getElementById('speciesReader');
+  if (!root || root.hidden) return;
+  event.preventDefault();
+  closeSpeciesReader();
+});
 
 document.body.addEventListener('click', (event) => {
   if (netMode) {
@@ -1650,6 +2485,7 @@ document.getElementById('copyJoin').addEventListener('click', async () => {
   }
 });
 
+await picturesReady;
 if (netMode) bootNet();
 else {
   seatPeople();

@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assignDeck, binomialsFromRows, listOrders, pickOffsets } from '../sheepshead-life.js';
+import {
+  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, listOrders,
+  occurrenceMapPlan, occurrenceTileUrl, pageImageThumbs, pickOffsets, wikiSummaryUrl,
+  wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
+} from '../sheepshead-life.js';
 
 const CODES = ['7', '8', '9', '10', 'K', 'A', 'J', 'Q'].flatMap((rank) => (
   ['C', 'S', 'H', 'D'].map((suit) => rank + suit)
@@ -61,4 +65,84 @@ test('species offsets stay inside the names that can be drawn', () => {
   const small = pickOffsets(5, 32, rng);
   assert.equal(small.length, 5);
   for (const offset of small) assert.ok(offset >= 0 && offset < 5);
+});
+
+test('binomial titles batch into short pageimages requests', () => {
+  const names = Array.from({ length: 32 }, (_, index) => `Genus${index} species${index}`);
+  const batches = wikiTitleBatches(names);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].length, 32);
+  const url = wikiThumbRequestUrl(batches[0]);
+  assert.ok(url.length <= 1800);
+  assert.match(url, /prop=pageimages/);
+  assert.match(url, /pithumbsize=320/);
+  assert.match(url, /pilimit=50/);
+  assert.match(url, /redirects=1/);
+  assert.match(url, /origin=\*/);
+  assert.match(url, /Genus0%20species0\|Genus1%20species1/);
+  const many = Array.from({ length: 60 }, (_, index) => `Genus spec${index}`);
+  const capped = wikiTitleBatches(many);
+  assert.deepEqual(capped.map((batch) => batch.length), [50, 10]);
+  const long = Array.from({ length: 8 }, (_, index) => `${'A'.repeat(40)} ${'b'.repeat(40)}${index}`);
+  const parts = wikiTitleBatches(long, 400);
+  assert.ok(parts.length > 1);
+  for (const part of parts) {
+    if (part.length > 1) assert.ok(wikiThumbRequestUrl(part).length <= 400);
+  }
+});
+
+test('pageimages payload maps redirects back to the binomial', () => {
+  const payload = {
+    query: {
+      normalized: [{ from: 'Puma_concolor', to: 'Puma concolor' }],
+      redirects: [
+        { from: 'Panthera leo', to: 'Lion' },
+        { from: 'Puma concolor', to: 'Cougar' }
+      ],
+      pages: {
+        1: { title: 'Lion', thumbnail: { source: 'https://thumb.wikimedia.org/lion.jpg' } },
+        2: { title: 'Cougar', thumbnail: { source: 'https://thumb.wikimedia.org/cougar.jpg' } },
+        3: { title: 'Missing cat', missing: '' },
+        4: { title: 'No photo' }
+      }
+    }
+  };
+  assert.deepEqual(pageImageThumbs(payload, ['Panthera leo', 'Puma concolor', 'Missing cat', 'No photo']), {
+    'Panthera leo': 'https://thumb.wikimedia.org/lion.jpg',
+    'Puma concolor': 'https://thumb.wikimedia.org/cougar.jpg'
+  });
+});
+
+test('a species blurb stays a short paragraph and the wiki title is encoded', () => {
+  assert.equal(cleanExtract('  The <i>lion</i> &amp; cub\n hunt. '), 'The lion & cub hunt.');
+  assert.equal(wikiSummaryUrl('Panthera leo'), 'https://en.wikipedia.org/api/rest_v1/page/summary/Panthera_leo');
+  assert.equal(
+    wikiSummaryUrl('Genus species/a'),
+    'https://en.wikipedia.org/api/rest_v1/page/summary/Genus_species%2Fa'
+  );
+  const long = `${'Alpha beta gamma. '.repeat(40)}Tail without a stop`;
+  const cleaned = cleanExtract(long);
+  assert.ok(cleaned.length < 560);
+  assert.ok(cleaned.endsWith('.'));
+  assert.equal(commonNameFromTitle('Panthera leo', 'Lion'), 'Lion');
+  assert.equal(commonNameFromTitle('Panthera leo', 'Panthera leo'), '');
+  assert.equal(commonNameFromTitle('Siphonocryptus zigzag', 'Siphonocryptida'), '');
+  assert.equal(wikiSummaryUsable({ type: 'disambiguation', extract: 'Lion may refer to several animals.' }), false);
+  assert.equal(wikiSummaryUsable({ type: 'standard', extract: 'The lion is a large cat.' }), true);
+});
+
+test('occurrence tiles use density points, or native adhoc hexes when the tag is reliable', () => {
+  const recorded = new URL(occurrenceTileUrl(5219404, 2, 1, 1));
+  assert.equal(recorded.pathname, '/v2/map/occurrence/density/2/1/1@1x.png');
+  assert.equal(recorded.searchParams.get('taxonKey'), '5219404');
+  assert.equal(recorded.searchParams.get('style'), 'classic.point');
+  assert.equal(recorded.searchParams.get('srs'), 'EPSG:3857');
+  assert.equal(occurrenceMapPlan(381, 20939).label, 'Recorded occurrences');
+  assert.equal(occurrenceMapPlan(0, 120).label, 'Recorded occurrences');
+  const natural = occurrenceMapPlan(80, 100);
+  assert.equal(natural.label, 'Natural range');
+  const native = new URL(occurrenceTileUrl(2878688, 0, 0, 0, natural.establishmentMeans));
+  assert.equal(native.pathname, '/v2/map/occurrence/adhoc/0/0/0@1x.png');
+  assert.equal(native.searchParams.get('establishmentMeans'), 'native');
+  assert.equal(native.searchParams.get('style'), 'classic.poly');
 });

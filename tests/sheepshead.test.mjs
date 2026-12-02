@@ -6,6 +6,7 @@ import {
   cardFromCode,
   chooseCall,
   deal,
+  legalCall,
   handPoints,
   isTrump,
   legalPlays,
@@ -78,6 +79,52 @@ test('a rich late hand picks and a called ace is one you do not hold', () => {
   const called = chooseCall([c('AC'), c('7S'), c('8H'), c('9C'), c('KD'), c('7D')]);
   assert.equal(called.alone, false);
   assert.notEqual(called.ace, 'c');
+});
+
+test('only a fail ace outside the hand and the bury can be called', () => {
+  const hand = [c('AC'), c('7S'), c('8H'), c('9C'), c('KD'), c('7D')];
+  const buriedSpade = chooseCall(hand, [c('AS'), c('9S')]);
+  assert.equal(buriedSpade.alone, false);
+  assert.equal(buriedSpade.ace, 'h');
+
+  const buriedHeart = chooseCall(
+    [c('7C'), c('8C'), c('7S'), c('8S'), c('7D'), c('8D')],
+    [c('AH'), c('9C')]
+  );
+  assert.equal(buriedHeart.alone, false);
+  assert.notEqual(buriedHeart.ace, 'h');
+  assert.equal(buriedHeart.ace, 'c');
+
+  const diamond = chooseCall(
+    [c('7C'), c('8S'), c('9H'), c('7D'), c('8D'), c('9D')],
+    [c('AD'), c('10D')]
+  );
+  assert.equal(diamond.alone, false);
+  assert.equal(diamond.ace === 'c' || diamond.ace === 's' || diamond.ace === 'h', true);
+  assert.notEqual(diamond.ace, 'd');
+
+  const forced = chooseCall(
+    [c('AC'), c('AS'), c('7D'), c('8D'), c('9D'), c('KD')],
+    [c('AH'), c('7C')]
+  );
+  assert.deepEqual(forced, { alone: true, ace: null });
+  assert.deepEqual(chooseCall([c('AC'), c('AS'), c('AH'), c('7D'), c('8D'), c('9D')]), { alone: true, ace: null });
+  assert.equal(legalCall(hand, [c('AS'), c('9S')], false, 'c'), null);
+  assert.equal(legalCall(hand, [c('AS'), c('9S')], false, 's'), null);
+  assert.equal(legalCall(hand, [c('AS'), c('9S')], false, 'd'), null);
+  assert.deepEqual(legalCall(hand, [c('AS'), c('9S')], false, 'h'), { alone: false, ace: 'h' });
+  assert.deepEqual(legalCall(hand, [c('AC'), c('AS'), c('AH')], true, 'h'), { alone: true, ace: null });
+});
+
+test('the called ace is played by the ordinary follow-suit rule', () => {
+  const hand = [c('AH'), c('KH'), c('QC'), c('7D')];
+  assert.deepEqual(legalPlays(hand, c('9H')).map(cardCode).sort(), ['AH', 'KH']);
+  assert.deepEqual(legalPlays(hand, c('JD')).map(cardCode).sort(), ['7D', 'QC']);
+  assert.equal(legalPlays(hand).some((card) => card.rank === 'A' && card.suit === 'h'), true);
+  assert.equal(isTrump(c('AD')), true);
+  assert.equal(isTrump(c('QC')), true);
+  assert.equal(isTrump(c('JH')), true);
+  assert.equal(isTrump(c('AH')), false);
 });
 
 test('a deal is six cards and two in the blind', () => {

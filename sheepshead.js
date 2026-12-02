@@ -133,10 +133,21 @@ export function failAcesHeld(hand) {
   return FAIL_SUITS.filter((suit) => hand.some((card) => card.rank === 'A' && card.suit === suit));
 }
 
-export function chooseCall(hand) {
+export function callableAces(hand, buried = []) {
+  const held = new Set(failAcesHeld(hand.concat(buried)));
+  return FAIL_SUITS.filter((suit) => !held.has(suit));
+}
+
+export function legalCall(hand, buried, alone, ace) {
+  if (alone) return { alone: true, ace: null };
+  if (!callableAces(hand, buried).includes(ace)) return null;
+  return { alone: false, ace };
+}
+
+export function chooseCall(hand, buried = []) {
   const trump = hand.filter(isTrump);
   const blackQueens = hand.filter((card) => card.rank === 'Q' && (card.suit === 'c' || card.suit === 's')).length;
-  const missing = FAIL_SUITS.filter((suit) => !failAcesHeld(hand).includes(suit));
+  const missing = callableAces(hand, buried).slice();
   if (!missing.length || (trump.length >= 6 && blackQueens === 2)) return { alone: true, ace: null };
   missing.sort((a, b) => {
     const length = (suit) => hand.filter((card) => suitKey(card) === suit).length;

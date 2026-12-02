@@ -8,9 +8,9 @@ import {
   chooseLeasterPlay,
   choosePlay,
   deal,
-  failAcesHeld,
   handPoints,
   leasterWinner,
+  legalCall,
   legalPlays,
   makerResult,
   seatPayout,
@@ -24,7 +24,6 @@ export const ROOM_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 const PEOPLE = ['Randy', 'John', 'Marla', 'Tom', 'Mike', 'Jane', 'Sandy', 'Dave', 'Henry', 'Paul', 'Emma', 'Matt', 'Andrew'];
 const STAKES = [1, 5, 25, 100];
-const FAIL_SUITS = ['c', 's', 'h'];
 
 export class RoomError extends Error {}
 
@@ -221,8 +220,9 @@ function holdsAce(cards, suit) {
 
 export function viewFor(room, seat) {
   let partner = null;
-  if (room.aceSeen) partner = room.partner;
-  else if (seat != null && room.calledAce && !room.alone && holdsAce(room.hands[seat], room.calledAce)) {
+  const trickOpen = room.trick.length > 0;
+  if (!trickOpen && room.aceSeen) partner = room.partner;
+  else if (!trickOpen && seat != null && room.calledAce && !room.alone && holdsAce(room.hands[seat], room.calledAce)) {
     partner = seat;
   }
   const mine = seat == null ? [] : room.hands[seat];
@@ -244,7 +244,7 @@ export function viewFor(room, seat) {
     calledAce: room.calledAce,
     alone: room.alone,
     leaster: room.leaster,
-    aceSeen: room.aceSeen,
+    aceSeen: !trickOpen && room.aceSeen,
     takenPoints: room.taken.map((pile) => handPoints(pile)),
     buriedPoints: handPoints(room.buried),
     trick: room.trick.map((play) => ({ seat: play.seat, card: copyCard(play.card) })),
@@ -305,20 +305,18 @@ function buryCards(room, seat, codes) {
 }
 
 function callAce(room, seat, alone, ace) {
-  if (alone) {
-    room.alone = true;
-    room.calledAce = null;
-    room.partner = null;
-    room.aceSeen = false;
-  } else {
-    if (!FAIL_SUITS.includes(ace)) throw new RoomError('Call an ace of clubs, spades, or hearts.');
-    const held = room.hands[seat].concat(room.buried);
-    if (holdsAce(held, ace)) throw new RoomError('Call an ace you do not hold.');
-    room.alone = false;
-    room.calledAce = ace;
-    room.partner = null;
-    room.aceSeen = false;
+  const decision = legalCall(room.hands[seat], room.buried, Boolean(alone), ace);
+  if (!decision) {
+    throw new RoomError(
+      ace === 'c' || ace === 's' || ace === 'h'
+        ? 'Call an ace you do not hold.'
+        : 'Call an ace of clubs, spades, or hearts.'
+    );
   }
+  room.alone = decision.alone;
+  room.calledAce = decision.ace;
+  room.partner = null;
+  room.aceSeen = false;
   room.phase = 'play';
   room.toAct = (room.dealer + 1) % 5;
 }
@@ -331,10 +329,6 @@ function playCard(room, seat, code) {
   if (!legal.some((item) => cardCode(item) === code)) throw new RoomError('Follow the suit that was led.');
   room.hands[seat] = room.hands[seat].filter((item) => cardCode(item) !== code);
   room.trick.push({ seat, card });
-  if (room.calledAce && card.rank === 'A' && card.suit === room.calledAce) {
-    room.partner = seat;
-    room.aceSeen = true;
-  }
   if (room.trick.length < 5) room.toAct = (seat + 1) % 5;
   else {
     room.toAct = null;
@@ -343,16 +337,8 @@ function playCard(room, seat, code) {
 }
 
 function resolveMakers(room) {
-  let who = room.partner;
-  if (who == null && room.calledAce) {
-    for (let seat = 0; seat < 5; seat += 1) {
-      const pile = room.taken[seat].concat(seat === room.picker ? room.buried : []);
-      if (holdsAce(pile, room.calledAce)) who = seat;
-    }
-  }
+  const who = room.aceSeen ? room.partner : null;
   if (room.alone || who == null || who === room.picker) return [room.picker];
-  room.partner = who;
-  room.aceSeen = true;
   return [room.picker, who];
 }
 
@@ -390,8 +376,17 @@ function finishHand(room) {
 
 function scoreTrick(room) {
   const winner = trickWinner(room.trick);
+  const acePlay = room.alone || !room.calledAce
+    ? null
+    : room.trick.find((play) => (
+      play.card.rank === 'A' && play.card.suit === room.calledAce && play.seat !== room.picker
+    ));
   room.taken[winner.seat].push(...room.trick.map((play) => play.card));
   room.trick = [];
+  if (acePlay) {
+    room.partner = acePlay.seat;
+    room.aceSeen = true;
+  }
   if (room.hands.some((hand) => hand.length)) {
     room.phase = 'play';
     room.toAct = winner.seat;
@@ -401,13 +396,7 @@ function scoreTrick(room) {
 }
 
 function callForSeat(room, seat) {
-  const call = chooseCall(room.hands[seat]);
-  if (call.alone) return call;
-  const buriedAce = room.buried.some((card) => card.rank === 'A' && card.suit === call.ace);
-  if (!buriedAce) return call;
-  const held = new Set(failAcesHeld(room.hands[seat].concat(room.buried)));
-  const open = FAIL_SUITS.filter((suit) => !held.has(suit));
-  return open.length ? { alone: false, ace: open[0] } : { alone: true, ace: null };
+  return chooseCall(room.hands[seat], room.buried);
 }
 
 export function applyAction(room, seat, action) {

@@ -91,8 +91,172 @@ test('a called ace stays a suit, and the partner is private until it is played',
   assert.equal(viewFor(room, 2).partner, null);
   assert.equal(JSON.stringify(viewFor(room, 2)).includes('"rank":"A","suit":"h"'), false);
   applyAction(room, 1, { type: 'play', code: 'AH' });
+  assert.equal(room.trick.length > 0, true);
+  assert.equal(room.aceSeen, false);
+  assert.equal(room.partner, null);
+  assert.equal(viewFor(room, 2).partner, null);
+  assert.equal(viewFor(room, 2).aceSeen, false);
+});
+
+test('the room rejects an illegal call and still hides every other hand', () => {
+  const room = roomWith(1);
+  room.dealer = 4;
+  room.picker = 0;
+  room.phase = 'call';
+  room.toAct = 0;
+  room.hands[0] = ['AC', '7D', '8D', '9D', 'KD', 'QD'].map(cardFromCode);
+  room.hands[1] = ['AH', '7H', '8H', '9H', 'KH', '10H'].map(cardFromCode);
+  room.buried = ['AS', '7C'].map(cardFromCode);
+
+  assert.throws(() => applyAction(room, 0, { type: 'call', alone: false, ace: 'd' }), /clubs, spades, or hearts/);
+  assert.throws(() => applyAction(room, 0, { type: 'call', alone: false, ace: 'c' }), /do not hold/);
+  assert.throws(() => applyAction(room, 0, { type: 'call', alone: false, ace: 's' }), /do not hold/);
+  assert.equal(room.phase, 'call');
+  assert.equal(room.calledAce, null);
+  assert.equal(room.partner, null);
+  assert.equal(room.alone, false);
+
+  applyAction(room, 0, { type: 'call', alone: false, ace: 'h' });
+  assert.equal(room.phase, 'play');
+  assert.equal(room.calledAce, 'h');
+  assert.equal(room.alone, false);
+  assert.equal(room.partner, null);
+  const host = viewFor(room, 0);
+  const other = viewFor(room, 1);
+  assert.equal(host.myHand.length, 6);
+  assert.equal(other.myHand.length, 6);
+  assert.equal(host.myHand.some((card) => card.rank === 'A' && card.suit === 'h'), false);
+  assert.equal(other.myHand.some((card) => card.rank === 'A' && card.suit === 'c'), false);
+  assert.equal(JSON.stringify(host.myHand).includes('"suit":"h"'), false);
+
+  const forced = roomWith(1);
+  forced.picker = 3;
+  forced.phase = 'call';
+  forced.toAct = 3;
+  forced.dealer = 2;
+  forced.hands[3] = ['AC', 'AS', '7D', '8D', '9D', 'KD'].map(cardFromCode);
+  forced.buried = ['AH', '7C'].map(cardFromCode);
+  assert.throws(() => applyAction(forced, 3, { type: 'call', alone: false, ace: 'h' }), /do not hold/);
+  assert.throws(() => applyAction(forced, 3, { type: 'call', alone: false, ace: 'c' }), /do not hold/);
+  assert.throws(() => applyAction(forced, 3, { type: 'call', alone: false, ace: 's' }), /do not hold/);
+  assert.equal(forced.partner, null);
+  applyAction(forced, 3, { type: 'call', alone: true });
+  assert.equal(forced.alone, true);
+  assert.equal(forced.calledAce, null);
+  assert.equal(forced.partner, null);
+
+  const early = roomWith(1);
+  early.dealer = 4;
+  startHand(early, () => 0.2);
+  assert.throws(() => applyAction(early, early.toAct, { type: 'call', alone: false, ace: 'h' }), /Wait for your turn/);
+  applyAction(early, early.toAct, { type: 'bid', choice: 'pick' });
+  assert.equal(early.phase, 'bury');
+  assert.throws(() => applyAction(early, early.toAct, { type: 'call', alone: true }), /Wait for your turn/);
+  assert.equal(early.calledAce, null);
+});
+
+test('the partner is the seat that played the called ace, after that trick is taken', () => {
+  const room = roomWith(1);
+  room.phase = 'play';
+  room.picker = 0;
+  room.calledAce = 'h';
+  room.alone = false;
+  room.dealer = 4;
+  room.toAct = 0;
+  room.buried = ['10C', 'KC'].map(cardFromCode);
+  room.hands = [
+    ['9C', '8C'],
+    ['AH', '7H'],
+    ['JD', '7S'],
+    ['7D', '8D'],
+    ['8S', '9S']
+  ].map((codes) => codes.map(cardFromCode));
+
+  assert.equal(viewFor(room, 1).partner, 1);
+  assert.equal(viewFor(room, 1).aceSeen, false);
+  assert.equal(viewFor(room, 2).partner, null);
+  assert.equal(viewFor(room, 0).calledAce, 'h');
+
+  applyAction(room, 0, { type: 'play', code: '9C' });
+  applyAction(room, 1, { type: 'play', code: 'AH' });
+  assert.equal(room.trick.length, 2);
+  assert.equal(room.aceSeen, false);
+  assert.equal(room.partner, null);
+  assert.equal(viewFor(room, 1).partner, null);
+  assert.equal(viewFor(room, 2).partner, null);
+  assert.equal(viewFor(room, 4).aceSeen, false);
+
+  applyAction(room, 2, { type: 'play', code: 'JD' });
+  applyAction(room, 3, { type: 'play', code: '7D' });
+  applyAction(room, 4, { type: 'play', code: '8S' });
+  assert.equal(room.phase, 'score');
+  assert.equal(room.trick.length, 5);
+  assert.equal(viewFor(room, 2).partner, null);
+  applyAction(room, 0, { type: 'score' });
+  assert.equal(room.trick.length, 0);
   assert.equal(room.aceSeen, true);
+  assert.equal(room.partner, 1);
   assert.equal(viewFor(room, 2).partner, 1);
+  assert.equal(viewFor(room, 0).partner, 1);
+  assert.equal(room.taken[2].some((card) => card.rank === 'A' && card.suit === 'h'), true);
+
+  assert.equal(room.toAct, 2);
+  applyAction(room, 2, { type: 'play', code: '7S' });
+  assert.equal(room.trick.length, 1);
+  assert.equal(room.aceSeen, true);
+  assert.equal(viewFor(room, 0).partner, null);
+  assert.equal(viewFor(room, 1).partner, null);
+  assert.equal(viewFor(room, 3).aceSeen, false);
+
+  applyAction(room, 3, { type: 'play', code: '8D' });
+  applyAction(room, 4, { type: 'play', code: '9S' });
+  applyAction(room, 0, { type: 'play', code: '8C' });
+  applyAction(room, 1, { type: 'play', code: '7H' });
+  applyAction(room, 0, { type: 'score' });
+  assert.equal(room.trick.length, 0);
+  assert.equal(viewFor(room, 4).partner, 1);
+  assert.deepEqual(room.handResult.makers, [0, 1]);
+  assert.equal(room.handResult.makerPoints, 14);
+});
+
+test('buried cards score for the picker when the picker is alone', () => {
+  const room = roomWith(1);
+  room.phase = 'play';
+  room.picker = 0;
+  room.alone = true;
+  room.calledAce = null;
+  room.dealer = 4;
+  room.toAct = 0;
+  room.buried = ['10C', 'KC'].map(cardFromCode);
+  room.hands = [
+    ['9C'],
+    ['7H'],
+    ['JD'],
+    ['7D'],
+    ['8S']
+  ].map((codes) => codes.map(cardFromCode));
+  ['9C', '7H', 'JD', '7D', '8S'].forEach((code, seat) => {
+    applyAction(room, seat, { type: 'play', code });
+  });
+  applyAction(room, 0, { type: 'score' });
+  assert.equal(room.partner, null);
+  assert.deepEqual(room.handResult.makers, [0]);
+  assert.equal(room.handResult.makerPoints, 14);
+});
+
+test('a passed deal is leaster and names no ace', () => {
+  const room = roomWith(1);
+  room.dealer = 2;
+  startHand(room, () => 0.3);
+  for (let n = 0; n < 5; n += 1) {
+    applyAction(room, room.toAct, { type: 'bid', choice: 'pass' });
+  }
+  assert.equal(room.leaster, true);
+  assert.equal(room.picker, null);
+  assert.equal(room.calledAce, null);
+  assert.equal(room.partner, null);
+  assert.equal(viewFor(room, 0).calledAce, null);
+  assert.equal(viewFor(room, 1).partner, null);
 });
 
 test('plays are rejected unless it is that seat and the card is legal', () => {
