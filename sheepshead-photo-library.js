@@ -18,32 +18,70 @@ export function normalizeBinomial(name) {
   return String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
 }
 
-export function thumbUrlForEdge(url, edge = PHOTO_EDGE) {
-  if (typeof url !== 'string' || !url) return '';
+// Wikimedia only renders thumbs on these widths. 640 is rejected, so the
+// nearest larger step is 960. Smaller steps are fallbacks when the file is tiny.
+const THUMB_STEPS = [330, 500, 960, 1280, 1920];
+
+function wikimediaUpload(url) {
   let parsed;
   try {
     parsed = new URL(url);
   } catch (_) {
-    return url;
+    return null;
   }
-  if (!/(^|\.)upload\.wikimedia\.org$/i.test(parsed.hostname)) return url;
-  const size = Number(edge);
-  if (!Number.isFinite(size) || size < 2) return url;
-  const parts = parsed.pathname.split('/');
-  if (parsed.pathname.includes('/thumb/')) {
+  if (!/^(upload|thumb)\.wikimedia\.org$/i.test(parsed.hostname)) return null;
+  parsed.protocol = 'https:';
+  parsed.hostname = 'upload.wikimedia.org';
+  parsed.search = '';
+  parsed.hash = '';
+  return parsed;
+}
+
+function thumbWidth(pathname) {
+  const last = String(pathname || '').split('/').pop() || '';
+  const match = last.match(/^(\d+)px-/);
+  return match ? Number(match[1]) : 0;
+}
+
+function withThumbSize(parsed, size) {
+  const next = new URL(parsed);
+  const parts = next.pathname.split('/');
+  if (next.pathname.includes('/thumb/')) {
     const last = parts[parts.length - 1] || '';
     const match = last.match(/^(\d+)px-(.+)$/);
-    if (!match) return url;
-    if (Number(match[1]) >= size) return url;
-    parts[parts.length - 1] = `${size}px-${match[2]}`;
-    parsed.pathname = parts.join('/');
-    return parsed.toString();
+    if (!match) return '';
+    if (size) parts[parts.length - 1] = `${size}px-${match[2]}`;
+    next.pathname = parts.join('/');
+    return next.toString();
   }
-  const file = parts[parts.length - 1] || '';
-  const hash = parsed.pathname.match(/\/wikipedia\/commons\/([0-9a-f])\/([0-9a-f]{2})\/([^/]+)$/i);
-  if (!hash || !file) return url;
-  parsed.pathname = `/wikipedia/commons/thumb/${hash[1]}/${hash[2]}/${hash[3]}/${size}px-${hash[3]}`;
-  return parsed.toString();
+  const hash = next.pathname.match(/\/wikipedia\/commons\/([0-9a-f])\/([0-9a-f]{2})\/([^/]+)$/i);
+  if (!hash || !size) return next.toString();
+  next.pathname = `/wikipedia/commons/thumb/${hash[1]}/${hash[2]}/${hash[3]}/${size}px-${hash[3]}`;
+  return next.toString();
+}
+
+export function thumbUrlsForEdge(url, edge = PHOTO_EDGE) {
+  if (typeof url !== 'string' || !url) return [];
+  const parsed = wikimediaUpload(url);
+  if (!parsed) return [url];
+  const current = thumbWidth(parsed.pathname);
+  const target = Number(edge);
+  const goal = THUMB_STEPS.find((size) => size >= target) || THUMB_STEPS[THUMB_STEPS.length - 1];
+  const urls = [];
+  const pushSize = (size) => {
+    const next = withThumbSize(parsed, size);
+    if (next && !urls.includes(next)) urls.push(next);
+  };
+  if (!(current >= goal)) pushSize(goal);
+  const smaller = [...THUMB_STEPS].reverse().find((size) => size < goal && (!current || size > current));
+  if (smaller) pushSize(smaller);
+  pushSize(current);
+  return urls.length ? urls : [url];
+}
+
+export function thumbUrlForEdge(url, edge = PHOTO_EDGE) {
+  const urls = thumbUrlsForEdge(url, edge);
+  return urls[0] || '';
 }
 
 export function isBetterPhoto(existing, incoming) {
@@ -213,14 +251,12 @@ async function loadCandidate(url) {
 }
 
 async function preparePhoto(binomial, remoteUrl) {
-  const sized = thumbUrlForEdge(remoteUrl, PHOTO_EDGE);
-  const first = sized || remoteUrl;
-  const primary = await loadCandidate(first);
-  if (primary) return { binomial, ...primary };
-  if (!sized || sized === remoteUrl) return null;
-  const fallback = await loadCandidate(remoteUrl);
-  if (!fallback) return null;
-  return { binomial, ...fallback };
+  const candidates = thumbUrlsForEdge(remoteUrl, PHOTO_EDGE);
+  for (const candidate of candidates) {
+    const photo = await loadCandidate(candidate);
+    if (photo) return { binomial, ...photo };
+  }
+  return null;
 }
 
 function readRecord(db, binomial) {

@@ -4,7 +4,8 @@ import {
   binomialsToEvict,
   isBetterPhoto,
   normalizeBinomial,
-  thumbUrlForEdge
+  thumbUrlForEdge,
+  thumbUrlsForEdge
 } from '../sheepshead-photo-library.js';
 
 test('binomial keys collapse surrounding and repeated spaces', () => {
@@ -39,16 +40,19 @@ test('a tied save time evicts the earlier record first', () => {
 });
 
 test('wikimedia thumbs are asked for near 640 on the long edge', () => {
-  const small = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/320px-Canis_lupus.jpg';
-  assert.equal(
-    thumbUrlForEdge(small),
-    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/640px-Canis_lupus.jpg'
-  );
-  const large = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/800px-Canis_lupus.jpg';
+  const small = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/330px-Canis_lupus.jpg?utm_source=en.wikipedia.org';
+  const sharp = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/960px-Canis_lupus.jpg';
+  assert.equal(thumbUrlForEdge(small), sharp);
+  assert.deepEqual(thumbUrlsForEdge(small), [
+    sharp,
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/500px-Canis_lupus.jpg',
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/330px-Canis_lupus.jpg'
+  ]);
+  const large = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/1280px-Canis_lupus.jpg';
   assert.equal(thumbUrlForEdge(large), large);
   assert.equal(
     thumbUrlForEdge('https://upload.wikimedia.org/wikipedia/commons/a/ab/Canis_lupus.jpg'),
-    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/640px-Canis_lupus.jpg'
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Canis_lupus.jpg/960px-Canis_lupus.jpg'
   );
   assert.equal(thumbUrlForEdge('https://example.com/canis.jpg'), 'https://example.com/canis.jpg');
 });
