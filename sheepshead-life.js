@@ -451,6 +451,49 @@ export function gbifMatchUrl(name) {
   return `https://api.gbif.org/v1/species/match?${params}`;
 }
 
+export function gbifSpeciesUrl(key) {
+  return `https://api.gbif.org/v1/species/${encodeURIComponent(key)}`;
+}
+
+export const LINEAGE_RANKS = ['kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species'];
+
+export function lineageFromTaxon(record) {
+  if (!record || typeof record !== 'object') return [];
+  const lineage = [];
+  for (const rank of LINEAGE_RANKS) {
+    const name = typeof record[rank] === 'string' ? record[rank].trim() : '';
+    const key = record[`${rank}Key`];
+    if (!name || !Number.isInteger(key)) continue;
+    lineage.push({ rank, name, key });
+  }
+  return lineage;
+}
+
+export function sourceRankIndex(lineage) {
+  if (!Array.isArray(lineage) || !lineage.length) return 0;
+  const genus = lineage.findIndex((row) => row && row.rank === 'genus');
+  if (genus >= 0) return genus;
+  const species = lineage.findIndex((row) => row && row.rank === 'species');
+  if (species > 0) return species - 1;
+  return lineage.length - 1;
+}
+
+export function sourceAnchor(source) {
+  if (!source || typeof source !== 'object' || !isBinomial(source.binomial)) return null;
+  if (!Array.isArray(source.lineage)) return null;
+  const lineage = [];
+  for (const row of source.lineage) {
+    if (!row || !LINEAGE_RANKS.includes(row.rank)) continue;
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    if (!name || !Number.isInteger(row.key)) continue;
+    lineage.push({ rank: row.rank, name, key: row.key });
+  }
+  if (!lineage.length) return null;
+  let index = source.index;
+  if (!Number.isInteger(index) || index < 0 || index >= lineage.length) index = sourceRankIndex(lineage);
+  return { binomial: source.binomial, lineage, index };
+}
+
 export function gbifSpeciesSearchUrl(name) {
   const params = new URLSearchParams({
     datasetKey: BACKBONE,

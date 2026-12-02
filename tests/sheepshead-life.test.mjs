@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, listOrders, orderIsPlayable, richOrderKeys,
+  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, richOrderKeys,
+  sourceAnchor, sourceRankIndex,
   occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
@@ -10,6 +11,27 @@ import {
 const CODES = ['7', '8', '9', '10', 'K', 'A', 'J', 'Q'].flatMap((rank) => (
   ['C', 'S', 'H', 'D'].map((suit) => rank + suit)
 ));
+
+test('a source card keeps its lineage and starts at the genus', () => {
+  const record = {
+    kingdom: 'Animalia', kingdomKey: 1,
+    phylum: 'Chordata', phylumKey: 44,
+    class: 'Mammalia', classKey: 359,
+    order: 'Carnivora', orderKey: 732,
+    family: 'Ursidae', familyKey: 5307,
+    genus: 'Melursus', genusKey: 2433394,
+    species: 'Melursus ursinus', speciesKey: 2433395
+  };
+  const lineage = lineageFromTaxon(record);
+  assert.deepEqual(lineage.map((row) => row.rank), ['kingdom', 'phylum', 'class', 'order', 'family', 'genus', 'species']);
+  assert.equal(sourceRankIndex(lineage), 5);
+  assert.equal(lineageFromTaxon({ order: 'Carnivora' }).length, 0);
+  assert.equal(lineageFromTaxon({ class: 'Mammalia', classKey: 359 })[0].name, 'Mammalia');
+  const anchor = sourceAnchor({ binomial: 'Melursus ursinus', lineage, index: 99 });
+  assert.equal(anchor.index, 5);
+  assert.equal(sourceAnchor({ binomial: 'not binomial', lineage, index: 5 }), null);
+  assert.equal(sourceAnchor(null), null);
+});
 
 test('a dealt order needs photos for most of the deck', () => {
   assert.deepEqual(richOrderKeys({ 732: 32, 1005: 1, 691: 24, 1076: 23 }).sort((a, b) => a - b), [691, 732]);
