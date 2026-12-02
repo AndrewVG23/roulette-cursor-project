@@ -188,12 +188,22 @@
       border: 1px solid rgba(232,200,120,.14);
       pointer-events: none;
     }
+    .middle:has(#called:not([hidden])) { width: min(320px, 50%); }
+    .board {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      width: 100%;
+      min-width: 0;
+    }
     .dock { display: flex; flex-direction: column; gap: 0.35rem; min-height: 0; }
     .hand.is-turn .card:not(:disabled) { box-shadow: 0 0 0 2px #e8c878; }
     .score {
-      width: min(560px, 100%);
+      width: 100%;
+      min-width: 0;
       display: grid;
-      grid-template-columns: 1fr auto 1fr;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       align-items: center;
       gap: 0.75rem;
     }
@@ -205,6 +215,9 @@
       font-weight: 700;
       letter-spacing: .14em;
       text-transform: uppercase;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .score-num {
       display: block;
@@ -246,11 +259,9 @@
       margin-right: 0.2rem;
     }
     .called {
-      position: absolute;
-      left: 50%;
-      top: 16%;
+      position: static;
       z-index: 3;
-      transform: translateX(-50%);
+      flex: 0 0 auto;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -265,12 +276,24 @@
       letter-spacing: .14em;
       text-transform: uppercase;
     }
-    .called .card {
-      width: 84px;
-      height: 118px;
-      font-size: 1.05rem;
+    .called-icon {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 34px;
+      border-radius: 6px;
+      border: 1px solid #1a1208;
+      background: #f7f1e4;
+      color: #1a1208;
       box-shadow: 0 0 0 2px #e8c878;
+      line-height: 0.85;
+      font-weight: 800;
     }
+    .called-icon b { font-size: 15px; }
+    .called-icon i { font-style: normal; font-size: 14px; }
+    .called-icon.red { color: #9d1c2b; }
     .trick {
       min-height: 0;
       width: 100%;
@@ -328,9 +351,11 @@
       .trick-card.t2 { left: 28%; top: 22%; }
       .trick-card.t3 { left: 72%; top: 22%; }
       .trick-card.t4 { left: 80%; top: 54%; }
-      .called { top: 16%; }
-      .called .card { width: 66px; height: 92px; font-size: 0.9rem; }
+      .called-icon { width: 24px; height: 30px; }
+      .called-icon b { font-size: 13px; }
+      .called-icon i { font-size: 12px; }
       .middle { width: min(132px, 34%); top: 54%; gap: 0.12rem; padding: 0.15rem 0.12rem 0.2rem; }
+      .middle:has(#called:not([hidden])) { width: min(200px, 52%); }
       .trick { gap: 0.12rem; }
       .score-num { font-size: 1.25rem; }
       .score-kicker { font-size: 0.6rem; letter-spacing: .08em; }
@@ -369,6 +394,7 @@
       .btn.chip { min-width: 36px; padding: 0 0.4rem; }
     }
     .card {
+      --pip: 18px;
       position: relative;
       width: 118px;
       height: 164px;
@@ -378,21 +404,19 @@
       background: #f7f1e4;
       color: #1a1208;
       font-weight: 800;
-      font-size: 1.2rem;
-      display: inline-flex;
-      align-items: stretch;
-      justify-content: stretch;
+      font-size: var(--pip);
+      display: block;
       padding: 0;
       overflow: hidden;
     }
     .pip {
       position: absolute;
-      z-index: 1;
+      z-index: 2;
       display: flex;
       flex-direction: column;
       align-items: center;
       line-height: 0.85;
-      font-size: 18px;
+      font-size: var(--pip);
       font-weight: 800;
     }
     .pip b, .pip i { display: block; font-style: normal; }
@@ -400,30 +424,41 @@
     .pip.tl { top: 2px; left: 3px; }
     .pip.br { right: 3px; bottom: 2px; transform: rotate(180deg); }
     .face {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 1px;
-      padding: 26px 8px 14px;
+      position: absolute;
+      z-index: 0;
+      left: 0;
+      right: 0;
+      top: calc(var(--pip) * 1.8 + 2px);
+      bottom: calc(var(--pip) * 1.8 + 2px);
+      padding: 0;
+      overflow: hidden;
     }
     .face img, .life-ph {
-      width: 74%;
-      height: 46%;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       object-fit: cover;
-      border-radius: 4px;
+      border-radius: 0;
       background: var(--life, #5b4fd6);
     }
     .life-ph { display: block; }
     .face em {
+      position: absolute;
+      z-index: 1;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      margin: 0;
+      padding: 0.55em 0.15em 0.08em;
       font-style: italic;
       font-weight: 650;
-      font-size: 13px;
+      font-size: max(8px, calc(var(--pip) * 0.62));
       line-height: 1.05;
       text-align: center;
-      max-width: 100%;
+      color: #f7f1e4;
+      text-shadow: 0 1px 1px rgba(0,0,0,.75);
+      background: linear-gradient(transparent, rgba(20, 12, 6, 0.78));
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -446,25 +481,27 @@
     @media (max-width: 640px) {
       .felt { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; width: 100%; min-width: 0; height: 100%; min-height: 0; justify-items: stretch; }
       .dock { display: contents; }
-      .table { grid-row: 1; width: calc(100vw - 1.1rem); height: 100%; min-width: 0; justify-self: center; }
-      .hand { grid-row: 1; align-self: end; z-index: 6; width: calc(100vw - 1.1rem); max-width: none; min-width: 0; justify-self: center; padding: 0 0.15rem 0.1rem; }
-      .coach { grid-row: 2; max-height: 2.7rem; overflow: hidden; }
+      .table { grid-column: 1; grid-row: 1; width: calc(100vw - 1.1rem); height: 100%; min-width: 0; justify-self: center; }
+      .hand { grid-column: 1; grid-row: 1; align-self: end; z-index: 6; width: calc(100vw - 1.1rem); max-width: none; min-width: 0; justify-self: center; padding: 0 0.15rem 0.1rem; }
+      .coach { grid-column: 1; grid-row: 2; max-height: 2.7rem; overflow: hidden; }
       .status, .tip { white-space: nowrap; text-overflow: ellipsis; }
-      .actions { grid-row: 3; }
+      .actions { grid-column: 1; grid-row: 3; }
       .seat.s0 { bottom: 150px; }
-      .middle { top: 20%; width: min(108px, 28%); }
+      .middle { top: 22%; width: min(108px, 28%); padding: 0.02rem 0.12rem; gap: 0; }
+      .middle:has(#called:not([hidden])) { width: min(136px, 38%); top: 26%; padding: 0 0.15rem; }
+      .score-num { font-size: 1rem; margin-top: 0; line-height: 1; }
+      .score-kicker, .score-sub { font-size: 0.52rem; line-height: 1; margin: 0; }
       .trick-card .card { width: 64px; height: 88px; }
       .trick-card.t0 { top: 44%; }
       .trick-card.t1 { left: 12%; top: 36%; }
       .trick-card.t2 { left: 32%; top: 8%; }
       .trick-card.t3 { left: 68%; top: 8%; }
       .trick-card.t4 { left: 88%; top: 36%; }
-      .called .card { width: 58px; height: 80px; }
-      .card { width: 104px; height: 146px; }
+      .called-icon { width: 22px; height: 28px; }
+      .called-icon b { font-size: 12px; }
+      .called-icon i { font-size: 11px; }
+      .card { width: 104px; height: 146px; --pip: 15px; }
       .actions .card { width: 92px; height: 128px; }
-      .pip { font-size: 15px; }
-      .face { padding: 22px 6px 12px; }
-      .face em { font-size: 11px; }
       .trick .card { width: 44px; height: 62px; font-size: 0.7rem; border-radius: 6px; }
       .play { font-size: 0.62rem; gap: 0; }
     }
@@ -517,14 +554,16 @@
   <div class="felt">
     <div class="table">
       <div class="seats" id="seats"></div>
-      <div class="called" id="called" hidden></div>
       <div class="middle">
+        <div class="board">
+        <div class="called" id="called" hidden></div>
         <div class="score" id="score" aria-live="polite">
           <div class="score-idle">
             <span class="score-kicker">Need</span>
             <strong class="score-num">61</strong>
             <span class="score-sub">points</span>
           </div>
+        </div>
         </div>
         <div class="trick" id="trick" aria-label="Current trick"></div>
       </div>
@@ -820,7 +859,7 @@ function render() {
   )).join('');
   if (calledAce && !alone) {
     calledEl.hidden = false;
-    calledEl.innerHTML = `<span class="called-kicker">Called</span>${cardFace({ rank: 'A', suit: calledAce })}`;
+    calledEl.innerHTML = `<span class="called-icon ${calledAce === 'h' || calledAce === 'd' ? 'red' : 'blk'}"><b>A</b><i>${GLYPH[calledAce]}</i></span>`;
     calledEl.setAttribute('aria-label', `Called ace of ${SUIT_NAME[calledAce]}`);
   } else {
     calledEl.hidden = true;
