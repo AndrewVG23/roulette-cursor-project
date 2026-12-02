@@ -1,5 +1,8 @@
 // A sheepshead deck themed as one order of life. The 32 cards are species
-// drawn at random from the accepted species in that order.
+// drawn at random from the accepted species in that order. Named orders ship
+// in sheepshead-orders.json so the picker does not page through GBIF.
+
+import ORDER_ROWS from './sheepshead-orders.json' with { type: 'json' };
 
 const BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 const SEARCH = 'https://api.gbif.org/v1/species/search';
@@ -160,25 +163,12 @@ async function sampleAcrossFamilies(orderKey, n, rng) {
   return [...names].slice(0, n);
 }
 
-export async function listOrders() {
-  const rows = [];
-  let offset = 0;
-  while (rows.length < 20000) {
-    const data = await gbifSearch({
-      rank: 'ORDER',
-      status: 'ACCEPTED',
-      limit: '1000',
-      offset: String(offset)
-    });
-    const page = data.results || [];
-    for (const row of page) {
-      const name = row.canonicalName;
-      if (!row.key || !name || !/^[A-Z][A-Za-z-]+$/.test(name)) continue;
-      rows.push({ key: row.key, name, kingdom: row.kingdom || '' });
-    }
-    if (data.endOfRecords || !page.length) break;
-    offset += page.length;
-  }
+export function listOrders() {
+  const rows = ORDER_ROWS.map((row) => ({
+    key: row[0],
+    name: row[1],
+    kingdom: row[2] || ''
+  }));
   const seen = new Map();
   for (const row of rows) {
     const hit = seen.get(row.name) || { count: 0 };

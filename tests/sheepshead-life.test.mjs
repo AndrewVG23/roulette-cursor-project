@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignDeck, pickOffsets } from '../sheepshead-life.js';
+import { readFileSync } from 'node:fs';
+import { assignDeck, listOrders, pickOffsets } from '../sheepshead-life.js';
 
 const CODES = ['7', '8', '9', '10', 'K', 'A', 'J', 'Q'].flatMap((rank) => (
   ['C', 'S', 'H', 'D'].map((suit) => rank + suit)
@@ -15,6 +16,26 @@ test('a chosen order fills every card with a species from that order', () => {
   assert.deepEqual(Object.keys(deck.assign).sort(), CODES.slice().sort());
   assert.equal(new Set(Object.values(deck.assign)).size, 32);
   for (const name of Object.values(deck.assign)) assert.ok(species.includes(name));
+});
+
+test('order names load from the shipped catalog', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../sheepshead-orders.json', import.meta.url), 'utf8'));
+  const orders = listOrders();
+  assert.equal(orders instanceof Promise, false);
+  assert.equal(orders.length, catalog.length);
+  assert.ok(orders.length > 1500);
+  const carnivora = orders.find((order) => order.name === 'Carnivora' && order.label === 'Carnivora');
+  assert.equal(carnivora.key, 732);
+  const shipped = catalog
+    .map(([key, name]) => [key, name])
+    .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  assert.deepEqual(orders.map((order) => [order.key, order.name]), shipped);
+  const labels = orders.map((order) => order.label);
+  assert.deepEqual(labels, labels.slice().sort((a, b) => a.localeCompare(b)));
+  for (const order of orders) {
+    assert.equal(Number.isInteger(order.key), true);
+    assert.match(order.name, /^[A-Z][A-Za-z-]+$/);
+  }
 });
 
 test('species offsets stay inside the names that can be drawn', () => {

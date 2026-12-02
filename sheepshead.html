@@ -544,9 +544,7 @@
     <div class="spacer"></div>
     <div class="chip-row" aria-label="Deck theme">
       <span class="chip-label">Order</span>
-      <select class="btn" id="orderSelect" aria-label="Order of life" disabled>
-        <option>Loading orders</option>
-      </select>
+      <select class="btn" id="orderSelect" aria-label="Order of life"></select>
     </div>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
@@ -699,7 +697,6 @@ let orderGeneration = 0;
 
 async function applyOrder(order) {
   const generation = ++orderGeneration;
-  orderSelect.disabled = true;
   let species = [];
   try {
     species = await sampleOrderSpecies(order.key);
@@ -715,17 +712,11 @@ async function applyOrder(order) {
   }, CODES));
   paintCalledAces();
   render();
-  orderSelect.disabled = false;
   loadPictures();
 }
 
-async function initOrders() {
-  let orders = [];
-  try {
-    orders = await listOrders();
-  } catch (_) {
-    orders = [];
-  }
+function initOrders() {
+  const orders = listOrders();
   if (!orders.length) {
     orderSelect.innerHTML = '<option>Orders unavailable</option>';
     return;
@@ -733,7 +724,6 @@ async function initOrders() {
   orderSelect.innerHTML = orders.map((order) => (
     `<option value="${order.key}">${escapeText(order.label)}</option>`
   )).join('');
-  orderSelect.disabled = false;
   const saved = theme.orderKey != null ? theme : null;
   if (saved && orders.some((order) => order.key === saved.orderKey)) {
     orderSelect.value = String(saved.orderKey);
@@ -741,7 +731,9 @@ async function initOrders() {
     return;
   }
   const start = orders.find((order) => order.name === 'Carnivora' && order.label === 'Carnivora') || orders[0];
-  await applyOrder(start);
+  orderSelect.value = String(start.key);
+  orderSelect.setAttribute('aria-label', `Choose an order of life. Now ${start.name}.`);
+  applyOrder(start);
 }
 
 function paintPictures() {
