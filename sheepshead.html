@@ -8,6 +8,8 @@
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="theme-color" content="#0d1512" />
   <link rel="canonical" href="https://cashforcopper.us/sheepshead" />
+  <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
+  <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="icon" type="image/png" href="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <link rel="apple-touch-icon" href="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta property="og:type" content="website" />
@@ -823,7 +825,7 @@ import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, isBinomial, listOrders,
   occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, orderColor, readThumbCache,
-  sampleOrderSpecies, speciesKeyFromMatch, speciesKeyFromSearch, vernacularNamesUrl,
+  photoDeckUrl, sampleOrderSpecies, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, vernacularNamesUrl,
   wikiImage, wikiPageImageThumbs, wikiPageUrl, wikiSearchThumb, wikiSummaryUrl, wikiSummaryUsable
 } from '/sheepshead-life.js';
 import { retainPhoto, urlsFor } from '/sheepshead-photo-library.js';
@@ -994,13 +996,30 @@ function paintCalledAces() {
 
 let orderGeneration = 0;
 
+async function readShippedDeck(orderKey) {
+  try {
+    const res = await fetch(photoDeckUrl(orderKey));
+    if (!res.ok) return null;
+    const deck = speciesFromDeck(await res.json());
+    if (!deck.species.length) return null;
+    cacheThumbs(deck.thumbs);
+    return deck;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function applyOrder(order) {
   const generation = ++orderGeneration;
-  let species = [];
-  try {
-    species = await sampleOrderSpecies(order.key);
-  } catch (_) {
-    species = [];
+  const shipped = await readShippedDeck(order.key);
+  if (generation !== orderGeneration) return;
+  let species = shipped ? shipped.species : [];
+  if (!species.length) {
+    try {
+      species = await sampleOrderSpecies(order.key);
+    } catch (_) {
+      species = [];
+    }
   }
   if (generation !== orderGeneration) return;
   useTheme(assignDeck({
@@ -1029,11 +1048,13 @@ function initOrders() {
   if (!orders.length) {
     showOrder('Orders unavailable');
     orderBtn.disabled = true;
+    if (theme.orderKey != null) loadPictures();
     return;
   }
   const saved = theme.orderKey != null && orders.some((order) => order.key === theme.orderKey);
   if (saved) {
     showOrder(theme.orderName);
+    readShippedDeck(theme.orderKey).finally(() => loadPictures());
     return;
   }
   const start = randomOrder(orders);
@@ -1077,7 +1098,7 @@ function rememberLater(name, url) {
         paintPictures();
       }
     }).catch(() => {});
-  }, 700));
+  }, 1600));
 }
 
 function startImageFetches(found) {
@@ -1191,7 +1212,6 @@ function cardInner(card) {
 theme = loadTheme() || assignDeck({ key: null, name: '…', species: [] }, CODES, () => 0);
 document.documentElement.style.setProperty('--life', theme.color);
 loadThumbCache();
-if (theme.orderKey != null) loadPictures();
 orderBtn.addEventListener('click', () => {
   const next = randomOrder(listOrders(), theme.orderKey);
   if (!next) return;

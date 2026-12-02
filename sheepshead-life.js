@@ -1,6 +1,6 @@
 // A sheepshead deck themed as one order of life. The 32 cards are species
 // drawn at random from the accepted species in that order. Named orders ship
-// in sheepshead-orders.json so the picker does not page through GBIF.
+// in sheepshead-orders.json. The picker offers animals and plants only.
 
 import ORDER_ROWS from './sheepshead-orders.json' with { type: 'json' };
 
@@ -98,12 +98,23 @@ async function speciesPage(taxonKey, offset) {
   return data.results || [];
 }
 
+const PLAYABLE_KINGDOMS = new Set(['Animalia', 'Plantae']);
+const SINGLE_CELL_PHYLA = new Set(['Chlorophyta', 'Glaucophyta']);
+const SINGLE_CELL_ORDERS = new Set(['Desmidiales']);
+
+export function orderIsPlayable(kingdom, phylum, name) {
+  return PLAYABLE_KINGDOMS.has(kingdom)
+    && !SINGLE_CELL_PHYLA.has(phylum || '')
+    && !SINGLE_CELL_ORDERS.has(name || '');
+}
+
 export function listOrders() {
   const rows = ORDER_ROWS.map((row) => ({
     key: row[0],
     name: row[1],
-    kingdom: row[2] || ''
-  }));
+    kingdom: row[2] || '',
+    phylum: row[3] || ''
+  })).filter((row) => orderIsPlayable(row.kingdom, row.phylum, row.name));
   const seen = new Map();
   for (const row of rows) {
     const hit = seen.get(row.name) || { count: 0 };
@@ -114,6 +125,8 @@ export function listOrders() {
     .map((row) => ({
       key: row.key,
       name: row.name,
+      kingdom: row.kingdom,
+      phylum: row.phylum,
       label: seen.get(row.name).count > 1 && row.kingdom ? `${row.name} (${row.kingdom})` : row.name
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
@@ -150,6 +163,27 @@ export function cacheThumbs(map) {
 
 export function cachedThumb(name) {
   return thumbCache.get(name) || '';
+}
+
+export function photoDeckUrl(orderKey) {
+  return `/sheepshead-decks/${encodeURIComponent(orderKey)}.json`;
+}
+
+export function speciesFromDeck(rows, n = 32) {
+  const species = [];
+  const thumbs = {};
+  if (!Array.isArray(rows)) return { species, thumbs };
+  const limit = Number.isFinite(n) ? n : 32;
+  for (const row of rows) {
+    if (!Array.isArray(row)) continue;
+    const name = typeof row[0] === 'string' ? row[0].trim() : '';
+    const url = typeof row[1] === 'string' ? row[1] : '';
+    if (!BINOMIAL.test(name) || species.includes(name)) continue;
+    species.push(name);
+    if (url.startsWith('https://')) thumbs[name] = url;
+    if (species.length >= limit) break;
+  }
+  return { species, thumbs };
 }
 
 export function readThumbCache() {

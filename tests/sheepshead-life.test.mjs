@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, listOrders,
-  occurrenceMapPlan, occurrenceTileUrl, pageImageThumbs, pickOffsets, wikiSummaryUrl,
+  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, listOrders, orderIsPlayable,
+  occurrenceMapPlan, occurrenceTileUrl, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
 
@@ -25,12 +25,19 @@ test('a chosen order fills every card with a species from that order', () => {
 test('order names load from the shipped catalog', () => {
   const catalog = JSON.parse(readFileSync(new URL('../sheepshead-orders.json', import.meta.url), 'utf8'));
   const orders = listOrders();
+  const playable = catalog.filter((row) => orderIsPlayable(row[2], row[3], row[1]));
   assert.equal(orders instanceof Promise, false);
-  assert.equal(orders.length, catalog.length);
-  assert.ok(orders.length > 1500);
+  assert.ok(catalog.length > 1500);
+  assert.equal(orders.length, playable.length);
+  assert.ok(orders.length > 700);
+  assert.ok(orders.length < catalog.length);
   const carnivora = orders.find((order) => order.name === 'Carnivora' && order.label === 'Carnivora');
   assert.equal(carnivora.key, 732);
-  const shipped = catalog
+  for (const name of ['Bacillales', 'Halobacteriales', 'Agaricales', 'Eurotiales', 'Chlamydomonadales', 'Gloeobacterales', 'Desmidiales']) {
+    assert.equal(orders.some((order) => order.name === name), false);
+  }
+  assert.equal(orders.some((order) => order.name === 'Rosales'), true);
+  const shipped = playable
     .map(([key, name]) => [key, name])
     .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
   assert.deepEqual(orders.map((order) => [order.key, order.name]), shipped);
@@ -39,6 +46,7 @@ test('order names load from the shipped catalog', () => {
   for (const order of orders) {
     assert.equal(Number.isInteger(order.key), true);
     assert.match(order.name, /^[A-Z][A-Za-z-]+$/);
+    assert.equal(orderIsPlayable(order.kingdom, order.phylum, order.name), true);
   }
 });
 
@@ -129,6 +137,20 @@ test('a species blurb stays a short paragraph and the wiki title is encoded', ()
   assert.equal(commonNameFromTitle('Siphonocryptus zigzag', 'Siphonocryptida'), '');
   assert.equal(wikiSummaryUsable({ type: 'disambiguation', extract: 'Lion may refer to several animals.' }), false);
   assert.equal(wikiSummaryUsable({ type: 'standard', extract: 'The lion is a large cat.' }), true);
+});
+
+test('a shipped photo deck is species with ready image addresses', () => {
+  assert.equal(photoDeckUrl(732), '/sheepshead-decks/732.json');
+  const deck = speciesFromDeck([
+    ['Panthera leo', 'https://upload.wikimedia.org/lion.jpg'],
+    ['not a name', 'https://upload.wikimedia.org/nope.jpg'],
+    ['Panthera leo', 'https://upload.wikimedia.org/again.jpg'],
+    ['Canis lupus', ''],
+    ['Vulpes vulpes', 'http://insecure.example/fox.jpg']
+  ], 32);
+  assert.deepEqual(deck.species, ['Panthera leo', 'Canis lupus', 'Vulpes vulpes']);
+  assert.deepEqual(deck.thumbs, { 'Panthera leo': 'https://upload.wikimedia.org/lion.jpg' });
+  assert.deepEqual(speciesFromDeck(null), { species: [], thumbs: {} });
 });
 
 test('occurrence tiles use density points, or native adhoc hexes when the tag is reliable', () => {
