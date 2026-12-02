@@ -113,7 +113,7 @@
       position: absolute;
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 0.35rem;
       width: 28%;
       max-width: 168px;
@@ -142,8 +142,10 @@
     @keyframes your-turn {
       50% { box-shadow: 0 0 0 5px rgba(232,200,120,.9); }
     }
-    .seat-name { min-width: 0; }
-    .seat strong { display: block; font-size: 1.05rem; }
+    .seat-name { min-width: 0; flex: 0 1 auto; }
+    .seat-play { flex: 0 0 auto; margin-left: 0.2rem; display: flex; }
+    .seat-play .card { width: 36px; height: 50px; font-size: 0.72rem; border-radius: 6px; }
+    .seat strong { display: block; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .seat-tags { color: #d7c9aa; }
     .seat-pts {
       font-family: var(--font-display);
@@ -151,6 +153,7 @@
       font-size: 1.85rem;
       line-height: 1;
       color: #e8c878;
+      margin-left: auto;
     }
     .middle {
       position: absolute;
@@ -225,8 +228,34 @@
       color: #e8c878;
       margin-right: 0.2rem;
     }
+    .called {
+      position: absolute;
+      left: 50%;
+      top: 0.2rem;
+      z-index: 3;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.05rem;
+      pointer-events: none;
+    }
+    .called[hidden] { display: none; }
+    .called-kicker {
+      color: #e8c878;
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .called .card {
+      width: 34px;
+      height: 48px;
+      font-size: 0.8rem;
+      box-shadow: 0 0 0 2px #e8c878;
+    }
     .trick {
-      min-height: 78px;
+      min-height: 0;
       width: 100%;
       display: flex;
       flex-wrap: wrap;
@@ -268,8 +297,9 @@
       .seat.s3 { right: 0; }
       .seat strong { font-size: 0.78rem; }
       .seat-pts { font-size: 1.05rem; }
+      .seat-play .card { width: 24px; height: 34px; font-size: 0.6rem; }
       .middle { width: min(156px, 38%); top: 54%; gap: 0.12rem; padding: 0.15rem 0.12rem 0.2rem; }
-      .trick { min-height: 46px; gap: 0.12rem; }
+      .trick { gap: 0.12rem; }
       .score-num { font-size: 1.25rem; }
       .score-kicker { font-size: 0.6rem; letter-spacing: .08em; }
       .score-sub { font-size: 0.62rem; margin-top: 0; }
@@ -377,6 +407,7 @@
   <div class="felt">
     <div class="table">
       <div class="seats" id="seats"></div>
+      <div class="called" id="called" hidden></div>
       <div class="middle">
         <div class="score" id="score" aria-live="polite">
           <div class="score-idle">
@@ -389,6 +420,7 @@
       </div>
     </div>
     <div class="dock">
+      <div class="hand" id="hand" aria-label="Your hand"></div>
       <div class="coach" aria-live="polite">
         <p class="status" id="status">Deal. You get six cards, and two more sit face down.</p>
         <p class="tip" id="tip"><span class="tip-kicker">Tip</span> <span id="tipText">Press Deal. Whoever picks up the two face-down cards needs 61 of the 120 points.</span></p>
@@ -396,7 +428,6 @@
       <div class="actions" id="actions">
         <button class="btn primary" type="button" data-act="deal">Deal</button>
       </div>
-      <div class="hand" id="hand" aria-label="Your hand"></div>
     </div>
   </div>
   <details class="rules" id="rules">
@@ -417,6 +448,7 @@ const GLYPH = { c: '♣', s: '♠', h: '♥', d: '♦' };
 const YOU = 0;
 
 const seatsEl = document.getElementById('seats');
+const calledEl = document.getElementById('called');
 const scoreEl = document.getElementById('score');
 const trickEl = document.getElementById('trick');
 const statusEl = document.getElementById('status');
@@ -500,7 +532,9 @@ function seatMarkup(seat) {
   const live = handLive();
   const points = live ? `<b class="seat-pts">${S.handPoints(taken[seat])}</b>` : '';
   const tags = seatTags(seat) || (live ? '' : 'waiting');
-  return `<div class="seat-name"><strong>${NAMES[seat]}</strong><span class="seat-tags">${tags}</span></div>${points}`;
+  const play = trick.find((item) => item.seat === seat);
+  const card = play ? `<div class="seat-play">${cardFace(play.card)}</div>` : '';
+  return `<div class="seat-name"><strong>${NAMES[seat]}</strong><span class="seat-tags">${tags}</span></div>${card}${points}`;
 }
 
 function scoreMarkup() {
@@ -536,12 +570,17 @@ function render() {
     const you = seat === YOU ? ' you' : '';
     return `<div class="seat s${seat}${you}${turn}">${seatMarkup(seat)}</div>`;
   }).join('');
+  if (calledAce && !alone) {
+    calledEl.hidden = false;
+    calledEl.innerHTML = `<span class="called-kicker">Called</span>${cardFace({ rank: 'A', suit: calledAce })}`;
+    calledEl.setAttribute('aria-label', `Called ace of ${SUIT_NAME[calledAce]}`);
+  } else {
+    calledEl.hidden = true;
+    calledEl.innerHTML = '';
+    calledEl.removeAttribute('aria-label');
+  }
   scoreEl.innerHTML = scoreMarkup();
-  if (trick.length) {
-    trickEl.innerHTML = trick.map((play) => (
-      `<div class="play">${cardFace(play.card)}<span>${NAMES[play.seat]}</span></div>`
-    )).join('');
-  } else if (blindDown) {
+  if (blindDown && !trick.length) {
     trickEl.innerHTML = '<div class="play"><span class="card back"></span><span>Blind</span></div><div class="play"><span class="card back"></span><span>Blind</span></div>';
   } else {
     trickEl.innerHTML = '';
@@ -675,9 +714,10 @@ async function humanBury() {
 
 async function humanCall() {
   const held = new Set(S.failAcesHeld(hands[YOU].concat(buried)));
-  const buttons = ['c', 's', 'h'].filter((suit) => !held.has(suit)).map((suit) => (
-    `<button class="btn" type="button" data-act="ace" data-ace="${suit}">Ace of ${SUIT_NAME[suit]}</button>`
-  ));
+  const buttons = ['c', 's', 'h'].filter((suit) => !held.has(suit)).map((suit) => {
+    const red = suit === 'h';
+    return `<button type="button" class="card ${red ? 'red' : 'blk'}" data-act="ace" data-ace="${suit}" aria-label="Call the ace of ${SUIT_NAME[suit]}">A${GLYPH[suit]}</button>`;
+  });
   buttons.push('<button class="btn primary" type="button" data-act="alone">No partner</button>');
   toAct = YOU;
   coach(
