@@ -11,8 +11,9 @@
   <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
   <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
+  <link rel="preconnect" href="https://api.gbif.org" crossorigin>
   <link rel="modulepreload" href="/sheepshead.js?v=20261202">
-  <link rel="modulepreload" href="/sheepshead-life.js?v=20261203">
+  <link rel="modulepreload" href="/sheepshead-life.js?v=20261204">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
   <link rel="icon" type="image/png" href="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
@@ -1047,7 +1048,7 @@ import {
   occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, orderColor, readThumbCache,
   photoDeckUrl, pickOne, randomTaxon, randomUnit, richOrderKeys, sampleTaxonSpecies, shuffled, sourceAnchor, sourceRankIndex, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, moreSpecies, vernacularNamesUrl,
   wikiImage, wikiPageImageThumbs, wikiPageUrl, wikiSearchThumb, wikiSummaryUrl, wikiSummaryUsable
-} from '/sheepshead-life.js?v=20261203';
+} from '/sheepshead-life.js?v=20261204';
 import { retainPhoto, urlsFor } from '/sheepshead-photo-library.js?v=20261202';
 import { createRoom, openTable, playerToken, roomIdFromLocation } from '/sheepshead-net.js?v=20261202';
 
@@ -1247,6 +1248,24 @@ function paintCalledAces() {
 }
 
 let orderGeneration = 0;
+const speciesWalks = new Map();
+
+function speciesWalk(taxonKey) {
+  const id = String(taxonKey);
+  let walk = speciesWalks.get(id);
+  if (!walk) {
+    walk = { seen: new Set(), used: new Set(), count: 0, started: false };
+    speciesWalks.set(id, walk);
+  }
+  return walk;
+}
+
+function rememberShown(taxonKey, names) {
+  const walk = speciesWalk(taxonKey);
+  for (const name of names) {
+    if (name) walk.seen.add(name);
+  }
+}
 let orderFetch = null;
 
 function beginOrderFetch() {
@@ -1296,19 +1315,40 @@ async function photosFromNames(names, generation, signal) {
 
 async function speciesFromNetwork(taxonKey, generation, local) {
   const signal = orderFetch ? orderFetch.signal : undefined;
+  const walk = speciesWalk(taxonKey);
   const photos = [];
   const seen = new Set();
-  for (let wave = 0; wave < 2 && photos.length < 24; wave += 1) {
+  let restarted = false;
+  for (let wave = 0; wave < 3 && ((wave < 2 && photos.length < 24) || (wave === 2 && photos.length < 8)); wave += 1) {
     if (generation !== orderGeneration) return null;
+    const taken = {};
     let sampled = [];
     try {
-      sampled = await sampleTaxonSpecies(taxonKey, { signal });
+      sampled = await sampleTaxonSpecies(taxonKey, {
+        signal,
+        count: walk.count || null,
+        used: walk.used,
+        taken
+      });
     } catch (_) {
       if (signal && signal.aborted) return null;
       sampled = [];
     }
     if (generation !== orderGeneration) return null;
-    const found = await photosFromNames(sampled, generation, signal);
+    if (taken.count) walk.count = taken.count;
+    if (taken.pages && taken.pages.length) {
+      for (const page of taken.pages) walk.used.add(page);
+    } else if (Array.isArray(taken.pages) && !taken.pages.length && photos.length === 0 && !restarted) {
+      walk.used.clear();
+      walk.seen.clear();
+      restarted = true;
+      wave -= 1;
+      continue;
+    } else if (Array.isArray(taken.pages) && !taken.pages.length) {
+      break;
+    }
+    const fresh = sampled.filter((name) => name && !walk.seen.has(name) && !seen.has(name));
+    const found = await photosFromNames(fresh, generation, signal);
     if (found == null) return null;
     for (const name of found) {
       if (seen.has(name)) continue;
@@ -1318,10 +1358,11 @@ async function speciesFromNetwork(taxonKey, generation, local) {
   }
   for (const name of shuffled(local)) {
     if (photos.length >= 32) break;
-    if (!name || seen.has(name)) continue;
+    if (!name || seen.has(name) || walk.seen.has(name)) continue;
     seen.add(name);
     photos.push(name);
   }
+  rememberShown(taxonKey, photos);
   return photos;
 }
 
@@ -1344,13 +1385,18 @@ function widenGroup(taxonKey, generation, local) {
 }
 
 async function speciesInGroup(taxonKey, generation) {
+  const walk = speciesWalk(taxonKey);
   const shipped = await readShippedDeck(taxonKey);
   if (generation !== orderGeneration) return null;
-  const local = shipped ? shipped.species.filter((name) => shipped.thumbs[name]) : [];
-  if (local.length >= 24) {
+  const local = shipped ? shipped.species.filter((name) => shipped.thumbs[name] && !walk.seen.has(name)) : [];
+  if (!walk.started && local.length >= 24) {
+    walk.started = true;
+    const ready = shuffled(local).slice(0, 32);
+    rememberShown(taxonKey, ready);
     widenGroup(taxonKey, generation, local);
-    return shuffled(local).slice(0, 32);
+    return ready;
   }
+  walk.started = true;
   return speciesFromNetwork(taxonKey, generation, local);
 }
 
@@ -1640,6 +1686,7 @@ function revealPhoto(name) {
     if ((theme.assign[el.dataset.code] || '') !== name) return;
     el.dataset.species = name;
     const face = el.querySelector('.face');
+    if (el.closest('#hand')) loadSpecies(name);
     if (!face || face.querySelector('img')) return;
     const img = document.createElement('img');
     img.alt = '';
@@ -2065,9 +2112,21 @@ function answer(value) {
 
 const speciesReady = new Map();
 const speciesPending = new Map();
+const speciesWatchers = new Set();
 let readerToken = 0;
 let mapHandle = null;
 let readerReturn = null;
+let readerWatch = null;
+
+function notifySpecies(name) {
+  const record = speciesReady.get(name);
+  for (const watcher of speciesWatchers) watcher(name, record);
+}
+
+function watchSpecies(fn) {
+  speciesWatchers.add(fn);
+  return () => speciesWatchers.delete(fn);
+}
 
 function fetchJson(url) {
   return fetch(url).then((res) => {
@@ -2151,70 +2210,103 @@ async function loadCommon(name, taxonKey, wikiCommon) {
   }
 }
 
-async function fetchSpecies(name) {
-  const [wiki, taxonKey] = await Promise.all([loadWiki(name), loadTaxonKey(name)]);
-  const common = await loadCommon(name, taxonKey, wiki.common);
-  if (taxonKey == null) {
-    return {
-      binomial: name,
-      common,
-      extract: wiki.extract,
-      wikiUrl: wiki.wikiUrl,
-      photo: wiki.photo,
-      textError: wiki.extract ? '' : 'No description found.',
-      taxonKey: null,
-      lineage: [],
-      mapLabel: '',
-      establishmentMeans: '',
-      mapError: 'Occurrence map unavailable.'
-    };
-  }
-  const [plan, taxon] = await Promise.all([
-    loadPlan(taxonKey),
-    fetchJson(gbifSpeciesUrl(taxonKey)).catch(() => null)
-  ]);
-  return {
+function publishSpecies(name, record) {
+  speciesReady.set(name, record);
+  notifySpecies(name);
+  return record;
+}
+
+async function buildSpecies(name) {
+  const draft = {
     binomial: name,
-    common,
-    extract: wiki.extract,
-    wikiUrl: wiki.wikiUrl,
-    photo: wiki.photo,
-    textError: wiki.extract ? '' : 'No description found.',
-    taxonKey,
-    lineage: lineageFromTaxon(taxon),
-    mapLabel: plan.label,
-    establishmentMeans: plan.establishmentMeans,
-    mapError: ''
+    common: '',
+    extract: '',
+    wikiUrl: '',
+    photo: '',
+    textError: '',
+    taxonKey: null,
+    lineage: [],
+    mapLabel: '',
+    establishmentMeans: '',
+    mapError: '',
+    mapPending: true,
+    settled: false
   };
+  publishSpecies(name, draft);
+  const wikiPromise = loadWiki(name);
+  const keyPromise = loadTaxonKey(name);
+  wikiPromise.then((wiki) => {
+    if (draft.settled && draft.extract) return;
+    draft.common = draft.common || wiki.common || '';
+    draft.extract = wiki.extract || '';
+    draft.wikiUrl = wiki.wikiUrl || '';
+    draft.photo = wiki.photo || '';
+    draft.textError = draft.extract ? '' : draft.textError;
+    notifySpecies(name);
+  }).catch(() => {});
+  let taxonKey = null;
+  try {
+    taxonKey = await keyPromise;
+  } catch (_) {
+    taxonKey = null;
+  }
+  let taxon = null;
+  if (taxonKey != null) {
+    const speciesPromise = fetchJson(gbifSpeciesUrl(taxonKey)).catch(() => null);
+    if (!draft.common) {
+      try { draft.common = await loadCommon(name, taxonKey, '') || ''; } catch (_) { draft.common = ''; }
+      notifySpecies(name);
+    }
+    taxon = await speciesPromise;
+  }
+  const wiki = await wikiPromise.catch(() => ({ common: '', extract: '', wikiUrl: '', photo: '' }));
+  draft.common = draft.common || wiki.common || '';
+  draft.extract = wiki.extract || '';
+  draft.wikiUrl = wiki.wikiUrl || '';
+  draft.photo = wiki.photo || '';
+  draft.textError = draft.extract ? '' : 'No description found.';
+  draft.taxonKey = taxonKey;
+  draft.lineage = lineageFromTaxon(taxon);
+  draft.mapPending = false;
+  draft.mapLabel = taxonKey == null ? '' : 'Recorded occurrences';
+  draft.mapError = taxonKey == null ? 'Occurrence map unavailable.' : '';
+  draft.settled = true;
+  publishSpecies(name, draft);
+  if (taxonKey != null) {
+    loadPlan(taxonKey).then((plan) => {
+      if (!plan || !plan.establishmentMeans || draft.taxonKey !== taxonKey) return;
+      draft.establishmentMeans = plan.establishmentMeans;
+      draft.mapLabel = plan.label;
+      notifySpecies(name);
+    }).catch(() => {});
+  }
+  return draft;
 }
 
 function loadSpecies(name) {
-  if (speciesReady.has(name)) return Promise.resolve(speciesReady.get(name));
+  const ready = speciesReady.get(name);
+  if (ready && ready.settled) return Promise.resolve(ready);
   const pending = speciesPending.get(name);
   if (pending) return pending;
-  const job = fetchSpecies(name).then((record) => {
-    speciesReady.set(name, record);
-    speciesPending.delete(name);
-    return record;
-  }).catch(() => {
-    const record = {
-      binomial: name,
-      common: '',
-      extract: '',
-      wikiUrl: '',
-      photo: '',
-      textError: 'No description found.',
-      taxonKey: null,
-      lineage: [],
-      mapLabel: '',
-      establishmentMeans: '',
-      mapError: 'Occurrence map unavailable.'
-    };
-    speciesReady.set(name, record);
-    speciesPending.delete(name);
-    return record;
-  });
+  const job = buildSpecies(name).catch(() => publishSpecies(name, {
+    binomial: name,
+    common: '',
+    extract: '',
+    wikiUrl: '',
+    photo: '',
+    textError: 'No description found.',
+    taxonKey: null,
+    lineage: [],
+    mapLabel: '',
+    establishmentMeans: '',
+    mapError: 'Occurrence map unavailable.',
+    mapPending: false,
+    settled: true
+  }));
   speciesPending.set(name, job);
+  job.finally(() => {
+    if (speciesPending.get(name) === job) speciesPending.delete(name);
+  });
   return job;
 }
 
@@ -2263,7 +2355,8 @@ function paintSpeciesPhoto(name, src) {
 
 function paintSpecies(record) {
   const name = record.binomial || '';
-  paintSpeciesPhoto(name, record.photo || '');
+  const photo = document.getElementById('speciesPhoto');
+  if (!photo.dataset.species || photo.dataset.species !== name) paintSpeciesPhoto(name, record.photo || '');
   document.getElementById('speciesLatin').textContent = name;
   const common = document.getElementById('speciesCommon');
   common.textContent = record.common || '';
@@ -2274,47 +2367,50 @@ function paintSpecies(record) {
   const map = document.getElementById('speciesMap');
   const mapLabel = document.getElementById('speciesMapLabel');
   const mapFail = document.getElementById('speciesMapFail');
-  clearSpeciesMap();
-  if (record.loading) {
+  const waiting = !record.extract && !record.textError && !record.settled;
+  if (waiting) {
     blurb.hidden = false;
     blurb.textContent = 'Loading…';
     textFail.hidden = true;
-    paintSource(record);
     wiki.hidden = true;
-    map.hidden = true;
-    mapLabel.hidden = true;
-    mapFail.hidden = true;
-    return;
+  } else {
+    blurb.hidden = !record.extract;
+    blurb.textContent = record.extract || '';
+    textFail.hidden = !record.textError;
+    textFail.textContent = record.textError || '';
+    if (record.wikiUrl) {
+      wiki.hidden = false;
+      wiki.href = record.wikiUrl;
+    } else {
+      wiki.hidden = true;
+      wiki.removeAttribute('href');
+    }
   }
   paintSource(record);
-  blurb.hidden = !record.extract;
-  blurb.textContent = record.extract || '';
-  textFail.hidden = !record.textError;
-  textFail.textContent = record.textError || '';
-  if (record.wikiUrl) {
-    wiki.hidden = false;
-    wiki.href = record.wikiUrl;
-  } else {
-    wiki.hidden = true;
-    wiki.removeAttribute('href');
+  if (record.mapPending || record.taxonKey == null) {
+    if (!mapHandle) {
+      map.hidden = true;
+      mapLabel.hidden = true;
+      mapFail.hidden = !(record.settled && record.mapError);
+      mapFail.textContent = record.mapError || '';
+    }
+    return;
   }
-  if (record.taxonKey != null && !record.mapError) {
-    map.hidden = false;
-    mapLabel.hidden = false;
-    mapLabel.textContent = record.mapLabel || 'Recorded occurrences';
-    map.setAttribute('aria-label', mapLabel.textContent);
-    mapFail.hidden = true;
-    const token = readerToken;
-    requestAnimationFrame(() => {
-      if (token !== readerToken || document.getElementById('speciesReader').hidden) return;
-      mapHandle = mountOccurrenceMap(map, record);
-    });
-  } else {
-    map.hidden = true;
-    mapLabel.hidden = true;
-    mapFail.hidden = !record.mapError;
-    mapFail.textContent = record.mapError || '';
-  }
+  const means = record.establishmentMeans || '';
+  map.hidden = false;
+  mapLabel.hidden = false;
+  mapLabel.textContent = record.mapLabel || 'Recorded occurrences';
+  map.setAttribute('aria-label', mapLabel.textContent);
+  mapFail.hidden = true;
+  if (map.dataset.key === String(record.taxonKey) && map.dataset.means === means && mapHandle) return;
+  clearSpeciesMap();
+  map.dataset.key = String(record.taxonKey);
+  map.dataset.means = means;
+  const token = readerToken;
+  requestAnimationFrame(() => {
+    if (token !== readerToken || document.getElementById('speciesReader').hidden) return;
+    mapHandle = mountOccurrenceMap(map, record);
+  });
 }
 
 function mountOccurrenceMap(host, record) {
@@ -2565,24 +2661,31 @@ function mountOccurrenceMap(host, record) {
 
 function openSpeciesReader(name) {
   const token = ++readerToken;
+  if (readerWatch) readerWatch();
   const root = document.getElementById('speciesReader');
   const app = document.querySelector('.app');
   readerReturn = document.activeElement;
   root.hidden = false;
   if (app) app.setAttribute('aria-hidden', 'true');
   const cached = speciesReady.get(name);
-  paintSpecies(cached || { binomial: name, loading: true });
+  paintSpecies(cached || {
+    binomial: name,
+    mapPending: true,
+    settled: false
+  });
   const closeBtn = document.getElementById('speciesClose');
   if (closeBtn) closeBtn.focus({ preventScroll: true });
-  if (cached) return;
-  loadSpecies(name).then((record) => {
-    if (token !== readerToken || root.hidden) return;
+  readerWatch = watchSpecies((watched, record) => {
+    if (watched !== name || token !== readerToken || root.hidden || !record) return;
     paintSpecies(record);
   });
+  loadSpecies(name);
 }
 
 function closeSpeciesReader() {
   readerToken += 1;
+  if (readerWatch) readerWatch();
+  readerWatch = null;
   const root = document.getElementById('speciesReader');
   if (root) root.hidden = true;
   clearSpeciesMap();

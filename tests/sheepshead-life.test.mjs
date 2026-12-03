@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, pickOne, richOrderKeys, taxonFromRow,
-  samplePageOffsets, shuffled, sourceAnchor, sourceRankIndex, taxonSampleOffsets,
+  nextTaxonOffsets, samplePageOffsets, shuffled, sourceAnchor, sourceRankIndex, taxonSampleOffsets,
   occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
@@ -112,6 +112,15 @@ test('a group is sampled in short pages across its whole list', () => {
   });
   assert.ok(tiny.length <= 3);
   assert.ok(tiny.every((offset) => offset < 12));
+});
+
+test('a later draw skips pages that were already dealt', () => {
+  assert.deepEqual(nextTaxonOffsets(12, new Set([0, 1, 2]), { pages: 8, pageSize: 4, rng: () => 0.2 }), []);
+  const used = new Set([0]);
+  const offsets = nextTaxonOffsets(20, used, { pages: 2, pageSize: 4, rng: () => 0 });
+  assert.deepEqual(offsets, [4, 8]);
+  assert.equal(used.has(0), true);
+  assert.equal(used.size, 1);
 });
 
 test('order names load from the shipped catalog', async () => {

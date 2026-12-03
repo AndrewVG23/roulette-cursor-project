@@ -224,34 +224,76 @@ export async function sampleOrderSpecies(orderKey, n = 32, rng = randomUnit) {
 export const TAXON_SAMPLE_PAGES = 8;
 export const TAXON_SAMPLE_SIZE = 4;
 
-export function taxonSampleOffsets(count, { pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit } = {}) {
+export function nextTaxonOffsets(count, used, { pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit } = {}) {
   const size = Math.min(Math.max(Math.floor(pageSize) || 1, 1), 8);
   const span = Math.min(Math.max(Number(count) || 0, 0), WINDOW);
   const pageCount = Math.max(1, Math.ceil((span || size) / size));
-  const wanted = Math.min(Math.max(pages, 1), pageCount);
-  return pickOffsets(pageCount, wanted, rng).map((page) => page * size);
+  const taken = used instanceof Set ? used : new Set(Array.isArray(used) ? used : []);
+  const open = pageCount - taken.size;
+  if (open <= 0) return [];
+  const want = Math.min(Math.max(pages, 1), open);
+  const chosen = [];
+  const picked = new Set();
+  let tries = 0;
+  while (chosen.length < want && tries < want * 40) {
+    const page = Math.floor(rng() * pageCount);
+    tries += 1;
+    if (taken.has(page) || picked.has(page)) continue;
+    picked.add(page);
+    chosen.push(page * size);
+  }
+  if (chosen.length < want) {
+    let page = Math.floor(rng() * pageCount);
+    let guard = 0;
+    while (chosen.length < want && guard < pageCount) {
+      if (!taken.has(page) && !picked.has(page)) {
+        picked.add(page);
+        chosen.push(page * size);
+      }
+      page = (page + 1) % pageCount;
+      guard += 1;
+    }
+  }
+  return chosen;
 }
 
-export async function sampleTaxonSpecies(taxonKey, { names = 40, pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit, signal } = {}) {
+export function taxonSampleOffsets(count, options) {
+  return nextTaxonOffsets(count, null, options);
+}
+
+export async function sampleTaxonSpecies(taxonKey, { names = 40, pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit, signal, count = null, used = null, taken = null } = {}) {
   const size = Math.min(Math.max(Math.floor(pageSize) || 1, 1), 8);
-  let count = 0;
-  try {
-    const head = await gbifSearch({
-      rank: 'SPECIES',
-      status: 'ACCEPTED',
-      highertaxonKey: String(taxonKey),
-      limit: '0'
-    }, signal);
-    count = Number(head.count) || 0;
-  } catch (err) {
-    if (signal && signal.aborted) throw err;
-    count = 0;
+  let known = Number.isFinite(count) && count > 0 ? count : 0;
+  if (!known) {
+    try {
+      const head = await gbifSearch({
+        rank: 'SPECIES',
+        status: 'ACCEPTED',
+        highertaxonKey: String(taxonKey),
+        limit: '0'
+      }, signal);
+      known = Number(head.count) || 0;
+    } catch (err) {
+      if (signal && signal.aborted) throw err;
+      known = 0;
+    }
   }
-  const offsets = taxonSampleOffsets(count || WINDOW, { pages, pageSize: size, rng });
+  const offsets = nextTaxonOffsets(known || WINDOW, used, { pages, pageSize: size, rng });
+  if (!offsets.length) {
+    if (taken) {
+      taken.count = known;
+      taken.pages = [];
+    }
+    return [];
+  }
   const chunks = await Promise.all(offsets.map((offset) => speciesPage(taxonKey, offset, size, signal).catch((err) => {
     if (signal && signal.aborted) throw err;
     return [];
   })));
+  if (taken) {
+    taken.count = known;
+    taken.pages = offsets.map((offset) => offset / size);
+  }
   return binomialsFromRows(shuffle(chunks.flat(), rng), names);
 }
 
