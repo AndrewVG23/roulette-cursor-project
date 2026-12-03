@@ -510,7 +510,8 @@ export function sourceRankIndex(lineage) {
 }
 
 export function sourceAnchor(source) {
-  if (!source || typeof source !== 'object' || !isBinomial(source.binomial)) return null;
+  if (!source || typeof source !== 'object') return null;
+  if (source.binomial && !isBinomial(source.binomial)) return null;
   if (!Array.isArray(source.lineage)) return null;
   const lineage = [];
   for (const row of source.lineage) {
@@ -522,7 +523,73 @@ export function sourceAnchor(source) {
   if (!lineage.length) return null;
   let index = source.index;
   if (!Number.isInteger(index) || index < 0 || index >= lineage.length) index = sourceRankIndex(lineage);
-  return { binomial: source.binomial, lineage, index };
+  const binomial = isBinomial(source.binomial) ? source.binomial : '';
+  return { binomial, lineage, index };
+}
+
+export function taxonFromRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  const key = Number.isInteger(row.key) ? row.key : row.usageKey;
+  const rank = String(row.rank || '').toLowerCase();
+  const name = String(row.canonicalName || row.scientificName || '').trim();
+  if (!Number.isInteger(key) || !name || !LINEAGE_RANKS.includes(rank)) return null;
+  const lineage = lineageFromTaxon(row);
+  if (!lineage.some((item) => item.key === key)) lineage.push({ rank, name, key });
+  const index = lineage.findIndex((item) => item.key === key);
+  if (index < 0) return null;
+  const binomial = rank === 'species' && isBinomial(name) ? name : '';
+  return { key, rank, name, lineage, index, binomial };
+}
+
+function taxonIsPlayable(taxon) {
+  const kingdom = taxon.lineage.find((row) => row.rank === 'kingdom');
+  const phylum = taxon.lineage.find((row) => row.rank === 'phylum');
+  const order = taxon.lineage.find((row) => row.rank === 'order');
+  if (kingdom && !PLAYABLE_KINGDOMS.has(kingdom.name)) return false;
+  if (phylum && SINGLE_CELL_PHYLA.has(phylum.name)) return false;
+  if (order && SINGLE_CELL_ORDERS.has(order.name)) return false;
+  return true;
+}
+
+const PLAYABLE_KINGDOM_TAXA = [
+  { rank: 'kingdom', name: 'Animalia', key: 1 },
+  { rank: 'kingdom', name: 'Plantae', key: 6 }
+];
+
+// A random accepted taxon at one rank. The parent, when present, is the group
+// above that rank, so moving up to family makes the next draw a family.
+export async function randomTaxon({ rank, parentKey = null, exceptKey = null, rng = randomUnit } = {}) {
+  const level = String(rank || '').toLowerCase();
+  if (!LINEAGE_RANKS.includes(level)) return null;
+  if (level === 'kingdom') {
+    const choices = PLAYABLE_KINGDOM_TAXA.filter((item) => item.key !== exceptKey);
+    const pick = pickOne(choices, null, rng);
+    if (!pick) return null;
+    return { key: pick.key, rank: pick.rank, name: pick.name, lineage: [{ ...pick }], index: 0, binomial: '' };
+  }
+  const query = { rank: level.toUpperCase(), status: 'ACCEPTED', limit: '0' };
+  if (parentKey != null) query.highertaxonKey = String(parentKey);
+  let count = 0;
+  try {
+    const head = await gbifSearch(query);
+    count = Number(head && head.count) || 0;
+  } catch (_) {
+    return null;
+  }
+  if (count < 1) return null;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const offset = Math.min(count - 1, Math.floor(rng() * count));
+    let page;
+    try {
+      page = await gbifSearch({ ...query, limit: '1', offset: String(offset) });
+    } catch (_) {
+      return null;
+    }
+    const taxon = taxonFromRow((page && page.results && page.results[0]) || null);
+    if (!taxon || taxon.key === exceptKey || !taxonIsPlayable(taxon)) continue;
+    return taxon;
+  }
+  return null;
 }
 
 export function gbifSpeciesSearchUrl(name) {

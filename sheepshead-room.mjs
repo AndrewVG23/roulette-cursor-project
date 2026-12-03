@@ -341,7 +341,16 @@ function finishHand(room) {
   if (room.leaster) {
     const winner = leasterWinner(room.taken);
     const payouts = [0, 0, 0, 0, 0];
-    if (winner == null) handResult = { kind: 'tie', payouts };
+    if (winner == null) {
+      const rows = room.taken.map((cards, seat) => ({
+        seat,
+        points: handPoints(cards),
+        tricks: cards.length / 5
+      })).filter((row) => row.tricks > 0);
+      const low = rows.reduce((min, row) => Math.min(min, row.points), Infinity);
+      const tied = rows.filter((row) => row.points === low).map((row) => row.seat);
+      handResult = { kind: 'tie', payouts, tied };
+    }
     else {
       for (let seat = 0; seat < 5; seat += 1) payouts[seat] = seat === winner ? stake * 4 : -stake;
       handResult = {

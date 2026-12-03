@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, pickOne, richOrderKeys,
+  assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, pickOne, richOrderKeys, taxonFromRow,
   samplePageOffsets, shuffled, sourceAnchor, sourceRankIndex,
   occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
@@ -31,6 +31,22 @@ test('a source card keeps its lineage and starts at the genus', () => {
   assert.equal(anchor.index, 5);
   assert.equal(sourceAnchor({ binomial: 'not binomial', lineage, index: 5 }), null);
   assert.equal(sourceAnchor(null), null);
+  const family = sourceAnchor({ lineage, index: 4 });
+  assert.equal(family.binomial, '');
+  assert.equal(family.lineage[family.index].rank, 'family');
+  const row = taxonFromRow({
+    key: 5307,
+    rank: 'FAMILY',
+    canonicalName: 'Ursidae',
+    kingdom: 'Animalia', kingdomKey: 1,
+    phylum: 'Chordata', phylumKey: 44,
+    class: 'Mammalia', classKey: 359,
+    order: 'Carnivora', orderKey: 732,
+    family: 'Ursidae', familyKey: 5307
+  });
+  assert.equal(row.rank, 'family');
+  assert.equal(row.lineage[row.index].name, 'Ursidae');
+  assert.equal(row.binomial, '');
 });
 
 test('a dealt order needs photos for most of the deck', () => {

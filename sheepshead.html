@@ -194,6 +194,19 @@
     .trick-card.t3 { left: 70%; top: 28%; }
     .trick-card.t4 { left: 78%; top: 48%; }
     .seat strong { display: block; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .felt.is-over .seat { width: max-content; max-width: 46%; }
+    .felt.is-over .seat strong { overflow: visible; text-overflow: clip; white-space: normal; }
+    .felt.is-over .status,
+    .felt.is-over .tip {
+      white-space: normal;
+      text-overflow: clip;
+      display: block;
+      -webkit-line-clamp: unset;
+      overflow: visible;
+    }
+    .felt.is-over .coach { max-height: none; overflow: visible; }
+    .seat.is-win { border-color: #8fd9a4; background: rgba(143, 217, 164, 0.16); }
+    .seat.is-lose { border-color: #f0a0a8; background: rgba(240, 160, 168, 0.12); }
     .seat-tags { color: #d7c9aa; }
     .seat-pts {
       font-family: var(--font-display);
@@ -1027,7 +1040,7 @@ import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
   occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, orderColor, readThumbCache,
-  photoDeckUrl, pickOne, randomUnit, richOrderKeys, sampleOrderSpecies, shuffled, sourceAnchor, sourceRankIndex, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, moreSpecies, vernacularNamesUrl,
+  photoDeckUrl, pickOne, randomTaxon, randomUnit, richOrderKeys, sampleOrderSpecies, shuffled, sourceAnchor, sourceRankIndex, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, moreSpecies, vernacularNamesUrl,
   wikiImage, wikiPageImageThumbs, wikiPageUrl, wikiSearchThumb, wikiSummaryUrl, wikiSummaryUsable
 } from '/sheepshead-life.js?v=20261202';
 import { retainPhoto, urlsFor } from '/sheepshead-photo-library.js?v=20261202';
@@ -1191,9 +1204,16 @@ function keepThumbs(found) {
   saveThumbCache();
 }
 
+function sampleRank() {
+  const source = theme && theme.source;
+  const here = source && source.lineage && source.lineage[source.index];
+  return here && here.rank || 'order';
+}
+
 function showOrder(name) {
   orderBtn.textContent = name || '…';
-  orderBtn.setAttribute('aria-label', `Switch to a new random order. Now ${orderBtn.textContent}.`);
+  const rank = RANK_TITLE[sampleRank()] || 'Order';
+  orderBtn.setAttribute('aria-label', `Switch to a new random ${rank.toLowerCase()}. Now ${orderBtn.textContent}.`);
 }
 
 function useTheme(next, persist = true) {
@@ -1702,6 +1722,28 @@ theme = loadTheme() || assignDeck({ key: null, name: '…', species: [] }, CODES
 document.documentElement.style.setProperty('--life', theme.color);
 loadThumbCache();
 orderBtn.addEventListener('click', async () => {
+  const source = theme.source;
+  const here = source && source.lineage && source.lineage[source.index];
+  if (here) {
+    if (orderBtn.disabled) return;
+    orderBtn.disabled = true;
+    try {
+      const parent = source.lineage[source.index - 1];
+      const drawn = await randomTaxon({
+        rank: here.rank,
+        parentKey: parent ? parent.key : null,
+        exceptKey: here.key
+      });
+      if (!drawn) return;
+      const kept = { binomial: drawn.binomial, lineage: drawn.lineage, index: drawn.index };
+      theme.source = kept;
+      showOrder(drawn.name);
+      applyTaxon(drawn.lineage[drawn.index], kept);
+    } finally {
+      orderBtn.disabled = false;
+    }
+    return;
+  }
   const next = randomOrder(await photoRichOrders(), theme.orderKey);
   if (!next) return;
   showOrder(next.label);
@@ -1770,7 +1812,56 @@ function partnerSeats() {
   return [picker, friend];
 }
 
+function nameList(seats) {
+  const names = seats.map((seat) => NAMES[seat]);
+  if (names.length <= 1) return names[0] || '';
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+}
+
+function dollars(n) {
+  const abs = Math.abs(n);
+  return window.Wallet ? Wallet.format(abs) : `$${abs}`;
+}
+
+function speakOutcome(result) {
+  const payouts = result && Array.isArray(result.payouts) ? result.payouts : [];
+  const winners = [];
+  const losers = [];
+  for (let seat = 0; seat < 5; seat += 1) {
+    if (payouts[seat] > 0) winners.push(seat);
+    else if (payouts[seat] < 0) losers.push(seat);
+  }
+  if (!winners.length) {
+    const tied = Array.isArray(result && result.tied) ? result.tied : [];
+    const who = tied.length ? `${nameList(tied)} tied. ` : '';
+    return { note: `${who}Nobody wins. Nobody loses.`, tip: 'No one pays.' };
+  }
+  const won = dollars(payouts[winners[0]]);
+  const lost = dollars(payouts[losers[0]]);
+  const winVerb = winners.length === 1 ? 'wins' : 'win';
+  const loseVerb = losers.length === 1 ? 'loses' : 'lose';
+  return {
+    note: `${nameList(winners)} ${winVerb} ${won} each. ${nameList(losers)} ${loseVerb} ${lost} each.`,
+    tip: ''
+  };
+}
+
+function settledPayouts() {
+  if (!handResult || !Array.isArray(handResult.payouts)) return null;
+  if (netMode && phase !== 'done') return null;
+  if (!netMode && busy) return null;
+  return handResult.payouts;
+}
+
 function seatTags(seat) {
+  const payouts = settledPayouts();
+  if (payouts) {
+    const amount = payouts[seat] || 0;
+    if (amount > 0) return 'wins';
+    if (amount < 0) return 'loses';
+    return 'tie';
+  }
   const tags = [];
   if (toAct === seat) tags.push(seat === mySeat ? 'your turn' : 'playing');
   if (seat === dealer) tags.push('dealing');
@@ -1817,11 +1908,15 @@ function scoreMarkup() {
 
 function render() {
   const partners = new Set(partnerSeats());
+  const payouts = settledPayouts();
+  document.querySelector('.felt').classList.toggle('is-over', Boolean(payouts));
   seatsEl.innerHTML = [0, 1, 2, 3, 4].map((seat) => {
     const turn = toAct === seat ? ' is-turn' : '';
     const you = seat === mySeat ? ' you' : '';
-    const mate = partners.has(seat) ? ' is-partner' : '';
-    return `<div class="seat s${seat}${you}${turn}${mate}">${seatMarkup(seat)}</div>`;
+    const mate = !payouts && partners.has(seat) ? ' is-partner' : '';
+    const amount = payouts ? payouts[seat] || 0 : 0;
+    const outcome = amount > 0 ? ' is-win' : (amount < 0 ? ' is-lose' : '');
+    return `<div class="seat s${seat}${you}${turn}${mate}${outcome}">${seatMarkup(seat)}</div>`;
   }).join('') + trick.map((play) => (
     `<div class="trick-card t${play.seat}">${cardFace(play.card)}</div>`
   )).join('');
@@ -2816,35 +2911,40 @@ function settleMakers() {
   if (who != null) makerCards.push(...taken[who]);
   const makerTricks = makers.reduce((sum, seat) => sum + taken[seat].length, 0) / 5;
   const result = S.makerResult(S.handPoints(makerCards), makerTricks);
-  const dollars = S.seatPayout(YOU, makers, result, stake);
-  pay(dollars);
-  const pts = S.handPoints(makerCards);
-  const enough = pts >= 61 ? 'That is enough.' : 'That is short of 61.';
-  let side = 'The picking side has';
-  if (makers.length === 1 && makers[0] === YOU) side = 'You have';
-  else if (makers.includes(YOU)) side = 'You and your partner have';
-  else if (makers.length === 1) side = `${NAMES[makers[0]]} has`;
-  else side = `${NAMES[picker]} and ${NAMES[who]} have`;
-  note = `${side} ${pts} points. ${enough} ${money(dollars)} for you.`;
+  const payouts = [0, 1, 2, 3, 4].map((seat) => S.seatPayout(seat, makers, result, stake));
+  pay(payouts[YOU]);
+  handResult = { kind: 'makers', makers, makerPoints: S.handPoints(makerCards), payouts };
+  const spoken = speakOutcome(handResult);
+  note = spoken.note;
+  tip = spoken.tip;
 }
 
 function settleLeaster() {
   const winner = S.leasterWinner(taken);
+  const payouts = [0, 0, 0, 0, 0];
   if (winner == null) {
-    note = 'Two players tied for the fewest points. Nobody pays.';
-    return;
+    const rows = taken.map((cards, seat) => ({
+      seat,
+      points: S.handPoints(cards),
+      tricks: cards.length / 5
+    })).filter((row) => row.tricks > 0);
+    const low = rows.reduce((min, row) => Math.min(min, row.points), Infinity);
+    const tied = rows.filter((row) => row.points === low).map((row) => row.seat);
+    handResult = { kind: 'tie', payouts, tied };
+  } else {
+    for (let seat = 0; seat < 5; seat += 1) payouts[seat] = seat === winner ? stake * 4 : -stake;
+    pay(payouts[YOU]);
+    handResult = { kind: 'leaster', leasterSeat: winner, leasterPoints: S.handPoints(taken[winner]), payouts };
   }
-  const dollars = winner === YOU ? stake * 4 : -stake;
-  pay(dollars);
-  const low = S.handPoints(taken[winner]);
-  note = winner === YOU
-    ? `You have the fewest points, ${low}, and you took a trick. ${money(dollars)} for you.`
-    : `${NAMES[winner]} has the fewest points, ${low}, and took a trick. ${money(dollars)} for you.`;
+  const spoken = speakOutcome(handResult);
+  note = spoken.note;
+  tip = spoken.tip;
 }
 
 async function startHand() {
   if (busy) return;
   busy = true;
+  handResult = null;
   toAct = null;
   seatPeople();
   hands = [[], [], [], [], []];
@@ -3023,30 +3123,8 @@ function coachNet() {
       coach('The hand is over.', nextTip);
       return;
     }
-    const dollars = handResult.payouts[mySeat];
-    if (handResult.kind === 'tie') {
-      coach('Two players tied for the fewest points. Nobody pays.', nextTip);
-      return;
-    }
-    if (handResult.kind === 'leaster') {
-      const winner = handResult.leasterSeat;
-      const low = handResult.leasterPoints;
-      const line = winner === mySeat
-        ? `You have the fewest points, ${low}, and you took a trick. ${money(dollars)} for you.`
-        : `${NAMES[winner]} has the fewest points, ${low}, and took a trick. ${money(dollars)} for you.`;
-      coach(line, nextTip);
-      return;
-    }
-    const makers = handResult.makers || [];
-    const who = makers.length === 2 ? makers.find((seat) => seat !== picker) : null;
-    const pts = handResult.makerPoints;
-    const enough = pts >= 61 ? 'That is enough.' : 'That is short of 61.';
-    let side = 'The picking side has';
-    if (makers.length === 1 && makers[0] === mySeat) side = 'You have';
-    else if (makers.includes(mySeat)) side = 'You and your partner have';
-    else if (makers.length === 1) side = `${NAMES[makers[0]]} has`;
-    else side = `${NAMES[picker]} and ${NAMES[who]} have`;
-    coach(`${side} ${pts} points. ${enough} ${money(dollars)} for you.`, nextTip);
+    const spoken = speakOutcome(handResult);
+    coach(spoken.note, nextTip);
     return;
   }
   if (phase === 'bid') {
