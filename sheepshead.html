@@ -1274,12 +1274,15 @@ function beginOrderFetch() {
   return orderFetch ? orderFetch.signal : undefined;
 }
 
-function handInProgress() {
-  if (busy) return true;
-  return netMode && phase !== 'lobby' && phase !== 'done';
+const deckLoads = new Map();
+
+function readShippedDeck(orderKey) {
+  const id = String(orderKey);
+  if (!deckLoads.has(id)) deckLoads.set(id, fetchShippedDeck(orderKey));
+  return deckLoads.get(id);
 }
 
-async function readShippedDeck(orderKey) {
+async function fetchShippedDeck(orderKey) {
   try {
     const res = await fetch(photoDeckUrl(orderKey));
     if (!res.ok) return null;
@@ -1366,24 +1369,6 @@ async function speciesFromNetwork(taxonKey, generation, local) {
   return photos;
 }
 
-function widenGroup(taxonKey, generation, local) {
-  speciesFromNetwork(taxonKey, generation, local).then((photos) => {
-    if (!photos || photos.length < 8 || generation !== orderGeneration || handInProgress()) return;
-    if (!theme || theme.orderKey !== taxonKey) return;
-    const next = assignDeck({
-      key: theme.orderKey,
-      name: theme.orderName,
-      color: theme.color,
-      species: photos
-    }, CODES);
-    next.source = theme.source;
-    useTheme(next);
-    loadPictures();
-    paintCalledAces();
-    render();
-  }).catch(() => {});
-}
-
 async function speciesInGroup(taxonKey, generation) {
   const walk = speciesWalk(taxonKey);
   const shipped = await readShippedDeck(taxonKey);
@@ -1393,7 +1378,6 @@ async function speciesInGroup(taxonKey, generation) {
     walk.started = true;
     const ready = shuffled(local).slice(0, 32);
     rememberShown(taxonKey, ready);
-    widenGroup(taxonKey, generation, local);
     return ready;
   }
   walk.started = true;
@@ -1548,23 +1532,33 @@ function photoRichOrders() {
 }
 
 async function initOrders() {
-  const orders = await photoRichOrders();
-  if (!orders.length) {
-    showOrder('Orders unavailable');
-    orderBtn.disabled = true;
-    if (theme.orderKey != null) loadPictures();
-    return;
-  }
-  const saved = theme.orderKey != null && orders.some((order) => order.key === theme.orderKey);
-  if (saved) {
+  const readyPromise = fetch('/sheepshead-ready.json').then((res) => (res.ok ? res.json() : {})).catch(() => ({}));
+  const ordersPromise = listOrders().catch(() => []);
+  const counts = await readyPromise;
+  const keys = richOrderKeys(counts);
+  if (theme.orderKey != null) {
     showOrder(theme.orderName);
     readShippedDeck(theme.orderKey).then((deck) => {
       if (deck) adoptSpecies(shuffled(deck.species.filter((name) => deck.thumbs[name])));
     }).finally(() => {
       loadPictures();
       render();
-      fillSpecies(theme.orderKey, orderGeneration);
     });
+    return;
+  }
+  if (keys.length) {
+    const key = keys[Math.floor(randomUnit() * keys.length)];
+    readShippedDeck(key);
+    const orders = await ordersPromise;
+    const order = orders.find((item) => item.key === key);
+    showOrder(order ? order.label : 'Life');
+    applyOrder({ key, name: order ? order.label : 'Life' });
+    return;
+  }
+  const orders = await ordersPromise;
+  if (!orders.length) {
+    showOrder('Orders unavailable');
+    orderBtn.disabled = true;
     return;
   }
   const start = randomOrder(orders);
@@ -1686,7 +1680,7 @@ function revealPhoto(name) {
     if ((theme.assign[el.dataset.code] || '') !== name) return;
     el.dataset.species = name;
     const face = el.querySelector('.face');
-    if (el.closest('#hand')) loadSpecies(name);
+    if (el.closest('#hand')) wikiFor(name);
     if (!face || face.querySelector('img')) return;
     const img = document.createElement('img');
     img.alt = '';
@@ -2135,6 +2129,14 @@ function fetchJson(url) {
   });
 }
 
+const wikiJobs = new Map();
+
+function wikiFor(name) {
+  if (!name) return Promise.resolve({ common: '', extract: '', wikiUrl: '', photo: '' });
+  if (!wikiJobs.has(name)) wikiJobs.set(name, loadWiki(name));
+  return wikiJobs.get(name);
+}
+
 async function loadWiki(name) {
   try {
     const direct = await fetchJson(wikiSummaryUrl(name)).catch(() => null);
@@ -2233,7 +2235,7 @@ async function buildSpecies(name) {
     settled: false
   };
   publishSpecies(name, draft);
-  const wikiPromise = loadWiki(name);
+  const wikiPromise = wikiFor(name);
   const keyPromise = loadTaxonKey(name);
   wikiPromise.then((wiki) => {
     if (draft.settled && draft.extract) return;
@@ -2272,15 +2274,23 @@ async function buildSpecies(name) {
   draft.mapError = taxonKey == null ? 'Occurrence map unavailable.' : '';
   draft.settled = true;
   publishSpecies(name, draft);
-  if (taxonKey != null) {
-    loadPlan(taxonKey).then((plan) => {
-      if (!plan || !plan.establishmentMeans || draft.taxonKey !== taxonKey) return;
-      draft.establishmentMeans = plan.establishmentMeans;
-      draft.mapLabel = plan.label;
-      notifySpecies(name);
-    }).catch(() => {});
-  }
   return draft;
+}
+
+function scheduleRange(record) {
+  if (!record || record.taxonKey == null || record.rangeChecked) return;
+  record.rangeChecked = true;
+  const key = record.taxonKey;
+  const token = readerToken;
+  setTimeout(() => {
+    if (token !== readerToken || document.getElementById('speciesReader').hidden) return;
+    loadPlan(key).then((plan) => {
+      if (!plan || !plan.establishmentMeans || record.taxonKey !== key || token !== readerToken) return;
+      record.establishmentMeans = plan.establishmentMeans;
+      record.mapLabel = plan.label;
+      notifySpecies(record.binomial);
+    }).catch(() => {});
+  }, 1200);
 }
 
 function loadSpecies(name) {
@@ -2403,6 +2413,7 @@ function paintSpecies(record) {
   map.setAttribute('aria-label', mapLabel.textContent);
   mapFail.hidden = true;
   if (map.dataset.key === String(record.taxonKey) && map.dataset.means === means && mapHandle) return;
+  scheduleRange(record);
   clearSpeciesMap();
   map.dataset.key = String(record.taxonKey);
   map.dataset.means = means;
@@ -2620,7 +2631,7 @@ function mountOccurrenceMap(host, record) {
       finished = true;
       clearTimeout(timer);
       if (bounds) {
-        const view = occurrenceView(bounds, viewport.clientWidth, viewport.clientHeight, maxZoom);
+        const view = occurrenceView(bounds, viewport.clientWidth, viewport.clientHeight, 1);
         z = view.z;
         cx = view.cx;
         cy = view.cy;
