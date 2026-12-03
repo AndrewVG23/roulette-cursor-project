@@ -92,11 +92,10 @@ test('a wide order deals species from the whole list', () => {
   assert.equal(shuffled([1, 2, 3], () => 0).join(','), '2,3,1');
 });
 
-test('order names load from the shipped catalog', () => {
+test('order names load from the shipped catalog', async () => {
   const catalog = JSON.parse(readFileSync(new URL('../sheepshead-orders.json', import.meta.url), 'utf8'));
-  const orders = listOrders();
+  const orders = await listOrders();
   const playable = catalog.filter((row) => orderIsPlayable(row[2], row[3], row[1]));
-  assert.equal(orders instanceof Promise, false);
   assert.ok(catalog.length > 1500);
   assert.equal(orders.length, playable.length);
   assert.ok(orders.length > 700);

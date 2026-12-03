@@ -8,8 +8,13 @@
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="theme-color" content="#0d1512" />
   <link rel="canonical" href="https://cashforcopper.us/sheepshead" />
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
   <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
+  <link rel="modulepreload" href="/sheepshead.js?v=20261202">
+  <link rel="modulepreload" href="/sheepshead-life.js?v=20261202">
+  <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
+  <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
   <link rel="icon" type="image/png" href="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <link rel="apple-touch-icon" href="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta property="og:type" content="website" />
@@ -19,11 +24,11 @@
   <meta property="og:url" content="https://cashforcopper.us/sheepshead" />
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet">
+  <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/wallet.css?v=20261202">
-  <script src="/fresh.js?v=20261202"></script>
-  <script src="/wallet.js?v=20261202"></script>
-  <script src="/music.js?v=20261202"></script>
+  <script defer src="/fresh.js?v=20261202"></script>
+  <script defer src="/wallet.js?v=20261202"></script>
+  <script defer src="/music.js?v=20261202"></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -1256,11 +1261,8 @@ async function readShippedDeck(orderKey) {
   }
 }
 
-async function speciesInGroup(taxonKey, generation) {
-  const shipped = await readShippedDeck(taxonKey);
-  if (generation !== orderGeneration) return null;
-  const local = shipped ? shipped.species.filter((name) => shipped.thumbs[name]) : [];
-  const hasThumb = (name) => Boolean((shipped && shipped.thumbs[name]) || cachedThumb(name));
+async function speciesFromNetwork(taxonKey, generation, local) {
+  const hasThumb = (name) => Boolean(cachedThumb(name));
   let sampled = [];
   try {
     sampled = await sampleOrderSpecies(taxonKey, 80);
@@ -1290,6 +1292,36 @@ async function speciesInGroup(taxonKey, generation) {
     photos.push(name);
   }
   return photos;
+}
+
+function handInProgress() {
+  if (busy) return true;
+  return netMode && phase !== 'lobby' && phase !== 'done';
+}
+
+async function speciesInGroup(taxonKey, generation) {
+  const shipped = await readShippedDeck(taxonKey);
+  if (generation !== orderGeneration) return null;
+  const local = shipped ? shipped.species.filter((name) => shipped.thumbs[name]) : [];
+  if (local.length >= 24) {
+    const ready = shuffled(local).slice(0, 32);
+    speciesFromNetwork(taxonKey, generation, local).then((photos) => {
+      if (!photos || !photos.length || generation !== orderGeneration || handInProgress()) return;
+      const next = assignDeck({
+        key: theme.orderKey,
+        name: theme.orderName,
+        color: theme.color,
+        species: photos
+      }, CODES);
+      next.source = theme.source;
+      useTheme(next);
+      loadPictures();
+      paintCalledAces();
+      render();
+    }).catch(() => {});
+    return ready;
+  }
+  return speciesFromNetwork(taxonKey, generation, local);
 }
 
 async function applyOrder(order) {
@@ -1426,9 +1458,9 @@ function photoRichOrders() {
   if (!richOrdersPromise) {
     richOrdersPromise = fetch('/sheepshead-ready.json')
       .then((res) => (res.ok ? res.json() : {}))
-      .then((counts) => {
+      .then(async (counts) => {
         const keys = new Set(richOrderKeys(counts));
-        const orders = listOrders();
+        const orders = await listOrders();
         const rich = orders.filter((order) => keys.has(order.key));
         return rich.length ? rich : orders;
       })

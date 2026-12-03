@@ -2,7 +2,14 @@
 // drawn at random from the accepted species in that order. Named orders ship
 // in sheepshead-orders.json. The picker offers animals and plants only.
 
-import ORDER_ROWS from './sheepshead-orders.json' with { type: 'json' };
+let catalogPromise = null;
+
+function loadCatalog() {
+  if (!catalogPromise) {
+    catalogPromise = import('./sheepshead-orders.json', { with: { type: 'json' } }).then((mod) => mod.default);
+  }
+  return catalogPromise;
+}
 
 const BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 const SEARCH = 'https://api.gbif.org/v1/species/search';
@@ -148,8 +155,8 @@ export function richOrderKeys(counts, floor = PHOTO_DECK_FLOOR) {
   return keys;
 }
 
-export function listOrders() {
-  const rows = ORDER_ROWS.map((row) => ({
+export async function listOrders() {
+  const rows = (await loadCatalog()).map((row) => ({
     key: row[0],
     name: row[1],
     kingdom: row[2] || '',

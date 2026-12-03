@@ -91,7 +91,7 @@ async function deckFor(orderKey) {
   return chosen;
 }
 
-const orders = listOrders();
+const orders = await listOrders();
 let cursor = 0;
 let done = 0;
 let ready = 0;
