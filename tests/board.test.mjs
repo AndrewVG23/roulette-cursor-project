@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBoard, ensureSchema, googleBoardName, normalizeName } from '../functions/_board.mjs';
-import { handleRequest } from '../functions/http.mjs';
+import { freshResponse, handleRequest, safeNext } from '../functions/http.mjs';
 import { openBoardDb } from '../scripts/sqlite-d1.mjs';
 
 async function board() {
@@ -198,4 +198,21 @@ test('the richer purse ranks first', async () => {
   const listed = await api.board('');
   assert.deepEqual(listed.body.leaders.map((row) => row.name), ['Bea', 'Ada']);
   assert.equal(listed.body.you, null);
+});
+
+test('a stuck browser is sent back onto this site with an empty cache and session', async () => {
+  assert.equal(safeNext('/sheepshead/r/G83H2T3D71KR'), '/sheepshead/r/G83H2T3D71KR');
+  assert.equal(safeNext('https://evil.example/'), '/');
+  assert.equal(safeNext('//evil.example'), '/');
+  assert.equal(safeNext('/\\evil'), '/');
+  const response = freshResponse(new Request('https://cashforcopper.us/api/fresh?next=/sheepshead'));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('clear-site-data'), '"cache"');
+  const cookie = response.headers.get('set-cookie');
+  assert.match(cookie, /c4c_session=;/);
+  assert.match(cookie, /Max-Age=0/);
+  assert.match(cookie, /HttpOnly/);
+  const html = await response.text();
+  assert.match(html, /location\.replace\("\/sheepshead"\)/);
 });

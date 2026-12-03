@@ -28,6 +28,29 @@ function cookieHeader(token, request, clear) {
   return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }
 
+// Only a same-site path. A stuck browser asks for this after it has already
+// dropped its saved game state, and the response must not send them elsewhere.
+export function safeNext(raw) {
+  const value = String(raw || '');
+  if (value.length > 200 || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/';
+  if (/[\u0000-\u001f\\<>]/.test(value)) return '/';
+  return value;
+}
+
+export function freshResponse(request) {
+  const next = safeNext(new URL(request.url).searchParams.get('next'));
+  const html = `<!DOCTYPE html><meta charset="utf-8"><title>Refreshing</title><p>Loading a fresh copy.</p><script>location.replace(${JSON.stringify(next)})</script>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'clear-site-data': '"cache"',
+      'set-cookie': cookieHeader('', request, true)
+    }
+  });
+}
+
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
   let diff = 0;
