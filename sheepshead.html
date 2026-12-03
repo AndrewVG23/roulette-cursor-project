@@ -270,23 +270,9 @@
       line-height: 1;
       color: #f5edd8;
     }
-    .score-idle, .score-leaster {
+    .score-idle {
       grid-column: 1 / -1;
       text-align: center;
-    }
-    .leaster-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 0.65rem 1.1rem;
-      margin-top: 0.35rem;
-    }
-    .leaster-row b {
-      font-family: var(--font-display);
-      font-variant-numeric: tabular-nums;
-      font-size: 1.7rem;
-      color: #e8c878;
-      margin-right: 0.2rem;
     }
     .called {
       position: static;
@@ -1809,10 +1795,6 @@ function scoreMarkup() {
     const onTable = S.handPoints(trick.map((play) => play.card));
     return `<div class="score-idle"><span class="score-kicker">On the table</span><strong class="score-num">${onTable}</strong><span class="score-sub">not scored yet</span></div>`;
   }
-  if (leaster) {
-    const rows = [0, 1, 2, 3, 4].map((seat) => `<span><b>${shownPoints(seat)}</b> ${escapeText(seatLabel(seat))}</span>`).join('');
-    return `<div class="score-leaster"><span class="score-kicker">Fewest points wins</span><div class="leaster-row">${rows}</div></div>`;
-  }
   if (picker == null) {
     return '<div class="score-idle"><span class="score-kicker">Need</span><strong class="score-num">61</strong><span class="score-sub">points</span></div>';
   }
@@ -2660,7 +2642,7 @@ async function bidAround() {
         : `${NAMES[seat]} may pick up the two face-down cards, or pass.`,
       seat === YOU
         ? 'Pick up when you have several trump cards. You set two aside, name an ace you do not hold, and try to reach 61 with that player. Pass if the hand is thin.'
-        : 'Only one player can pick up the blind. If everyone passes, the fewest points wins, but that player must take at least one trick.'
+        : 'Only one player can pick up those two cards. They name a partner, and that side needs 61.'
     );
     render();
     let choice = 'pass';
@@ -2891,8 +2873,8 @@ async function startHand() {
     leaster = true;
     blindDown = false;
     coach(
-      'Nobody picked up the two face-down cards. Fewest points wins. Take at least one trick or you cannot win.',
-      'Take one trick so you qualify, then play your lowest cards. The smallest score wins the stake from each other player.'
+      'Nobody picked up the two face-down cards. Take at least one trick, then keep your score low.',
+      'The smallest score that includes a trick wins the stake from each other player.'
     );
     render();
   } else {
@@ -3074,7 +3056,7 @@ function coachNet() {
         : `${NAMES[toAct]} may pick up the two face-down cards, or pass.`,
       toAct === mySeat
         ? 'Pick up when you have several trump cards. You set two aside, name an ace you do not hold, and try to reach 61 with that player. Pass if the hand is thin.'
-        : 'Only one player can pick up the blind. If everyone passes, the fewest points wins, but that player must take at least one trick.'
+        : 'Only one player can pick up those two cards. They name a partner, and that side needs 61.'
     );
     return;
   }
