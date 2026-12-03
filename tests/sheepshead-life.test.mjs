@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, pickOne, richOrderKeys, taxonFromRow,
-  samplePageOffsets, shuffled, sourceAnchor, sourceRankIndex,
+  samplePageOffsets, shuffled, sourceAnchor, sourceRankIndex, taxonSampleOffsets,
   occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
@@ -90,6 +90,28 @@ test('a wide order deals species from the whole list', () => {
   assert.deepEqual(pages, [800, 7200, 3200, 5600]);
   assert.deepEqual(samplePageOffsets(10, 4, () => 0.5), [0]);
   assert.equal(shuffled([1, 2, 3], () => 0).join(','), '2,3,1');
+});
+
+test('a group is sampled in short pages across its whole list', () => {
+  const seq = [0.01, 0.2, 0.4, 0.55, 0.7, 0.82, 0.93, 0.99];
+  let step = 0;
+  const offsets = taxonSampleOffsets(200000, {
+    pages: 8,
+    pageSize: 4,
+    rng: () => seq[step++ % seq.length]
+  });
+  assert.equal(offsets.length, 8);
+  assert.ok(offsets.every((offset) => offset % 4 === 0));
+  assert.ok(Math.min(...offsets) < 5000);
+  assert.ok(Math.max(...offsets) > 80000);
+  let tinyStep = 0;
+  const tiny = taxonSampleOffsets(10, {
+    pages: 8,
+    pageSize: 4,
+    rng: () => [0.1, 0.5, 0.9][tinyStep++ % 3]
+  });
+  assert.ok(tiny.length <= 3);
+  assert.ok(tiny.every((offset) => offset < 12));
 });
 
 test('order names load from the shipped catalog', async () => {

@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="modulepreload" href="/sheepshead.js?v=20261202">
-  <link rel="modulepreload" href="/sheepshead-life.js?v=20261202">
+  <link rel="modulepreload" href="/sheepshead-life.js?v=20261203">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
   <link rel="icon" type="image/png" href="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
@@ -1045,9 +1045,9 @@ import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
   occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, orderColor, readThumbCache,
-  photoDeckUrl, pickOne, randomTaxon, randomUnit, richOrderKeys, sampleOrderSpecies, shuffled, sourceAnchor, sourceRankIndex, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, moreSpecies, vernacularNamesUrl,
+  photoDeckUrl, pickOne, randomTaxon, randomUnit, richOrderKeys, sampleTaxonSpecies, shuffled, sourceAnchor, sourceRankIndex, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, moreSpecies, vernacularNamesUrl,
   wikiImage, wikiPageImageThumbs, wikiPageUrl, wikiSearchThumb, wikiSummaryUrl, wikiSummaryUsable
-} from '/sheepshead-life.js?v=20261202';
+} from '/sheepshead-life.js?v=20261203';
 import { retainPhoto, urlsFor } from '/sheepshead-photo-library.js?v=20261202';
 import { createRoom, openTable, playerToken, roomIdFromLocation } from '/sheepshead-net.js?v=20261202';
 
@@ -1247,6 +1247,18 @@ function paintCalledAces() {
 }
 
 let orderGeneration = 0;
+let orderFetch = null;
+
+function beginOrderFetch() {
+  if (orderFetch) orderFetch.abort();
+  orderFetch = typeof AbortController === 'function' ? new AbortController() : null;
+  return orderFetch ? orderFetch.signal : undefined;
+}
+
+function handInProgress() {
+  if (busy) return true;
+  return netMode && phase !== 'lobby' && phase !== 'done';
+}
 
 async function readShippedDeck(orderKey) {
   try {
@@ -1261,18 +1273,12 @@ async function readShippedDeck(orderKey) {
   }
 }
 
-async function speciesFromNetwork(taxonKey, generation, local) {
-  const hasThumb = (name) => Boolean(cachedThumb(name));
-  let sampled = [];
-  try {
-    sampled = await sampleOrderSpecies(taxonKey, 80);
-  } catch (_) {
-    sampled = [];
-  }
+async function photosFromNames(names, generation, signal) {
   if (generation !== orderGeneration) return null;
+  const hasThumb = (name) => Boolean(cachedThumb(name));
   let found = {};
   try {
-    found = await wikiPageImageThumbs(sampled.filter((name) => !hasThumb(name)));
+    found = await wikiPageImageThumbs(names.filter((name) => name && !hasThumb(name)), null, signal);
   } catch (_) {
     found = {};
   }
@@ -1280,10 +1286,35 @@ async function speciesFromNetwork(taxonKey, generation, local) {
   keepThumbs(found);
   const photos = [];
   const seen = new Set();
-  for (const name of sampled) {
+  for (const name of names) {
     if (!name || seen.has(name) || (!hasThumb(name) && !found[name])) continue;
     seen.add(name);
     photos.push(name);
+  }
+  return photos;
+}
+
+async function speciesFromNetwork(taxonKey, generation, local) {
+  const signal = orderFetch ? orderFetch.signal : undefined;
+  const photos = [];
+  const seen = new Set();
+  for (let wave = 0; wave < 2 && photos.length < 24; wave += 1) {
+    if (generation !== orderGeneration) return null;
+    let sampled = [];
+    try {
+      sampled = await sampleTaxonSpecies(taxonKey, { signal });
+    } catch (_) {
+      if (signal && signal.aborted) return null;
+      sampled = [];
+    }
+    if (generation !== orderGeneration) return null;
+    const found = await photosFromNames(sampled, generation, signal);
+    if (found == null) return null;
+    for (const name of found) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      photos.push(name);
+    }
   }
   for (const name of shuffled(local)) {
     if (photos.length >= 32) break;
@@ -1294,9 +1325,22 @@ async function speciesFromNetwork(taxonKey, generation, local) {
   return photos;
 }
 
-function handInProgress() {
-  if (busy) return true;
-  return netMode && phase !== 'lobby' && phase !== 'done';
+function widenGroup(taxonKey, generation, local) {
+  speciesFromNetwork(taxonKey, generation, local).then((photos) => {
+    if (!photos || photos.length < 8 || generation !== orderGeneration || handInProgress()) return;
+    if (!theme || theme.orderKey !== taxonKey) return;
+    const next = assignDeck({
+      key: theme.orderKey,
+      name: theme.orderName,
+      color: theme.color,
+      species: photos
+    }, CODES);
+    next.source = theme.source;
+    useTheme(next);
+    loadPictures();
+    paintCalledAces();
+    render();
+  }).catch(() => {});
 }
 
 async function speciesInGroup(taxonKey, generation) {
@@ -1304,28 +1348,15 @@ async function speciesInGroup(taxonKey, generation) {
   if (generation !== orderGeneration) return null;
   const local = shipped ? shipped.species.filter((name) => shipped.thumbs[name]) : [];
   if (local.length >= 24) {
-    const ready = shuffled(local).slice(0, 32);
-    speciesFromNetwork(taxonKey, generation, local).then((photos) => {
-      if (!photos || !photos.length || generation !== orderGeneration || handInProgress()) return;
-      const next = assignDeck({
-        key: theme.orderKey,
-        name: theme.orderName,
-        color: theme.color,
-        species: photos
-      }, CODES);
-      next.source = theme.source;
-      useTheme(next);
-      loadPictures();
-      paintCalledAces();
-      render();
-    }).catch(() => {});
-    return ready;
+    widenGroup(taxonKey, generation, local);
+    return shuffled(local).slice(0, 32);
   }
   return speciesFromNetwork(taxonKey, generation, local);
 }
 
 async function applyOrder(order) {
   const generation = ++orderGeneration;
+  beginOrderFetch();
   showOrder(order.name);
   const species = await speciesInGroup(order.key, generation);
   if (species == null || generation !== orderGeneration) return;
@@ -1338,7 +1369,7 @@ async function applyOrder(order) {
   loadPictures();
   paintCalledAces();
   render();
-  if (species.length < 32) fillSpecies(order.key, generation);
+  if (species.length < 16) fillSpecies(order.key, generation);
   const openName = document.getElementById('speciesLatin').textContent || '';
   if (!document.getElementById('speciesReader').hidden) paintSource(speciesReady.get(openName));
 }
@@ -1360,6 +1391,7 @@ async function speciesForTaxon(taxon, binomial, generation) {
 
 async function applyTaxon(taxon, source) {
   const generation = ++orderGeneration;
+  beginOrderFetch();
   showOrder(taxon.name);
   const species = await speciesForTaxon(taxon, source && source.binomial, generation);
   if (species == null || generation !== orderGeneration) return;
@@ -1374,7 +1406,7 @@ async function applyTaxon(taxon, source) {
   loadPictures();
   paintCalledAces();
   render();
-  if (taxon.rank !== 'species') fillSpecies(taxon.key, generation);
+  if (taxon.rank !== 'species' && species.length < 16) fillSpecies(taxon.key, generation);
   paintSource(speciesReady.get(source.binomial));
 }
 
@@ -1544,15 +1576,16 @@ function placeSpecies(found) {
 }
 
 async function fillSpecies(orderKey, generation) {
-  let offset = Math.floor(randomUnit() * 40) * 80;
+  const pageSize = 8;
+  let offset = Math.floor(randomUnit() * 40) * pageSize;
   let dry = 0;
   let steps = 0;
   let wrapped = false;
-  while (openCodes().length && steps < 6 && generation === orderGeneration && dry < 3) {
+  while (openCodes().length && steps < 1 && generation === orderGeneration && dry < 2) {
     steps += 1;
     let page;
     try {
-      page = await moreSpecies(orderKey, offset);
+      page = await moreSpecies(orderKey, offset, pageSize);
     } catch (_) {
       return;
     }

@@ -92,11 +92,17 @@ export function assignDeck(order, codes, rng = randomUnit) {
   };
 }
 
-async function gbifSearch(params) {
+function searchSignal(signal) {
+  let timeout;
+  try { timeout = AbortSignal.timeout(8000); } catch (_) { timeout = undefined; }
+  if (signal && timeout && typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
+  return signal || timeout;
+}
+
+async function gbifSearch(params, signal) {
   const query = new URLSearchParams({ datasetKey: BACKBONE, ...params });
-  let signal;
-  try { signal = AbortSignal.timeout(8000); } catch (_) { signal = undefined; }
-  const res = await fetch(`${SEARCH}?${query}`, signal ? { signal } : undefined);
+  const used = searchSignal(signal);
+  const res = await fetch(`${SEARCH}?${query}`, used ? { signal: used } : undefined);
   if (!res.ok) throw new Error(`GBIF ${res.status}`);
   return res.json();
 }
@@ -121,14 +127,15 @@ export function binomialsFromRows(rows, n) {
 
 const PAGE = 80;
 
-async function speciesPage(taxonKey, offset) {
+async function speciesPage(taxonKey, offset, limit = PAGE, signal) {
+  const size = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), PAGE) : PAGE;
   const data = await gbifSearch({
     rank: 'SPECIES',
     status: 'ACCEPTED',
     highertaxonKey: String(taxonKey),
-    limit: String(PAGE),
+    limit: String(size),
     offset: String(offset)
-  });
+  }, signal);
   return data.results || [];
 }
 
@@ -179,10 +186,11 @@ export async function listOrders() {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-export async function moreSpecies(orderKey, offset = 0) {
+export async function moreSpecies(orderKey, offset = 0, limit = PAGE) {
   const start = Number.isFinite(offset) && offset > 0 ? Math.floor(offset) : 0;
-  const rows = await speciesPage(orderKey, start);
-  return { names: binomialsFromRows(rows, PAGE), next: start + PAGE };
+  const size = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), PAGE) : PAGE;
+  const rows = await speciesPage(orderKey, start, size);
+  return { names: binomialsFromRows(rows, size), next: start + size };
 }
 
 export function samplePageOffsets(count, pagesWanted = 4, rng = randomUnit) {
@@ -208,6 +216,43 @@ export async function sampleOrderSpecies(orderKey, n = 32, rng = randomUnit) {
   const offsets = samplePageOffsets(count || WINDOW, 4, rng);
   const chunks = await Promise.all(offsets.map((offset) => speciesPage(orderKey, offset).catch(() => [])));
   return binomialsFromRows(shuffle(chunks.flat(), rng), n);
+}
+
+// Eight pages of four names, spread across the whole accepted list. A kingdom
+// and a genus use the same draw; the pages stay short so the phone is not
+// asked for hundreds of records.
+export const TAXON_SAMPLE_PAGES = 8;
+export const TAXON_SAMPLE_SIZE = 4;
+
+export function taxonSampleOffsets(count, { pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit } = {}) {
+  const size = Math.min(Math.max(Math.floor(pageSize) || 1, 1), 8);
+  const span = Math.min(Math.max(Number(count) || 0, 0), WINDOW);
+  const pageCount = Math.max(1, Math.ceil((span || size) / size));
+  const wanted = Math.min(Math.max(pages, 1), pageCount);
+  return pickOffsets(pageCount, wanted, rng).map((page) => page * size);
+}
+
+export async function sampleTaxonSpecies(taxonKey, { names = 40, pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit, signal } = {}) {
+  const size = Math.min(Math.max(Math.floor(pageSize) || 1, 1), 8);
+  let count = 0;
+  try {
+    const head = await gbifSearch({
+      rank: 'SPECIES',
+      status: 'ACCEPTED',
+      highertaxonKey: String(taxonKey),
+      limit: '0'
+    }, signal);
+    count = Number(head.count) || 0;
+  } catch (err) {
+    if (signal && signal.aborted) throw err;
+    count = 0;
+  }
+  const offsets = taxonSampleOffsets(count || WINDOW, { pages, pageSize: size, rng });
+  const chunks = await Promise.all(offsets.map((offset) => speciesPage(taxonKey, offset, size, signal).catch((err) => {
+    if (signal && signal.aborted) throw err;
+    return [];
+  })));
+  return binomialsFromRows(shuffle(chunks.flat(), rng), names);
 }
 
 export function storedThumb(url) {
@@ -337,7 +382,7 @@ function firstThumb(payload) {
   return '';
 }
 
-export async function wikiPageImageThumbs(names, onChunk) {
+export async function wikiPageImageThumbs(names, onChunk, signal) {
   const found = {};
   const pending = [];
   const seen = new Set();
@@ -351,7 +396,7 @@ export async function wikiPageImageThumbs(names, onChunk) {
   const batches = wikiTitleBatches(pending);
   await Promise.all(batches.map(async (batch) => {
     try {
-      const res = await fetch(wikiThumbRequestUrl(batch));
+      const res = await fetch(wikiThumbRequestUrl(batch), signal ? { signal } : undefined);
       if (!res.ok) return;
       const thumbs = pageImageThumbs(await res.json(), batch);
       if (!Object.keys(thumbs).length) return;
