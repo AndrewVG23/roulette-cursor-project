@@ -593,7 +593,10 @@
       .score-kicker, .score-sub { font-size: 0.52rem; line-height: 1; margin: 0; }
       .trick-card { z-index: 7; }
       .trick-card .card { width: min(24vw, 108px); height: min(34vw, 150px); --pip: 18px; }
-      .trick-card.t0 { top: 72%; pointer-events: none; }
+      .trick-card.t0 {
+        top: calc(100% - var(--you-bottom, 9rem) - 7.4rem);
+        pointer-events: none;
+      }
       .trick-card.t0 .face { pointer-events: none; }
       .trick-card.t1 { left: 18%; top: 40%; }
       .trick-card.t2 { left: 40%; top: 18%; }
