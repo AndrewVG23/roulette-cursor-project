@@ -225,6 +225,7 @@ export function viewFor(room, seat) {
     roomId: room.roomId,
     mySeat: seat == null ? null : seat,
     myHand: mine.map(copyCard),
+    handCounts: room.hands.map((hand) => hand.length),
     myBuried: buried.map(copyCard),
     names: displayNames(room),
     dealer: room.dealer,

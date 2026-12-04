@@ -147,9 +147,10 @@
     .seat {
       position: absolute;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.35rem;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
+      gap: 0.15rem;
       width: 28%;
       max-width: 168px;
       min-height: 3.1rem;
@@ -159,6 +160,29 @@
       border: 1px solid rgba(232,200,120,.18);
       font-size: var(--text-xs);
     }
+    .seat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.35rem;
+      min-width: 0;
+    }
+    .seat-fan {
+      display: flex;
+      align-items: stretch;
+      height: 36px;
+    }
+    .seat-back {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      margin-left: -0.38rem;
+      border-radius: 4px;
+      border: 1px solid #14080c;
+      background: repeating-linear-gradient(45deg, #6e2430, #6e2430 3px, #4a1822 3px, #4a1822 6px);
+      box-shadow: -2px 0 0 rgba(8, 16, 13, 0.9);
+    }
+    .seat-fan .seat-back:first-child { margin-left: 0; }
     .seat.s0 { left: 50%; bottom: 0; transform: translateX(-50%); }
     .seat.s1 { left: 0; top: 34%; }
     .seat.s2 { left: 4%; top: 0; }
@@ -364,8 +388,10 @@
     .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; align-items: center; }
     .actions .card { width: 108px; height: 150px; }
     .hand {
+      --n: 6;
       display: flex;
       flex-wrap: nowrap;
+      align-items: flex-end;
       gap: 0.45rem;
       justify-content: safe center;
       overflow-x: auto;
@@ -376,6 +402,27 @@
       .felt { padding: 0.3rem 0.4rem 0.25rem; gap: 0.25rem; }
       .table { min-height: 0; }
       .seat { width: 27%; min-height: 0; padding: 0.22rem 0.32rem; }
+      .seat-fan { height: 26px; }
+      .seat-back { margin-left: -0.28rem; border-radius: 3px; }
+      .hand {
+        gap: 0;
+        overflow: visible;
+        justify-content: center;
+        align-items: flex-end;
+        padding-bottom: 0.15rem;
+      }
+      .hand .card {
+        --pip: 13px;
+        width: min(104px, calc(100% / (var(--n, 6) * 0.56 + 0.44)));
+        height: auto;
+        aspect-ratio: 118 / 164;
+        margin-left: calc(-0.44 * min(104px, 100% / (var(--n, 6) * 0.56 + 0.44)));
+        border-radius: 8px;
+        flex: 0 0 auto;
+      }
+      .hand .card:first-child { margin-left: 0; }
+      .hand .card:hover,
+      .hand .card:focus-visible { z-index: 3; }
       .seat.s2 { left: 0; }
       .seat.s3 { right: 0; }
       .seat strong { font-size: 0.78rem; }
@@ -555,7 +602,7 @@
       .called-icon { width: 22px; height: 28px; }
       .called-icon b { font-size: 12px; }
       .called-icon i { font-size: 11px; }
-      .card { width: min(46vw, 200px); height: min(64vw, 280px); --pip: 26px; }
+      .card { width: min(34vw, 132px); height: min(47vw, 184px); --pip: 18px; }
       .actions .card { width: min(42vw, 180px); height: min(58vw, 252px); }
       .trick .card { width: 44px; height: 62px; font-size: 0.7rem; border-radius: 6px; }
       .play { font-size: 0.62rem; gap: 0; }
@@ -1087,6 +1134,7 @@ const THEME_KEY = 'sheepshead-life-theme';
 let stake = 5;
 let dealer = 2;
 let hands = [[], [], [], [], []];
+let handCounts = [0, 0, 0, 0, 0];
 let blind = [];
 let blindDown = false;
 let buried = [];
@@ -2006,11 +2054,23 @@ function handLive() {
   return blindDown || leaster || picker != null || taken.some((pile) => pile.length);
 }
 
+function cardsInHand(seat) {
+  if (netMode && handCounts.length === 5) return handCounts[seat] || 0;
+  return (hands[seat] || []).length;
+}
+
+function seatFan(seat) {
+  if (seat === mySeat) return '';
+  const count = cardsInHand(seat);
+  if (!count) return '';
+  return `<div class="seat-fan" aria-hidden="true">${'<i class="seat-back"></i>'.repeat(count)}</div>`;
+}
+
 function seatMarkup(seat) {
   const live = handLive();
   const points = live ? `<b class="seat-pts">${shownPoints(seat)}</b>` : '';
   const tags = seatTags(seat) || (live ? '' : 'waiting');
-  return `<div class="seat-name"><strong>${escapeText(seatLabel(seat))}</strong><span class="seat-tags">${tags}</span></div>${points}`;
+  return `<div class="seat-head"><div class="seat-name"><strong>${escapeText(seatLabel(seat))}</strong><span class="seat-tags">${tags}</span></div>${points}</div>${seatFan(seat)}`;
 }
 
 function scoreMarkup() {
@@ -2070,6 +2130,7 @@ function render() {
   statusEl.textContent = note;
   tipTextEl.textContent = tip;
   const yours = S.sortHand(mySeat == null ? [] : (hands[mySeat] || []));
+  handEl.style.setProperty('--n', String(Math.max(yours.length, 1)));
   const led = trick[0] && trick[0].card;
   const choosingPlay = netMode ? phase === 'play' && toAct === mySeat : Boolean(waiter && waiter.kind === 'play');
   const keep = !alone && calledAce && mySeat === picker ? calledAce : null;
@@ -3412,6 +3473,9 @@ function applyNetState(view) {
   myBuried = Array.isArray(view.myBuried) ? view.myBuried : [];
   if (Array.isArray(view.names) && view.names.length === 5) NAMES = view.names.slice();
   hands = [[], [], [], [], []];
+  handCounts = Array.isArray(view.handCounts) && view.handCounts.length === 5
+    ? view.handCounts.slice()
+    : [0, 0, 0, 0, 0];
   if (mySeat != null) hands[mySeat] = Array.isArray(view.myHand) ? view.myHand : [];
   if (phase !== 'bury') buryPick = new Set();
   coachNet();
