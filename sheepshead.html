@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="preconnect" href="https://api.gbif.org" crossorigin>
-  <link rel="modulepreload" href="/sheepshead.js?v=20261202">
+  <link rel="modulepreload" href="/sheepshead.js?v=20261203">
   <link rel="modulepreload" href="/sheepshead-life.js?v=20261205">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
@@ -1006,7 +1006,7 @@
   <details class="rules" id="rules">
     <summary>How the hand pays</summary>
     <p>Five players, 32 cards. Queens, jacks, and diamonds are all the same suit, called trump. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven. In clubs, spades, or hearts, the ace beats the ten, and the ten beats the king. Play a card of the suit that was led. A queen or a jack is never a club, a spade, or a heart.</p>
-    <p>Someone can pick up the two face-down cards. They set two cards aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold. The player with that ace scores with them. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
+    <p>Someone can pick up the two face-down cards. They set two cards aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have a card of. The player with that ace scores with them. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
     <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the player with the fewest points who took at least one trick wins the stake from each other player.</p>
   </details>
 </div>
@@ -1041,7 +1041,7 @@
   </article>
 </div>
 <script type="module">
-import * as S from '/sheepshead.js?v=20261202';
+import * as S from '/sheepshead.js?v=20261203';
 import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
@@ -2072,7 +2072,8 @@ function render() {
   const yours = S.sortHand(mySeat == null ? [] : (hands[mySeat] || []));
   const led = trick[0] && trick[0].card;
   const choosingPlay = netMode ? phase === 'play' && toAct === mySeat : Boolean(waiter && waiter.kind === 'play');
-  const legal = choosingPlay ? S.legalPlays(yours, led) : yours;
+  const keep = !alone && calledAce && mySeat === picker ? calledAce : null;
+  const legal = choosingPlay ? S.legalPlays(yours, led, keep) : yours;
   const legalCodes = new Set(legal.map(S.cardCode));
   handEl.classList.toggle('is-turn', choosingPlay);
   handEl.innerHTML = yours.map((card) => {
@@ -2763,7 +2764,8 @@ function selectLocalCard(act, code, ace) {
   } else if (waiter.kind === 'call' && act === 'ace') answer({ alone: false, ace });
   else if (waiter.kind === 'play' && act === 'card') {
     const card = S.cardFromCode(code);
-    const legal = S.legalPlays(hands[YOU], trick[0] && trick[0].card);
+    const keep = !alone && calledAce && YOU === picker ? calledAce : null;
+    const legal = S.legalPlays(hands[YOU], trick[0] && trick[0].card, keep);
     if (legal.some((item) => S.cardCode(item) === code)) answer(card);
   }
 }
@@ -2778,7 +2780,8 @@ function selectNetCard(act, code, ace) {
   } else if (act === 'ace' && phase === 'call' && toAct === mySeat) {
     netSend({ type: 'call', alone: false, ace });
   } else if (act === 'card' && phase === 'play' && toAct === mySeat) {
-    const legal = S.legalPlays(hands[mySeat] || [], trick[0] && trick[0].card);
+    const keep = !alone && calledAce && mySeat === picker ? calledAce : null;
+    const legal = S.legalPlays(hands[mySeat] || [], trick[0] && trick[0].card, keep);
     if (legal.some((item) => S.cardCode(item) === code)) netSend({ type: 'play', code });
   }
 }
@@ -2918,13 +2921,7 @@ function holdsAce(cards, suit) {
 }
 
 function callForSeat(seat) {
-  const call = S.chooseCall(hands[seat]);
-  if (call.alone) return call;
-  const buriedAce = buried.some((card) => card.rank === 'A' && card.suit === call.ace);
-  if (!buriedAce) return call;
-  const held = new Set(S.failAcesHeld(hands[seat].concat(buried)));
-  const open = ['c', 's', 'h'].filter((suit) => !held.has(suit));
-  return open.length ? { alone: false, ace: open[0] } : { alone: true, ace: null };
+  return S.chooseCall(hands[seat], buried);
 }
 
 function removeCard(seat, card) {
@@ -2941,7 +2938,7 @@ async function bidAround() {
         ? 'Your turn. Pick up the two face-down cards, or pass.'
         : `${NAMES[seat]} may pick up the two face-down cards, or pass.`,
       seat === YOU
-        ? 'Pick up when you have several trump cards. You set two aside, name an ace you do not hold, and try to reach 61 with that player. Pass if the hand is thin.'
+        ? 'Pick up when you have several trump cards. You set two aside, name an ace you do not hold in a suit you still have, and try to reach 61 with that player. Pass if the hand is thin.'
         : 'Only one player can pick up those two cards. They name a partner, and that side needs 61.'
     );
     render();
@@ -2973,8 +2970,8 @@ async function humanBury() {
 }
 
 async function humanCall() {
-  const held = new Set(S.failAcesHeld(hands[YOU].concat(buried)));
-  const buttons = ['c', 's', 'h'].filter((suit) => !held.has(suit)).map((suit) => {
+  const callable = S.callableAces(hands[YOU], buried);
+  const buttons = callable.map((suit) => {
     const card = { rank: 'A', suit };
     const name = theme.assign[S.cardCode(card)] || '';
     const red = suit === 'h';
@@ -2985,12 +2982,12 @@ async function humanCall() {
   buttons.push('<button class="btn primary" type="button" data-act="alone">No partner</button>');
   toAct = YOU;
   coach(
-    held.size === 3
-      ? 'You already have the ace of clubs, spades, and hearts. Play with no partner.'
-      : 'Name an ace of clubs, spades, or hearts you do not have. That player scores with you. Or play with no partner.',
-    held.size === 3
-      ? 'Press No partner. You need 61 by yourself. If you get there, each other player pays you. If you fall short, you pay each of them.'
-      : 'Press an ace you do not hold. That player scores with you. No partner means you need 61 alone. Making it pays more, and missing it costs more.'
+    callable.length
+      ? 'Name an ace of clubs, spades, or hearts you do not have, in a suit you still hold. That player scores with you. Or play with no partner.'
+      : 'You have no club, spade, or heart left to call. Play with no partner.',
+    callable.length
+      ? 'Press an ace of a suit still in your hand. You keep one card of that suit until it is led. No partner means you need 61 alone.'
+      : 'Press No partner. You need 61 by yourself. If you get there, each other player pays you. If you fall short, you pay each of them.'
   );
   setActions(buttons.join(''));
   return ask('call');
@@ -3063,7 +3060,7 @@ async function playTrick(leader) {
       );
       render();
       await sleep(380);
-      const ctx = { seat, picker, partner: aceSeen ? partner : null };
+      const ctx = { seat, picker, partner: aceSeen ? partner : null, calledAce: alone ? null : calledAce };
       card = leaster
         ? S.chooseLeasterPlay(hands[seat], trick)
         : S.choosePlay(hands[seat], trick, ctx);
@@ -3288,8 +3285,8 @@ function paintNetActions() {
     return;
   }
   if (phase === 'call' && toAct === mySeat) {
-    const held = new Set(S.failAcesHeld((hands[mySeat] || []).concat(myBuried)));
-    const buttons = ['c', 's', 'h'].filter((suit) => !held.has(suit)).map((suit) => {
+    const callable = S.callableAces(hands[mySeat] || [], myBuried);
+    const buttons = callable.map((suit) => {
       const card = { rank: 'A', suit };
       const name = theme.assign[S.cardCode(card)] || '';
       const red = suit === 'h';
@@ -3338,7 +3335,7 @@ function coachNet() {
         ? 'Your turn. Pick up the two face-down cards, or pass.'
         : `${NAMES[toAct]} may pick up the two face-down cards, or pass.`,
       toAct === mySeat
-        ? 'Pick up when you have several trump cards. You set two aside, name an ace you do not hold, and try to reach 61 with that player. Pass if the hand is thin.'
+        ? 'Pick up when you have several trump cards. You set two aside, name an ace you do not hold in a suit you still have, and try to reach 61 with that player. Pass if the hand is thin.'
         : 'Only one player can pick up those two cards. They name a partner, and that side needs 61.'
     );
     return;
@@ -3363,10 +3360,10 @@ function coachNet() {
           : 'Name an ace of clubs, spades, or hearts you do not have. That player scores with you. Or play with no partner.',
         held.size === 3
           ? 'Press No partner. You need 61 by yourself. If you get there, each other player pays you. If you fall short, you pay each of them.'
-          : 'Press an ace you do not hold. That player scores with you. No partner means you need 61 alone. Making it pays more, and missing it costs more.'
+          : 'Press an ace of a suit still in your hand. That player scores with you. No partner means you need 61 alone.'
       );
     } else {
-      coach(`${NAMES[toAct]} is naming a partner, or playing alone.`, 'The named ace is an ace of clubs, spades, or hearts they do not hold.');
+      coach(`${NAMES[toAct]} is naming a partner, or playing alone.`, 'The named ace is an ace of clubs, spades, or hearts they do not hold, in a suit they still have.');
     }
     return;
   }

@@ -79,11 +79,19 @@ export function deal(dealer, rng = Math.random) {
   return { hands, blind };
 }
 
-export function legalPlays(hand, led) {
-  if (!led) return hand.slice();
-  const key = suitKey(led);
-  const matching = hand.filter((card) => suitKey(card) === key);
-  return matching.length ? matching : hand.slice();
+export function legalPlays(hand, led, keepSuit) {
+  const plays = !led
+    ? hand.slice()
+    : (() => {
+        const key = suitKey(led);
+        const matching = hand.filter((card) => suitKey(card) === key);
+        return matching.length ? matching : hand.slice();
+      })();
+  if (!keepSuit) return plays;
+  const remaining = hand.filter((card) => suitKey(card) === keepSuit).length;
+  if (remaining !== 1) return plays;
+  const saved = plays.filter((card) => suitKey(card) !== keepSuit);
+  return saved.length ? saved : plays;
 }
 
 export function trickWinner(trick) {
@@ -135,7 +143,7 @@ export function failAcesHeld(hand) {
 
 export function callableAces(hand, buried = []) {
   const held = new Set(failAcesHeld(hand.concat(buried)));
-  return FAIL_SUITS.filter((suit) => !held.has(suit));
+  return FAIL_SUITS.filter((suit) => !held.has(suit) && hand.some((card) => suitKey(card) === suit));
 }
 
 export function legalCall(hand, buried, alone, ace) {
@@ -173,7 +181,8 @@ function friendWinning(winSeat, seat, ctx) {
 }
 
 export function choosePlay(hand, trick, ctx) {
-  const legal = legalPlays(hand, trick[0] && trick[0].card);
+  const keep = ctx && ctx.seat === ctx.picker && ctx.calledAce ? ctx.calledAce : null;
+  const legal = legalPlays(hand, trick[0] && trick[0].card, keep);
   if (!trick.length) {
     const trump = legal.filter(isTrump);
     const onMakers = ctx.seat === ctx.picker || (ctx.partner != null && ctx.seat === ctx.partner);

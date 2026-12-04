@@ -111,7 +111,9 @@ test('the room rejects an illegal call and still hides every other hand', () => 
   assert.throws(() => applyAction(room, 0, { type: 'call', alone: false, ace: 'd' }), /clubs, spades, or hearts/);
   assert.throws(() => applyAction(room, 0, { type: 'call', alone: false, ace: 'c' }), /do not hold/);
   assert.throws(() => applyAction(room, 0, { type: 'call', alone: false, ace: 's' }), /do not hold/);
+  assert.throws(() => applyAction(room, 0, { type: 'call', alone: false, ace: 'h' }), /suit you still have/);
   assert.equal(room.phase, 'call');
+  room.hands[0] = ['AC', '7H', '8D', '9D', 'KD', 'QD'].map(cardFromCode);
   assert.equal(room.calledAce, null);
   assert.equal(room.partner, null);
   assert.equal(room.alone, false);
@@ -126,8 +128,8 @@ test('the room rejects an illegal call and still hides every other hand', () => 
   assert.equal(host.myHand.length, 6);
   assert.equal(other.myHand.length, 6);
   assert.equal(host.myHand.some((card) => card.rank === 'A' && card.suit === 'h'), false);
+  assert.equal(host.myHand.some((card) => card.suit === 'h' && card.rank !== 'A'), true);
   assert.equal(other.myHand.some((card) => card.rank === 'A' && card.suit === 'c'), false);
-  assert.equal(JSON.stringify(host.myHand).includes('"suit":"h"'), false);
 
   const forced = roomWith(1);
   forced.picker = 3;

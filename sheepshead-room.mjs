@@ -302,7 +302,7 @@ function callAce(room, seat, alone, ace) {
   if (!decision) {
     throw new RoomError(
       ace === 'c' || ace === 's' || ace === 'h'
-        ? 'Call an ace you do not hold.'
+        ? 'Call an ace you do not hold, in a suit you still have.'
         : 'Call an ace of clubs, spades, or hearts.'
     );
   }
@@ -318,7 +318,8 @@ function playCard(room, seat, code) {
   const card = room.hands[seat].find((item) => cardCode(item) === code);
   if (!card) throw new RoomError('That card is not in your hand.');
   const led = room.trick[0] && room.trick[0].card;
-  const legal = legalPlays(room.hands[seat], led);
+  const keep = !room.alone && room.calledAce && seat === room.picker ? room.calledAce : null;
+  const legal = legalPlays(room.hands[seat], led, keep);
   if (!legal.some((item) => cardCode(item) === code)) throw new RoomError('Follow the suit that was led.');
   room.hands[seat] = room.hands[seat].filter((item) => cardCode(item) !== code);
   room.trick.push({ seat, card });
@@ -479,7 +480,8 @@ export function stepAi(room, now = Date.now()) {
       : choosePlay(room.hands[seat], room.trick, {
         seat,
         picker: room.picker,
-        partner: room.aceSeen ? room.partner : null
+        partner: room.aceSeen ? room.partner : null,
+        calledAce: room.alone ? null : room.calledAce
       });
     applyAction(room, seat, { type: 'play', code: cardCode(card) });
     return true;

@@ -116,6 +116,19 @@ test('only a fail ace outside the hand and the bury can be called', () => {
   assert.deepEqual(legalCall(hand, [c('AC'), c('AS'), c('AH')], true, 'h'), { alone: true, ace: null });
 });
 
+test('the picker calls a suit they still hold and keeps one card of it', () => {
+  const hand = [c('9S'), c('KS'), c('AD'), c('10D'), c('KD'), c('7D')];
+  assert.deepEqual(chooseCall(hand), { alone: false, ace: 's' });
+  assert.equal(legalCall(hand, [], false, 'c'), null);
+  assert.equal(legalCall(hand, [], false, 'h'), null);
+  assert.deepEqual(chooseCall([c('7D'), c('8D'), c('9D'), c('KD'), c('10D'), c('AD')]), { alone: true, ace: null });
+
+  const picker = [c('7C'), c('8S'), c('QC'), c('7D')];
+  assert.equal(legalPlays(picker, null, 'c').map(cardCode).includes('7C'), false);
+  assert.equal(legalPlays(picker, c('9H'), 'c').map(cardCode).includes('7C'), false);
+  assert.deepEqual(legalPlays(picker, c('9C'), 'c').map(cardCode), ['7C']);
+});
+
 test('the called ace is played by the ordinary follow-suit rule', () => {
   const hand = [c('AH'), c('KH'), c('QC'), c('7D')];
   assert.deepEqual(legalPlays(hand, c('9H')).map(cardCode).sort(), ['AH', 'KH']);
