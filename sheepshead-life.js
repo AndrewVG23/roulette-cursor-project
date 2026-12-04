@@ -127,7 +127,7 @@ export function binomialsFromRows(rows, n) {
 
 const PAGE = 80;
 
-async function speciesPage(taxonKey, offset, limit = PAGE, signal) {
+async function speciesSearch(taxonKey, offset, limit, signal) {
   const size = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), PAGE) : PAGE;
   const data = await gbifSearch({
     rank: 'SPECIES',
@@ -136,7 +136,15 @@ async function speciesPage(taxonKey, offset, limit = PAGE, signal) {
     limit: String(size),
     offset: String(offset)
   }, signal);
-  return data.results || [];
+  return {
+    rows: data.results || [],
+    count: Number(data.count) || 0
+  };
+}
+
+async function speciesPage(taxonKey, offset, limit = PAGE, signal) {
+  const page = await speciesSearch(taxonKey, offset, limit, signal);
+  return page.rows;
 }
 
 const PLAYABLE_KINGDOMS = new Set(['Animalia', 'Plantae']);
@@ -220,7 +228,8 @@ export async function sampleOrderSpecies(orderKey, n = 32, rng = randomUnit) {
 
 // Eight pages of four names, spread across the whole accepted list. A kingdom
 // and a genus use the same draw; the pages stay short so the phone is not
-// asked for hundreds of records.
+// asked for hundreds of records. Each page already carries the list length,
+// so the draw does not spend a round trip asking for the count first.
 export const TAXON_SAMPLE_PAGES = 8;
 export const TAXON_SAMPLE_SIZE = 4;
 
@@ -261,23 +270,93 @@ export function taxonSampleOffsets(count, options) {
   return nextTaxonOffsets(count, null, options);
 }
 
-export async function sampleTaxonSpecies(taxonKey, { names = 40, pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit, signal, count = null, used = null, taken = null } = {}) {
+function combinedSignal(parent, local) {
+  if (parent && local && typeof AbortSignal.any === 'function') return AbortSignal.any([parent, local]);
+  return parent || local;
+}
+
+export async function sampleTaxonSpecies(taxonKey, { names = 40, pages = TAXON_SAMPLE_PAGES, pageSize = TAXON_SAMPLE_SIZE, rng = randomUnit, signal, count = null, used = null, taken = null, onPage = null } = {}) {
   const size = Math.min(Math.max(Math.floor(pageSize) || 1, 1), 8);
-  let known = Number.isFinite(count) && count > 0 ? count : 0;
-  if (!known) {
-    try {
-      const head = await gbifSearch({
-        rank: 'SPECIES',
-        status: 'ACCEPTED',
-        highertaxonKey: String(taxonKey),
-        limit: '0'
-      }, signal);
-      known = Number(head.count) || 0;
-    } catch (err) {
-      if (signal && signal.aborted) throw err;
-      known = 0;
+  const known = Number.isFinite(count) && count > 0 ? count : 0;
+  const seen = new Set();
+  const delivered = [];
+  const accepted = [];
+  let learned = 0;
+  let buffer = [];
+  let firstJobs = [];
+  let corrective = null;
+  let filling = false;
+
+  const emit = (rows) => {
+    const fresh = [];
+    for (const name of binomialsFromRows(rows, size)) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      fresh.push(name);
+      delivered.push(name);
     }
+    if (fresh.length && typeof onPage === 'function') onPage(fresh.slice());
+  };
+
+  const consider = (page) => {
+    if (!page || page.aborted) return;
+    const total = known || learned;
+    if (!total) {
+      buffer.push(page);
+      return;
+    }
+    if (page.offset >= total || accepted.includes(page.offset)) return;
+    accepted.push(page.offset);
+    emit(page.rows);
+  };
+
+  const learn = (total) => {
+    if (known || learned || !total || filling) return;
+    learned = total;
+    const waiting = buffer.splice(0);
+    if (total >= WINDOW) {
+      for (const page of waiting) consider(page);
+      return;
+    }
+    for (const job of firstJobs) {
+      if (job.offset >= total) job.abort();
+    }
+    for (const page of waiting) consider(page);
+    const reserved = new Set(used instanceof Set ? used : Array.isArray(used) ? used : []);
+    for (const job of firstJobs) {
+      if (job.offset < total) reserved.add(job.offset / size);
+    }
+    const missed = firstJobs.filter((job) => job.offset >= total).length;
+    const more = nextTaxonOffsets(total, reserved, { pages: missed, pageSize: size, rng });
+    if (!more.length) return;
+    filling = true;
+    corrective = pull(more);
+  };
+
+  const requestPage = (offset) => {
+    const stop = typeof AbortController === 'function' ? new AbortController() : null;
+    const usedSignal = combinedSignal(signal, stop ? stop.signal : undefined);
+    const job = speciesSearch(taxonKey, offset, size, usedSignal).then((page) => ({
+      offset,
+      rows: page.rows,
+      count: page.count,
+      aborted: false
+    })).catch((err) => {
+      if (signal && signal.aborted) throw err;
+      return { offset, rows: [], count: 0, aborted: Boolean(stop && stop.signal.aborted) };
+    });
+    return { offset, abort: stop ? () => stop.abort() : () => {}, job };
+  };
+
+  async function pull(offsets) {
+    const jobs = offsets.map(requestPage);
+    await Promise.all(jobs.map(async (job) => {
+      const page = await job.job;
+      if (page.count) learn(page.count);
+      consider(page);
+    }));
   }
+
   const offsets = nextTaxonOffsets(known || WINDOW, used, { pages, pageSize: size, rng });
   if (!offsets.length) {
     if (taken) {
@@ -286,15 +365,18 @@ export async function sampleTaxonSpecies(taxonKey, { names = 40, pages = TAXON_S
     }
     return [];
   }
-  const chunks = await Promise.all(offsets.map((offset) => speciesPage(taxonKey, offset, size, signal).catch((err) => {
-    if (signal && signal.aborted) throw err;
-    return [];
-  })));
+  firstJobs = offsets.map(requestPage);
+  await Promise.all(firstJobs.map(async (job) => {
+    const page = await job.job;
+    if (page.count) learn(page.count);
+    consider(page);
+  }));
+  if (corrective) await corrective;
   if (taken) {
-    taken.count = known;
-    taken.pages = offsets.map((offset) => offset / size);
+    taken.count = known || learned || 0;
+    taken.pages = accepted.map((offset) => offset / size);
   }
-  return binomialsFromRows(shuffle(chunks.flat(), rng), names);
+  return shuffle(delivered, rng).slice(0, names);
 }
 
 export function storedThumb(url) {

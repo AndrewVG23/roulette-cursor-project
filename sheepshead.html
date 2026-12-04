@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="preconnect" href="https://api.gbif.org" crossorigin>
   <link rel="modulepreload" href="/sheepshead.js?v=20261202">
-  <link rel="modulepreload" href="/sheepshead-life.js?v=20261204">
+  <link rel="modulepreload" href="/sheepshead-life.js?v=20261205">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
   <link rel="icon" type="image/png" href="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
@@ -1046,9 +1046,9 @@ import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
   occurrenceCountUrl, occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, orderColor, readThumbCache,
-  photoDeckUrl, pickOne, randomTaxon, randomUnit, richOrderKeys, sampleTaxonSpecies, shuffled, sourceAnchor, sourceRankIndex, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, moreSpecies, vernacularNamesUrl,
+  photoDeckUrl, pickOne, randomTaxon, randomUnit, richOrderKeys, sampleTaxonSpecies, shuffled, sourceAnchor, sourceRankIndex, speciesFromDeck, speciesKeyFromMatch, speciesKeyFromSearch, storedThumb, vernacularNamesUrl,
   wikiImage, wikiPageImageThumbs, wikiPageUrl, wikiSearchThumb, wikiSummaryUrl, wikiSummaryUsable
-} from '/sheepshead-life.js?v=20261204';
+} from '/sheepshead-life.js?v=20261205';
 import { retainPhoto, urlsFor } from '/sheepshead-photo-library.js?v=20261202';
 import { createRoom, openTable, playerToken, roomIdFromLocation } from '/sheepshead-net.js?v=20261202';
 
@@ -1316,60 +1316,121 @@ async function photosFromNames(names, generation, signal) {
   return photos;
 }
 
-async function speciesFromNetwork(taxonKey, generation, local) {
+async function speciesFromNetwork(taxonKey, generation, local, publish) {
   const signal = orderFetch ? orderFetch.signal : undefined;
   const walk = speciesWalk(taxonKey);
   const photos = [];
   const seen = new Set();
+  const queued = new Set();
+  let pendingNames = [];
+  let wikiTimer = null;
+  let wikiChain = Promise.resolve();
   let restarted = false;
-  for (let wave = 0; wave < 3 && ((wave < 2 && photos.length < 24) || (wave === 2 && photos.length < 8)); wave += 1) {
-    if (generation !== orderGeneration) return null;
-    const taken = {};
-    let sampled = [];
-    try {
-      sampled = await sampleTaxonSpecies(taxonKey, {
-        signal,
-        count: walk.count || null,
-        used: walk.used,
-        taken
-      });
-    } catch (_) {
-      if (signal && signal.aborted) return null;
-      sampled = [];
-    }
-    if (generation !== orderGeneration) return null;
-    if (taken.count) walk.count = taken.count;
-    if (taken.pages && taken.pages.length) {
-      for (const page of taken.pages) walk.used.add(page);
-    } else if (Array.isArray(taken.pages) && !taken.pages.length && photos.length === 0 && !restarted) {
-      walk.used.clear();
-      walk.seen.clear();
-      restarted = true;
-      wave -= 1;
-      continue;
-    } else if (Array.isArray(taken.pages) && !taken.pages.length) {
-      break;
-    }
-    const fresh = sampled.filter((name) => name && !walk.seen.has(name) && !seen.has(name));
-    const found = await photosFromNames(fresh, generation, signal);
-    if (found == null) return null;
-    for (const name of found) {
-      if (seen.has(name)) continue;
+
+  const addFound = (list) => {
+    const fresh = [];
+    for (const name of list) {
+      if (!name || seen.has(name) || walk.seen.has(name)) continue;
       seen.add(name);
       photos.push(name);
+      fresh.push(name);
+    }
+    if (!fresh.length || generation !== orderGeneration) return;
+    rememberShown(taxonKey, fresh);
+    if (publish) publish(fresh);
+  };
+
+  const flushWiki = () => {
+    if (wikiTimer) {
+      clearTimeout(wikiTimer);
+      wikiTimer = null;
+    }
+    const batch = pendingNames.splice(0);
+    if (!batch.length) return;
+    const run = wikiChain.then(async () => {
+      const found = await photosFromNames(batch, generation, signal);
+      if (found) addFound(found);
+    });
+    wikiChain = run.then(() => {}, () => {});
+  };
+
+  const enqueue = (names) => {
+    if (generation !== orderGeneration) return;
+    for (const name of names) {
+      if (!name || queued.has(name) || walk.seen.has(name) || seen.has(name)) continue;
+      queued.add(name);
+      pendingNames.push(name);
+    }
+    if (!pendingNames.length || wikiTimer) return;
+    wikiTimer = setTimeout(flushWiki, 40);
+  };
+
+  const finishWiki = async () => {
+    flushWiki();
+    await wikiChain;
+  };
+
+  try {
+    for (let wave = 0; wave < 3 && ((wave < 2 && photos.length < 24) || (wave === 2 && photos.length < 8)); wave += 1) {
+      if (generation !== orderGeneration) return null;
+      const taken = {};
+      try {
+        await sampleTaxonSpecies(taxonKey, {
+          signal,
+          count: walk.count || null,
+          used: walk.used,
+          taken,
+          onPage: enqueue
+        });
+      } catch (_) {
+        if (wikiTimer) {
+          clearTimeout(wikiTimer);
+          wikiTimer = null;
+        }
+        if (signal && signal.aborted) return null;
+      }
+      if (generation !== orderGeneration) return null;
+      if (taken.count) walk.count = taken.count;
+      if (taken.pages && taken.pages.length) {
+        for (const page of taken.pages) walk.used.add(page);
+      } else if (Array.isArray(taken.pages) && !taken.pages.length && photos.length === 0 && !restarted) {
+        walk.used.clear();
+        walk.seen.clear();
+        queued.clear();
+        pendingNames = [];
+        if (wikiTimer) {
+          clearTimeout(wikiTimer);
+          wikiTimer = null;
+        }
+        restarted = true;
+        wave -= 1;
+        continue;
+      } else if (Array.isArray(taken.pages) && !taken.pages.length) {
+        break;
+      }
+      await finishWiki();
+      if (generation !== orderGeneration) return null;
+    }
+  } finally {
+    if (wikiTimer) {
+      clearTimeout(wikiTimer);
+      wikiTimer = null;
     }
   }
-  for (const name of shuffled(local)) {
-    if (photos.length >= 32) break;
-    if (!name || seen.has(name) || walk.seen.has(name)) continue;
-    seen.add(name);
-    photos.push(name);
+
+  if (photos.length < 32) {
+    const extras = [];
+    for (const name of shuffled(local)) {
+      if (photos.length + extras.length >= 32) break;
+      if (!name || seen.has(name) || walk.seen.has(name)) continue;
+      extras.push(name);
+    }
+    addFound(extras);
   }
-  rememberShown(taxonKey, photos);
   return photos;
 }
 
-async function speciesInGroup(taxonKey, generation) {
+async function speciesInGroup(taxonKey, generation, publish) {
   const walk = speciesWalk(taxonKey);
   const shipped = await readShippedDeck(taxonKey);
   if (generation !== orderGeneration) return null;
@@ -1378,30 +1439,60 @@ async function speciesInGroup(taxonKey, generation) {
     walk.started = true;
     const ready = shuffled(local).slice(0, 32);
     rememberShown(taxonKey, ready);
+    if (publish) publish(ready);
     return ready;
   }
   walk.started = true;
-  return speciesFromNetwork(taxonKey, generation, local);
+  return speciesFromNetwork(taxonKey, generation, local, publish);
+}
+
+async function presentGroup(key, name, source, generation, load) {
+  let painted = false;
+  const species = await load((names) => {
+    if (generation !== orderGeneration || !names || !names.length) return;
+    if (!painted) {
+      painted = true;
+      const next = assignDeck({
+        key,
+        name,
+        color: orderColor(name),
+        species: names
+      }, CODES);
+      if (source) next.source = source;
+      useTheme(next);
+      loadPictures();
+      paintCalledAces();
+      render();
+      if (source) paintSource(speciesReady.get(source.binomial));
+      return;
+    }
+    adoptSpecies(names);
+    loadPictures();
+    render();
+  });
+  if (species == null || generation !== orderGeneration) return;
+  if (!painted) {
+    const next = assignDeck({
+      key,
+      name,
+      color: orderColor(name),
+      species: species || []
+    }, CODES);
+    if (source) next.source = source;
+    useTheme(next);
+    loadPictures();
+    paintCalledAces();
+    render();
+  }
+  const openName = source ? source.binomial : (document.getElementById('speciesLatin').textContent || '');
+  if (!document.getElementById('speciesReader').hidden) paintSource(speciesReady.get(openName));
 }
 
 async function applyOrder(order) {
   const generation = ++orderGeneration;
   beginOrderFetch();
   showOrder(order.name);
-  const species = await speciesInGroup(order.key, generation);
-  if (species == null || generation !== orderGeneration) return;
-  useTheme(assignDeck({
-    key: order.key,
-    name: order.name,
-    color: orderColor(order.name),
-    species
-  }, CODES));
-  loadPictures();
-  paintCalledAces();
-  render();
-  if (species.length < 16) fillSpecies(order.key, generation);
-  const openName = document.getElementById('speciesLatin').textContent || '';
-  if (!document.getElementById('speciesReader').hidden) paintSource(speciesReady.get(openName));
+  await presentGroup(order.key, order.name, null, generation, (publish) => speciesInGroup(order.key, generation, publish));
 }
 
 const RANK_TITLE = {
@@ -1414,30 +1505,20 @@ const RANK_TITLE = {
   species: 'Species'
 };
 
-async function speciesForTaxon(taxon, binomial, generation) {
-  if (taxon.rank === 'species') return binomial ? [binomial] : [];
-  return speciesInGroup(taxon.key, generation);
+async function speciesForTaxon(taxon, binomial, generation, publish) {
+  if (taxon.rank === 'species') {
+    const names = binomial ? [binomial] : [];
+    if (publish && names.length) publish(names);
+    return names;
+  }
+  return speciesInGroup(taxon.key, generation, publish);
 }
 
 async function applyTaxon(taxon, source) {
   const generation = ++orderGeneration;
   beginOrderFetch();
   showOrder(taxon.name);
-  const species = await speciesForTaxon(taxon, source && source.binomial, generation);
-  if (species == null || generation !== orderGeneration) return;
-  const next = assignDeck({
-    key: taxon.key,
-    name: taxon.name,
-    color: orderColor(taxon.name),
-    species
-  }, CODES);
-  next.source = source;
-  useTheme(next);
-  loadPictures();
-  paintCalledAces();
-  render();
-  if (taxon.rank !== 'species' && species.length < 16) fillSpecies(taxon.key, generation);
-  paintSource(speciesReady.get(source.binomial));
+  await presentGroup(taxon.key, taxon.name, source, generation, (publish) => speciesForTaxon(taxon, source && source.binomial, generation, publish));
 }
 
 function paintSource(record) {
@@ -1601,61 +1682,6 @@ function adoptSpecies(names) {
   if (added) saveTheme();
 }
 
-function placeSpecies(found) {
-  let placed = false;
-  for (const [name, url] of Object.entries(found || {})) {
-    if (!name || !storedThumb(url) || Object.values(theme.assign).includes(name)) continue;
-    const code = openCodes()[0];
-    if (!code) break;
-    theme.assign[code] = name;
-    images[name] = url;
-    placed = true;
-    primePhoto(name);
-  }
-  if (placed) saveTheme();
-}
-
-async function fillSpecies(orderKey, generation) {
-  const pageSize = 8;
-  let offset = Math.floor(randomUnit() * 40) * pageSize;
-  let dry = 0;
-  let steps = 0;
-  let wrapped = false;
-  while (openCodes().length && steps < 1 && generation === orderGeneration && dry < 2) {
-    steps += 1;
-    let page;
-    try {
-      page = await moreSpecies(orderKey, offset, pageSize);
-    } catch (_) {
-      return;
-    }
-    if (generation !== orderGeneration) return;
-    if (!page.names.length) {
-      if (wrapped || offset === 0) return;
-      wrapped = true;
-      offset = 0;
-      continue;
-    }
-    offset = page.next;
-    const known = new Set(Object.values(theme.assign).filter(Boolean));
-    const fresh = page.names.filter((name) => !known.has(name));
-    if (!fresh.length) {
-      dry += 1;
-      continue;
-    }
-    let found = {};
-    try {
-      found = await wikiPageImageThumbs(fresh, (chunk) => {
-        if (generation === orderGeneration) placeSpecies(chunk);
-      });
-    } catch (_) {
-      found = {};
-    }
-    if (generation !== orderGeneration) return;
-    placeSpecies(found);
-    dry = Object.keys(found).length ? 0 : dry + 1;
-  }
-}
 
 function primePhoto(name) {
   const url = images[name];

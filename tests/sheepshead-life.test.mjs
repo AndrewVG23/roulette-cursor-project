@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   assignDeck, binomialsFromRows, cleanExtract, commonNameFromTitle, lineageFromTaxon, listOrders, orderIsPlayable, pickOne, richOrderKeys, taxonFromRow,
-  nextTaxonOffsets, samplePageOffsets, shuffled, sourceAnchor, sourceRankIndex, taxonSampleOffsets,
+  nextTaxonOffsets, samplePageOffsets, sampleTaxonSpecies, shuffled, sourceAnchor, sourceRankIndex, taxonSampleOffsets,
   occurrenceMapPlan, occurrenceTileUrl, occurrenceView, opaqueBounds, pageImageThumbs, photoDeckUrl, pickOffsets, speciesFromDeck, storedThumb, wikiSummaryUrl,
   wikiSummaryUsable, wikiThumbRequestUrl, wikiTitleBatches
 } from '../sheepshead-life.js';
@@ -121,6 +121,112 @@ test('a later draw skips pages that were already dealt', () => {
   assert.deepEqual(offsets, [4, 8]);
   assert.equal(used.has(0), true);
   assert.equal(used.size, 1);
+});
+
+function speciesWord(n) {
+  let value = n + 1;
+  let word = '';
+  while (value > 0) {
+    word = String.fromCharCode(97 + ((value - 1) % 26)) + word;
+    value = Math.floor((value - 1) / 26);
+  }
+  return word;
+}
+
+function speciesSearchResponse(offset, count) {
+  const results = offset < count
+    ? [0, 1].map((slot) => ({ canonicalName: `Genus ${speciesWord(offset + slot)}` }))
+    : [];
+  return new Response(JSON.stringify({ count, results }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' }
+  });
+}
+
+test('a large group is spread without a separate count request', async () => {
+  const calls = [];
+  const pages = [];
+  const original = globalThis.fetch;
+  let step = 0;
+  const seq = [0.01, 0.22, 0.37, 0.48, 0.61, 0.74, 0.86, 0.97];
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  globalThis.fetch = (url) => {
+    const href = String(url);
+    calls.push(href);
+    const offset = Number(new URL(href).searchParams.get('offset'));
+    const body = speciesSearchResponse(offset, 200000);
+    if (calls.length === 1) return Promise.resolve(body);
+    return gate.then(() => body);
+  };
+  try {
+    const pending = sampleTaxonSpecies(716, {
+      rng: () => seq[step++ % seq.length],
+      onPage: (batch) => pages.push(batch.slice())
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.ok(pages.length >= 1);
+    assert.equal(calls.some((href) => href.includes('limit=0')), false);
+    release();
+    const names = await pending;
+    assert.equal(calls.length, 8);
+    assert.ok(names.length >= 8);
+    assert.ok(calls.every((href) => Number(new URL(href).searchParams.get('limit')) === 4));
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('a short group replaces pages that fell past its end', async () => {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (url) => {
+    const href = String(url);
+    calls.push(href);
+    const offset = Number(new URL(href).searchParams.get('offset'));
+    return Promise.resolve(speciesSearchResponse(offset, 12));
+  };
+  try {
+    const taken = {};
+    const names = await sampleTaxonSpecies(2421446, {
+      rng: () => 0.99,
+      taken,
+      onPage: () => {}
+    });
+    const offsets = calls.map((href) => Number(new URL(href).searchParams.get('offset')));
+    assert.equal(calls.some((href) => href.includes('limit=0')), false);
+    assert.ok(offsets.some((offset) => offset >= 12));
+    assert.ok(offsets.some((offset) => offset < 12));
+    assert.ok(names.length >= 4);
+    assert.ok(names.every((name) => /^Genus [a-z]+$/.test(name)));
+    assert.ok(taken.pages.length >= 1);
+    assert.ok(taken.pages.every((page) => page * 4 < 12));
+    assert.equal(taken.count, 12);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('a known list does not guess pages past its end', async () => {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = (url) => {
+    const href = String(url);
+    calls.push(href);
+    const offset = Number(new URL(href).searchParams.get('offset'));
+    return Promise.resolve(speciesSearchResponse(offset, 16));
+  };
+  try {
+    const names = await sampleTaxonSpecies(1, { count: 16, rng: () => 0.99 });
+    const offsets = calls.map((href) => Number(new URL(href).searchParams.get('offset')));
+    assert.equal(calls.length, 4);
+    assert.ok(offsets.every((offset) => offset < 16));
+    assert.ok(names.length >= 4);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('order names load from the shipped catalog', async () => {
