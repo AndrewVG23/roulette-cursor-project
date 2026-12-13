@@ -4,7 +4,9 @@ import {
   buildDeck,
   cardCode,
   cardFromCode,
+  chooseBury,
   chooseCall,
+  choosePlay,
   deal,
   legalCall,
   handPoints,
@@ -146,6 +148,56 @@ test('a deal is six cards and two in the blind', () => {
   assert.ok(dealt.hands.every((hand) => hand.length === 6));
   const codes = new Set(dealt.hands.flat().concat(dealt.blind).map((card) => `${card.rank}${card.suit}`));
   assert.equal(codes.size, 32);
+});
+
+test('the partner leads trump while the called ace is still hidden', () => {
+  const hand = [c('AH'), c('8C'), c('JD'), c('7S'), c('9S'), c('KH')];
+  const hidden = { seat: 1, picker: 0, partner: null, calledAce: 'h' };
+  assert.equal(cardCode(choosePlay(hand, [], hidden)), 'JD');
+
+  const shown = { seat: 1, picker: 0, partner: 1, calledAce: 'h' };
+  assert.equal(cardCode(choosePlay([c('8C'), c('JD'), c('7S'), c('9S')], [], shown)), 'JD');
+  assert.equal(cardCode(choosePlay([c('AH'), c('QC'), c('JD')], [], hidden)), 'QC');
+});
+
+test('a defender still leads a fail ace, and the picker leads a single trump', () => {
+  const defender = { seat: 3, picker: 0, partner: null, calledAce: 'h' };
+  assert.equal(cardCode(choosePlay([c('AC'), c('8C'), c('7S')], [], defender)), 'AC');
+  const picker = { seat: 0, picker: 0, partner: null, calledAce: 'h' };
+  assert.equal(cardCode(choosePlay([c('JD'), c('7C'), c('8S')], [], picker)), 'JD');
+});
+
+test('the partner leads the called ace after the trump is gone', () => {
+  const partner = { seat: 1, picker: 0, partner: 1, calledAce: 'h' };
+  assert.equal(cardCode(choosePlay([c('AH'), c('8C'), c('7S')], [], partner)), 'AH');
+});
+
+test('the picker does not trump the called ace once it is on the table', () => {
+  const trick = [{ seat: 1, card: c('AH') }];
+  const picker = { seat: 0, picker: 0, partner: null, calledAce: 'h' };
+  assert.equal(cardCode(choosePlay([c('JD'), c('7C'), c('9S')], trick, picker)), '9S');
+});
+
+test('the ace is played ahead of its ten, and a loose ten stays in hand', () => {
+  const picker = { seat: 0, picker: 0, partner: 1, calledAce: 'h' };
+  const clubs = [{ seat: 2, card: c('7C') }];
+  assert.equal(cardCode(choosePlay([c('AC'), c('10C'), c('7H')], clubs, picker)), 'AC');
+
+  const hearts = [{ seat: 1, card: c('QC') }];
+  const held = choosePlay([c('10S'), c('7C'), c('8H')], hearts, { seat: 3, picker: 0, partner: 1, calledAce: 'h' });
+  assert.notEqual(cardCode(held), '10S');
+});
+
+test('the bury clears a fail suit instead of the two lowest cards', () => {
+  const doubled = chooseBury([
+    c('7C'), c('8C'), c('9S'), c('KH'), c('7H'), c('JD'), c('QC'), c('AD')
+  ]).map(cardCode).sort();
+  assert.deepEqual(doubled, ['7C', '8C']);
+
+  const singleton = chooseBury([
+    c('9S'), c('7C'), c('KC'), c('10C'), c('8H'), c('AH'), c('JD'), c('QC')
+  ]).map(cardCode).sort();
+  assert.deepEqual(singleton, ['7C', '9S']);
 });
 
 test('leaster goes to the fewest points among players who took a trick', () => {
