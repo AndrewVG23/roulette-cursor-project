@@ -24,6 +24,7 @@ export const ROOM_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 const PEOPLE = ['Randy', 'John', 'Marla', 'Tom', 'Mike', 'Jane', 'Sandy', 'Dave', 'Henry', 'Paul', 'Emma', 'Matt', 'Andrew'];
 const STAKES = [1, 5, 25, 100];
+const LEVELS = ['easy', 'medium', 'hard'];
 
 export class RoomError extends Error {}
 
@@ -142,6 +143,7 @@ export function createRoom(roomId) {
     dealer: 2,
     stake: 5,
     handStake: 5,
+    level: 'hard',
     phase: 'lobby',
     seatClaims: [null, null, null, null, null],
     names: shuffleNames(id),
@@ -230,6 +232,7 @@ export function viewFor(room, seat) {
     names: displayNames(room),
     dealer: room.dealer,
     stake: room.stake,
+    level: LEVELS.includes(room.level) ? room.level : 'hard',
     phase: room.phase,
     toAct: room.toAct,
     blindDown: room.phase === 'bid',
@@ -399,8 +402,12 @@ function scoreTrick(room) {
   finishHand(room);
 }
 
+function tableLevel(room) {
+  return LEVELS.includes(room.level) ? room.level : 'hard';
+}
+
 function callForSeat(room, seat) {
-  return chooseCall(room.hands[seat], room.buried);
+  return chooseCall(room.hands[seat], room.buried, tableLevel(room));
 }
 
 export function applyAction(room, seat, action) {
@@ -415,6 +422,12 @@ export function applyAction(room, seat, action) {
     const stake = Number(action.stake);
     if (!STAKES.includes(stake)) throw new RoomError('Pick a stake of 1, 5, 25, or 100.');
     room.stake = stake;
+    return;
+  }
+  if (action.type === 'level') {
+    if (seat !== 0) throw new RoomError('The host sets the computer level.');
+    if (!LEVELS.includes(action.level)) throw new RoomError('Pick easy, medium, or hard.');
+    room.level = action.level;
     return;
   }
   if (action.type === 'deal') {
@@ -461,12 +474,12 @@ export function stepAi(room, now = Date.now()) {
   if (room.phase === 'lobby' || room.phase === 'done' || room.phase === 'score') return false;
   if (isLiveHuman(room, seat, now)) return false;
   if (room.phase === 'bid') {
-    const choice = shouldPick(room.hands[seat], seat, room.dealer) ? 'pick' : 'pass';
+    const choice = shouldPick(room.hands[seat], seat, room.dealer, tableLevel(room)) ? 'pick' : 'pass';
     applyAction(room, seat, { type: 'bid', choice });
     return true;
   }
   if (room.phase === 'bury') {
-    const codes = chooseBury(room.hands[seat]).map(cardCode);
+    const codes = chooseBury(room.hands[seat], tableLevel(room)).map(cardCode);
     applyAction(room, seat, { type: 'bury', codes });
     return true;
   }
@@ -477,12 +490,13 @@ export function stepAi(room, now = Date.now()) {
   }
   if (room.phase === 'play') {
     const card = room.leaster
-      ? chooseLeasterPlay(room.hands[seat], room.trick)
+      ? chooseLeasterPlay(room.hands[seat], room.trick, tableLevel(room))
       : choosePlay(room.hands[seat], room.trick, {
         seat,
         picker: room.picker,
         partner: room.aceSeen ? room.partner : null,
-        calledAce: room.alone ? null : room.calledAce
+        calledAce: room.alone ? null : room.calledAce,
+        level: tableLevel(room)
       });
     applyAction(room, seat, { type: 'play', code: cardCode(card) });
     return true;

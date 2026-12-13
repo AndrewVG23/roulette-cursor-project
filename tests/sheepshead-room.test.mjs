@@ -343,3 +343,15 @@ test('two humans and the AI play one trick, and only a seated player can score i
   const points = viewFor(room, 0).takenPoints.reduce((sum, n) => sum + n, 0);
   assert.equal(points > 0 || room.taken.some((pile) => pile.length), true);
 });
+
+test('the host sets how the computers play', () => {
+  const room = roomWith(2);
+  assert.equal(room.level, 'hard');
+  assert.equal(viewFor(room, 1).level, 'hard');
+  applyAction(room, 0, { type: 'level', level: 'easy' });
+  assert.equal(room.level, 'easy');
+  assert.equal(viewFor(room, 1).level, 'easy');
+  assert.throws(() => applyAction(room, 1, { type: 'level', level: 'hard' }), /host/);
+  assert.throws(() => applyAction(room, 0, { type: 'level', level: 'wild' }), /easy, medium, or hard/);
+  assert.equal(room.level, 'easy');
+});

@@ -6,6 +6,7 @@ import {
   cardFromCode,
   chooseBury,
   chooseCall,
+  chooseLeasterPlay,
   choosePlay,
   deal,
   legalCall,
@@ -14,6 +15,7 @@ import {
   legalPlays,
   leasterWinner,
   makerResult,
+  payoffSentence,
   points,
   seatPayout,
   shouldPick,
@@ -73,6 +75,23 @@ test('a partner game pays each loser to each winner', () => {
   assert.equal(seatPayout(0, [0, 2], 2, 5), 30);
   assert.equal(seatPayout(1, [0, 2], 2, 5), -20);
   assert.equal(seatPayout(0, [0], 2, 5), 40);
+});
+
+test('an alone winner is named once, and a shared win still says each', () => {
+  assert.equal(seatPayout(0, [0], 3, 5), 60);
+  assert.equal(seatPayout(1, [0], 3, 5), -15);
+  assert.equal(
+    payoffSentence('Andrew', 1, '$60', 'Paul, Jane, Bea, and Dana', 4, '$15'),
+    'Andrew wins $60. Paul, Jane, Bea, and Dana lose $15 each.'
+  );
+  assert.equal(
+    payoffSentence('Jane and Paul', 2, '$30', 'Andrew, Bea, and Dana', 3, '$20'),
+    'Jane and Paul win $30 each. Andrew, Bea, and Dana lose $20 each.'
+  );
+  assert.equal(
+    payoffSentence('Paul, Jane, Bea, and Dana', 4, '$15', 'Andrew', 1, '$60'),
+    'Paul, Jane, Bea, and Dana win $15 each. Andrew loses $60.'
+  );
 });
 
 test('a rich late hand picks and a called ace is one you do not hold', () => {
@@ -186,6 +205,34 @@ test('the ace is played ahead of its ten, and a loose ten stays in hand', () => 
   const hearts = [{ seat: 1, card: c('QC') }];
   const held = choosePlay([c('10S'), c('7C'), c('8H')], hearts, { seat: 3, picker: 0, partner: 1, calledAce: 'h' });
   assert.notEqual(cardCode(held), '10S');
+});
+
+test('easy leads the called ace, and medium waits for two trump', () => {
+  const hand = [c('AH'), c('JD'), c('8C'), c('7S')];
+  const hidden = { seat: 1, picker: 0, partner: null, calledAce: 'h' };
+  assert.equal(cardCode(choosePlay(hand, [], { ...hidden, level: 'easy' })), 'AH');
+  assert.equal(cardCode(choosePlay(hand, [], { ...hidden, level: 'medium' })), 'AH');
+  const shown = { seat: 1, picker: 0, partner: 1, calledAce: 'h', level: 'medium' };
+  assert.equal(cardCode(choosePlay(hand, [], shown)), '7S');
+  assert.equal(cardCode(choosePlay([c('AH'), c('QC'), c('JD')], [], shown)), 'QC');
+});
+
+test('easy buries the cheapest cards and calls the first suit', () => {
+  const hand = [c('7C'), c('KC'), c('9S'), c('8H'), c('AH'), c('JD'), c('QC'), c('AD')];
+  assert.deepEqual(chooseBury(hand, 'easy').map(cardCode).sort(), ['7C', '8H']);
+  assert.deepEqual(chooseBury(hand).map(cardCode).sort(), ['7C', '9S']);
+  const call = [c('7C'), c('8C'), c('9C'), c('7S'), c('8H'), c('JD')];
+  assert.equal(chooseCall(call, [], 'easy').ace, 'c');
+  assert.equal(chooseCall(call, [], 'medium').ace, 's');
+  assert.equal(chooseCall(call).ace, 's');
+});
+
+test('easy picks a thinner hand and takes a cheap trick in leaster', () => {
+  const thin = [c('JD'), c('9D'), c('8D'), c('7C'), c('8C'), c('9C')];
+  assert.equal(shouldPick(thin, 0, 4, 'easy'), true);
+  assert.equal(shouldPick(thin, 0, 4), false);
+  assert.equal(cardCode(chooseLeasterPlay([c('AC'), c('7C')], [], 'easy')), 'AC');
+  assert.equal(cardCode(chooseLeasterPlay([c('AC'), c('7C')], [])), '7C');
 });
 
 test('the bury clears a fail suit instead of the two lowest cards', () => {

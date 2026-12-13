@@ -112,7 +112,11 @@ export function trickWinner(trick) {
   return trick[win];
 }
 
-export function shouldPick(hand, seat, dealer) {
+export function playLevel(level) {
+  return level === 'easy' || level === 'medium' ? level : 'hard';
+}
+
+export function shouldPick(hand, seat, dealer, level = 'hard') {
   const trump = hand.filter(isTrump);
   const queens = trump.filter((card) => card.rank === 'Q').length;
   const codes = trump.map(cardCode);
@@ -124,7 +128,8 @@ export function shouldPick(hand, seat, dealer) {
     if ((dealer + step) % 5 === seat) break;
     spoken += 1;
   }
-  return strength >= 12 - spoken;
+  const need = playLevel(level) === 'easy' ? 6 : 12;
+  return strength >= need - spoken;
 }
 
 function buryValue(card) {
@@ -144,7 +149,7 @@ function buryPool(hand) {
   return hand.slice();
 }
 
-export function chooseBury(hand) {
+function buryForVoid(hand) {
   const pool = buryPool(hand);
   const suitLength = {};
   for (const card of hand) {
@@ -175,6 +180,15 @@ export function chooseBury(hand) {
   return best || hand.slice(0, 2);
 }
 
+export function chooseBury(hand, level = 'hard') {
+  const mode = playLevel(level);
+  if (mode === 'hard') return buryForVoid(hand);
+  if (mode === 'medium') {
+    return buryPool(hand).slice().sort((a, b) => buryValue(a) - buryValue(b)).slice(0, 2);
+  }
+  return hand.slice().sort((a, b) => points(a) - points(b) || power(a) - power(b)).slice(0, 2);
+}
+
 export function failAcesHeld(hand) {
   return FAIL_SUITS.filter((suit) => hand.some((card) => card.rank === 'A' && card.suit === suit));
 }
@@ -190,11 +204,15 @@ export function legalCall(hand, buried, alone, ace) {
   return { alone: false, ace };
 }
 
-export function chooseCall(hand, buried = []) {
+export function chooseCall(hand, buried = [], level = 'hard') {
   const trump = hand.filter(isTrump);
   const blackQueens = hand.filter((card) => card.rank === 'Q' && (card.suit === 'c' || card.suit === 's')).length;
   const missing = callableAces(hand, buried).slice();
-  if (!missing.length || (trump.length >= 6 && blackQueens === 2)) return { alone: true, ace: null };
+  const mode = playLevel(level);
+  if (!missing.length || (mode === 'hard' && trump.length >= 6 && blackQueens === 2)) {
+    return { alone: true, ace: null };
+  }
+  if (mode === 'easy') return { alone: false, ace: missing[0] };
   missing.sort((a, b) => {
     const length = (suit) => hand.filter((card) => suitKey(card) === suit).length;
     return length(a) - length(b);
@@ -241,7 +259,58 @@ function withoutSpareTen(cards, trick) {
   return kept.length ? kept : cards;
 }
 
-export function choosePlay(hand, trick, ctx) {
+function easyPlay(hand, trick, ctx) {
+  const keep = ctx && ctx.seat === ctx.picker && ctx.calledAce ? ctx.calledAce : null;
+  const legal = legalPlays(hand, trick[0] && trick[0].card, keep);
+  if (!trick.length) {
+    const aces = legal.filter((card) => card.rank === 'A' && !isTrump(card));
+    if (aces.length) return aces[0];
+    const fail = legal.filter((card) => !isTrump(card));
+    if (fail.length) return lowest(fail, (card) => power(card) + points(card));
+    return lowest(legal, power);
+  }
+  const beaters = legal.filter((card) => wouldWin(card, trick));
+  if (beaters.length) return lowest(beaters, power);
+  return lowest(legal, (card) => points(card) * 10 + power(card));
+}
+
+function mediumPlay(hand, trick, ctx) {
+  const keep = ctx && ctx.seat === ctx.picker && ctx.calledAce ? ctx.calledAce : null;
+  const legal = legalPlays(hand, trick[0] && trick[0].card, keep);
+  const partner = ctx && ctx.partner != null ? ctx.partner : null;
+  const playCtx = { ...ctx, partner };
+  if (!trick.length) {
+    const trump = legal.filter(isTrump);
+    const onMakers = playCtx.seat === playCtx.picker || (partner != null && playCtx.seat === partner);
+    if (onMakers && trump.length >= 2) return lowest(trump, (card) => -power(card));
+    const aces = legal.filter((card) => card.rank === 'A' && !isTrump(card));
+    if (!onMakers && aces.length) return aces[0];
+    const fail = legal.filter((card) => !isTrump(card));
+    if (fail.length) return lowest(fail, (card) => power(card) + points(card));
+    return lowest(legal, power);
+  }
+  const win = trickWinner(trick);
+  const friendly = friendWinning(win.seat, playCtx.seat, playCtx);
+  const beaters = legal.filter((card) => wouldWin(card, trick));
+  const trickPoints = trick.reduce((sum, play) => sum + points(play.card), 0);
+  if (!friendly && beaters.length && (trickPoints >= 8 || isTrump(trick[0].card) || playCtx.seat === playCtx.picker)) {
+    return lowest(beaters, power);
+  }
+  if (friendly) {
+    const ducks = legal.filter((card) => !wouldWin(card, trick));
+    const pool = ducks.length ? ducks : legal;
+    return lowest(pool, (card) => -(points(card) * 10 + power(card)));
+  }
+  const led = suitKey(trick[0].card);
+  const canFollow = hand.some((card) => suitKey(card) === led);
+  if (!canFollow && trickPoints >= 10) {
+    const trumps = legal.filter(isTrump);
+    if (trumps.length) return lowest(trumps, power);
+  }
+  return lowest(legal, (card) => points(card) * 10 + power(card));
+}
+
+function hardPlay(hand, trick, ctx) {
   const keep = ctx && ctx.seat === ctx.picker && ctx.calledAce ? ctx.calledAce : null;
   const legal = legalPlays(hand, trick[0] && trick[0].card, keep);
   const partner = knownPartner(hand, trick, ctx);
@@ -282,8 +351,21 @@ export function choosePlay(hand, trick, ctx) {
   return lowest(withoutSpareTen(legal, trick), (card) => points(card) * 10 + power(card));
 }
 
-export function chooseLeasterPlay(hand, trick) {
+export function choosePlay(hand, trick, ctx) {
+  const level = playLevel(ctx && ctx.level);
+  if (level === 'easy') return easyPlay(hand, trick, ctx);
+  if (level === 'medium') return mediumPlay(hand, trick, ctx);
+  return hardPlay(hand, trick, ctx);
+}
+
+export function chooseLeasterPlay(hand, trick, level = 'hard') {
   const legal = legalPlays(hand, trick[0] && trick[0].card);
+  if (playLevel(level) === 'easy') {
+    if (!trick.length) return lowest(legal, (card) => -(points(card) * 10 + power(card)));
+    const beaters = legal.filter((card) => wouldWin(card, trick));
+    const pool = beaters.length ? beaters : legal;
+    return lowest(pool, (card) => -(points(card) * 10 + power(card)));
+  }
   if (!trick.length) return lowest(legal, (card) => points(card) * 10 + power(card));
   const ducks = legal.filter((card) => !wouldWin(card, trick));
   return lowest(ducks.length ? ducks : legal, (card) => points(card) * 10 + power(card));
@@ -297,6 +379,14 @@ export function makerResult(makerPoints, makerTricks) {
   if (loserPoints < 31) value += 1;
   if (loserTricks === 0) value += 1;
   return makersWin ? value : -value;
+}
+
+export function payoffSentence(winnerNames, winnerCount, won, loserNames, loserCount, lost) {
+  const winVerb = winnerCount === 1 ? 'wins' : 'win';
+  const loseVerb = loserCount === 1 ? 'loses' : 'lose';
+  const winEach = winnerCount > 1 ? ' each' : '';
+  const loseEach = loserCount > 1 ? ' each' : '';
+  return `${winnerNames} ${winVerb} ${won}${winEach}. ${loserNames} ${loseVerb} ${lost}${loseEach}.`;
 }
 
 export function seatPayout(seat, makers, result, unit) {

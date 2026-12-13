@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="preconnect" href="https://api.gbif.org" crossorigin>
-  <link rel="modulepreload" href="/sheepshead.js?v=20261213">
+  <link rel="modulepreload" href="/sheepshead.js?v=20261213c">
   <link rel="modulepreload" href="/sheepshead-life.js?v=20261205">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
@@ -385,6 +385,30 @@
       font-size: 0.68rem;
       margin-right: 0.35rem;
     }
+    .rules-popup {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background: rgba(0, 0, 0, 0.55);
+    }
+    .rules-popup[hidden] { display: none; }
+    .rules-sheet {
+      width: min(36rem, 100%);
+      max-height: min(80vh, 34rem);
+      overflow: auto;
+      padding: 1.1rem 1.15rem 1.2rem;
+      border-radius: 16px;
+      background: #143528;
+      border: 1px solid rgba(232, 200, 120, 0.35);
+      color: #f7ead0;
+    }
+    .rules-sheet h2 { margin: 0 0 0.6rem; font-size: 1.35rem; }
+    .rules-sheet p { margin: 0 0 0.7rem; line-height: 1.45; }
+    .rules-sheet .btn { margin-top: 0.35rem; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; align-items: center; }
     .actions .card { width: 108px; height: 150px; }
     .hand {
@@ -999,6 +1023,12 @@
       <button class="btn chip" type="button" data-stake="25">$25</button>
       <button class="btn chip" type="button" data-stake="100">$100</button>
     </div>
+    <div class="chip-row" aria-label="Computer skill">
+      <span class="chip-label">Play</span>
+      <button class="btn chip" type="button" data-level="easy">Easy</button>
+      <button class="btn chip" type="button" data-level="medium">Medium</button>
+      <button class="btn chip active" type="button" data-level="hard">Hard</button>
+    </div>
     <div class="spacer"></div>
     <div class="chip-row" aria-label="Deck theme">
       <span class="chip-label">Order</span>
@@ -1059,7 +1089,17 @@
     <p>Five players, 32 cards. Queens, jacks, and diamonds are all the same suit, called trump. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven. In clubs, spades, or hearts, the ace beats the ten, and the ten beats the king. Play a card of the suit that was led. A queen or a jack is never a club, a spade, or a heart.</p>
     <p>Someone can pick up the two face-down cards. They set two cards aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have a card of. The player with that ace scores with them. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
     <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the player with the fewest points who took at least one trick wins the stake from each other player.</p>
+    <p>Easy, Medium, and Hard set how the other players bid and play. Your own cards follow the same rules at every level.</p>
   </details>
+</div>
+<div id="rules-popup" class="rules-popup" hidden>
+  <div class="rules-sheet" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <h2 id="rules-title">How a hand works</h2>
+    <p>Five players, 32 cards. Queens, jacks, and diamonds are trump. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven. In clubs, spades, or hearts, the ace beats the ten, and the ten beats the king. Play a card of the suit that was led. A queen or a jack is never a club, a spade, or a heart.</p>
+    <p>Someone can pick up the two face-down cards. They set two aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have. The player with that ace scores with them. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
+    <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the lowest score that includes a trick wins the stake from each other player.</p>
+    <button type="button" class="btn primary" id="rules-close">Play</button>
+  </div>
 </div>
 <div id="speciesReader" class="species-reader" hidden>
   <div class="species-backdrop" data-close></div>
@@ -1092,7 +1132,7 @@
   </article>
 </div>
 <script type="module">
-import * as S from '/sheepshead.js?v=20261213';
+import * as S from '/sheepshead.js?v=20261213c';
 import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
@@ -1136,6 +1176,14 @@ const CODES = S.buildDeck().map(S.cardCode);
 const THEME_KEY = 'sheepshead-life-theme';
 
 let stake = 5;
+let level = 'hard';
+let rulesOffered = false;
+let rulesWait = null;
+try {
+  const savedLevel = localStorage.getItem('sheepshead-level');
+  if (savedLevel === 'easy' || savedLevel === 'medium' || savedLevel === 'hard') level = savedLevel;
+} catch (_) { /* private browsing */ }
+paintLevel();
 let dealer = 2;
 let hands = [[], [], [], [], []];
 let handCounts = [0, 0, 0, 0, 0];
@@ -1971,6 +2019,29 @@ function coach(nextNote, nextTip) {
   tip = nextTip;
 }
 
+function openRulesPopup() {
+  const root = document.getElementById('rules-popup');
+  if (root) root.hidden = false;
+}
+
+function closeRulesPopup() {
+  const root = document.getElementById('rules-popup');
+  if (!root || root.hidden) return;
+  root.hidden = true;
+  if (rulesWait) {
+    const done = rulesWait;
+    rulesWait = null;
+    done();
+  }
+}
+
+function offerRules() {
+  if (level !== 'easy' || rulesOffered) return Promise.resolve();
+  rulesOffered = true;
+  openRulesPopup();
+  return new Promise((resolve) => { rulesWait = resolve; });
+}
+
 function seatLabel(seat) {
   return netMode && seat === mySeat ? 'You' : NAMES[seat];
 }
@@ -2023,10 +2094,8 @@ function speakOutcome(result) {
   }
   const won = dollars(payouts[winners[0]]);
   const lost = dollars(payouts[losers[0]]);
-  const winVerb = winners.length === 1 ? 'wins' : 'win';
-  const loseVerb = losers.length === 1 ? 'loses' : 'lose';
   return {
-    note: `${nameList(winners)} ${winVerb} ${won} each. ${nameList(losers)} ${loseVerb} ${lost} each.`,
+    note: S.payoffSentence(nameList(winners), winners.length, won, nameList(losers), losers.length, lost),
     tip: ''
   };
 }
@@ -2070,21 +2139,41 @@ function seatFan(seat) {
   return `<div class="seat-fan" aria-hidden="true">${'<i class="seat-back"></i>'.repeat(count)}</div>`;
 }
 
+function showRunningScore() {
+  return level !== 'hard' || Boolean(settledPayouts());
+}
+
 function seatMarkup(seat) {
   const live = handLive();
-  const points = live ? `<b class="seat-pts">${shownPoints(seat)}</b>` : '';
+  const points = live && showRunningScore() ? `<b class="seat-pts">${shownPoints(seat)}</b>` : '';
   const tags = seatTags(seat) || (live ? '' : 'waiting');
   return `<div class="seat-head"><div class="seat-name"><strong>${escapeText(seatLabel(seat))}</strong><span class="seat-tags">${tags}</span></div>${points}</div>${seatFan(seat)}`;
 }
 
+function needMark() {
+  return '<div class="score-idle"><span class="score-kicker">Need</span><strong class="score-num">61</strong><span class="score-sub">points</span></div>';
+}
+
+function leasterMark() {
+  if (showRunningScore() && handResult && handResult.kind === 'leaster') {
+    const who = escapeText(seatLabel(handResult.leasterSeat));
+    return `<div class="score-idle"><span class="score-kicker">${who}</span><strong class="score-num">${handResult.leasterPoints}</strong><span class="score-sub">fewest points</span></div>`;
+  }
+  if (showRunningScore() && handResult && handResult.kind === 'tie') {
+    return '<div class="score-idle"><span class="score-kicker">Leaster</span><strong class="score-num">Tie</strong><span class="score-sub">nobody pays</span></div>';
+  }
+  return '<div class="score-idle"><span class="score-kicker">Leaster</span><strong class="score-num">Low</strong><span class="score-sub">score wins</span></div>';
+}
+
 function scoreMarkup() {
+  const leasterHand = leaster || (handResult && (handResult.kind === 'leaster' || handResult.kind === 'tie'));
+  if (leasterHand && (!trick.length || !showRunningScore())) return leasterMark();
+  if (!showRunningScore()) return needMark();
   if (trick.length) {
     const onTable = S.handPoints(trick.map((play) => play.card));
     return `<div class="score-idle"><span class="score-kicker">On the table</span><strong class="score-num">${onTable}</strong><span class="score-sub">not scored yet</span></div>`;
   }
-  if (picker == null) {
-    return '<div class="score-idle"><span class="score-kicker">Need</span><strong class="score-num">61</strong><span class="score-sub">points</span></div>';
-  }
+  if (picker == null) return needMark();
   const friend = knownPartner();
   const makers = friend == null ? [picker] : [picker, friend];
   let pickerPoints = shownPoints(picker) + shownBury();
@@ -2133,6 +2222,7 @@ function render() {
   }
   statusEl.textContent = note;
   tipTextEl.textContent = tip;
+  paintLevel();
   const yours = S.sortHand(mySeat == null ? [] : (hands[mySeat] || []));
   handEl.style.setProperty('--n', String(Math.max(yours.length, 1)));
   const led = trick[0] && trick[0].card;
@@ -2888,6 +2978,12 @@ document.getElementById('speciesReader').addEventListener('click', (event) => {
 });
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
+  const rulesPopup = document.getElementById('rules-popup');
+  if (rulesPopup && !rulesPopup.hidden) {
+    event.preventDefault();
+    closeRulesPopup();
+    return;
+  }
   const root = document.getElementById('speciesReader');
   if (root && !root.hidden) {
     event.preventDefault();
@@ -2908,6 +3004,11 @@ document.body.addEventListener('click', (event) => {
   }
   if (netMode) {
     onNetClick(event);
+    return;
+  }
+  const levelBtn = event.target.closest('[data-level]');
+  if (levelBtn) {
+    rememberLevel(levelBtn.dataset.level);
     return;
   }
   const stakeBtn = event.target.closest('[data-stake]');
@@ -2936,6 +3037,9 @@ document.body.addEventListener('click', (event) => {
 
 document.getElementById('helpBtn').addEventListener('click', () => {
   rulesEl.open = !rulesEl.open;
+});
+document.getElementById('rules-popup').addEventListener('click', (event) => {
+  if (event.target.id === 'rules-popup' || event.target.id === 'rules-close') closeRulesPopup();
 });
 
 const menuToggle = document.getElementById('menuToggle');
@@ -2985,8 +3089,26 @@ function holdsAce(cards, suit) {
   return cards.some((card) => card.rank === 'A' && card.suit === suit);
 }
 
+function paintLevel() {
+  document.querySelectorAll('[data-level]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.level === level);
+  });
+  const tipEl = document.getElementById('tip');
+  if (tipEl) tipEl.hidden = level !== 'easy';
+}
+
+function rememberLevel(next) {
+  if (next !== 'easy' && next !== 'medium' && next !== 'hard') return;
+  const leavingEasy = level === 'easy' && next !== 'easy';
+  level = next;
+  if (leavingEasy) rulesOffered = false;
+  paintLevel();
+  try { localStorage.setItem('sheepshead-level', level); } catch (_) { /* private browsing */ }
+  render();
+}
+
 function callForSeat(seat) {
-  return S.chooseCall(hands[seat], buried);
+  return S.chooseCall(hands[seat], buried, level);
 }
 
 function removeCard(seat, card) {
@@ -3013,7 +3135,7 @@ async function bidAround() {
       choice = await ask('bid');
     } else {
       await sleep(450);
-      choice = S.shouldPick(hands[seat], seat, dealer) ? 'pick' : 'pass';
+      choice = S.shouldPick(hands[seat], seat, dealer, level) ? 'pick' : 'pass';
     }
     if (choice === 'pick') return seat;
   }
@@ -3125,9 +3247,9 @@ async function playTrick(leader) {
       );
       render();
       await sleep(380);
-      const ctx = { seat, picker, partner: aceSeen ? partner : null, calledAce: alone ? null : calledAce };
+      const ctx = { seat, picker, partner: aceSeen ? partner : null, calledAce: alone ? null : calledAce, level };
       card = leaster
-        ? S.chooseLeasterPlay(hands[seat], trick)
+        ? S.chooseLeasterPlay(hands[seat], trick, level)
         : S.choosePlay(hands[seat], trick, ctx);
     }
     removeCard(seat, card);
@@ -3235,6 +3357,7 @@ async function startHand() {
   setActions('');
   render();
   await sleep(350);
+  await offerRules();
   picker = await bidAround();
   if (picker == null) {
     leaster = true;
@@ -3261,7 +3384,7 @@ async function startHand() {
       calledAce = call.ace;
     } else {
       const eight = hands[picker].concat(blind);
-      buried = S.chooseBury(eight);
+      buried = S.chooseBury(eight, level);
       const buriedCodes = new Set(buried.map(S.cardCode));
       hands[picker] = eight.filter((card) => !buriedCodes.has(S.cardCode(card)));
       const call = callForSeat(picker);
@@ -3455,9 +3578,14 @@ function coachNet() {
 }
 
 function applyNetState(view) {
+  const previousPhase = phase;
   mySeat = view.mySeat == null ? null : view.mySeat;
   dealer = view.dealer;
   stake = view.stake;
+  if (view.level === 'easy' || view.level === 'medium' || view.level === 'hard') {
+    level = view.level;
+    paintLevel();
+  }
   document.querySelectorAll('[data-stake]').forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.stake) === stake);
   });
@@ -3485,11 +3613,20 @@ function applyNetState(view) {
   coachNet();
   render();
   paintNetActions();
+  if (level !== 'easy') closeRulesPopup();
+  else if (phase === 'bid' && previousPhase !== 'bid') offerRules();
 }
 
 function onNetClick(event) {
   if (event.target.closest('[data-act="text"]')) {
     textTableLink();
+    return;
+  }
+  const levelBtn = event.target.closest('[data-level]');
+  if (levelBtn) {
+    if (mySeat !== 0 || !netSend) return;
+    rememberLevel(levelBtn.dataset.level);
+    netSend({ type: 'level', level });
     return;
   }
   const stakeBtn = event.target.closest('[data-stake]');
@@ -3542,6 +3679,8 @@ function textTableLink() {
   link.click();
   link.remove();
 }
+
+paintLevel();
 
 document.getElementById('createTable').addEventListener('click', async () => {
   const button = document.getElementById('createTable');
