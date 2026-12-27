@@ -531,6 +531,7 @@
     const nwEl = document.getElementById('purseHudNetWorth');
     const calEl = document.getElementById('gameCalendarDate');
     if (calEl) calEl.textContent = formatGameDate();
+    paintTill();
     if (dEl) dEl.textContent = fmt.format(state.digital);
     if (cEl) cEl.textContent = fmt.format(state.cash);
     if (gEl) gEl.textContent = formatGold(state.gold);
@@ -611,8 +612,144 @@
     cluster.insertBefore(buildCalendar(), hud);
   }
 
+  // ------------------------------------------------------------------ till
+  // One copper penny in the corner. It opens a drawer that holds everything
+  // that is not the game: the logo, the date, the board, the other games, and
+  // on a phone the page's own [data-tuck] controls. Games stop while it is open.
+  const COMPACT = global.matchMedia('(max-width: 720px), (max-height: 500px)');
+  const tucked = new Map();
+  let tillIsOpen = false;
+
+  function applyCompact() {
+    document.documentElement.classList.toggle('till-compact', COMPACT.matches);
+  }
+  applyCompact();
+
+  function tillOpen() { return tillIsOpen; }
+
+  function paintTill() {
+    const set = (id, text) => {
+      const el = document.getElementById(id);
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    set('tillDate', formatGameDate());
+    set('tillNet', fmt.format(netWorth()));
+    set('tillCash', fmt.format(state.cash));
+    set('tillCredit', fmt.format(state.digital));
+    set('tillGold', formatGold(state.gold));
+  }
+
+  // The penny shines when an unposted score is waiting in the drawer.
+  function flagTill() {
+    const btn = document.getElementById('tillBtn');
+    const offer = document.getElementById('scoreOffer');
+    if (!btn) return;
+    const news = !!(offer && !offer.hidden) && purseWorthPosting();
+    btn.classList.toggle('has-news', news);
+    btn.setAttribute('aria-label', news ? 'Menu. A score is ready to post' : 'Menu');
+  }
+
+  function setTillOpen(open) {
+    const till = document.getElementById('till');
+    const btn = document.getElementById('tillBtn');
+    if (!till || !btn || open === tillIsOpen) return;
+    tillIsOpen = open;
+    till.classList.toggle('is-open', open);
+    till.inert = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      toggleHudExpanded(false);
+      paintTill();
+      noteOfferSeen();
+      document.getElementById('tillClose')?.focus({ preventScroll: true });
+    } else {
+      btn.focus({ preventScroll: true });
+    }
+  }
+
+  // Move the page's own secondary controls into the drawer on a phone, and
+  // put each one back where it came from on a wide screen.
+  function syncTucked() {
+    applyCompact();
+    const slot = document.getElementById('tillTable');
+    if (!slot) return;
+    if (COMPACT.matches) {
+      document.querySelectorAll('[data-tuck]').forEach((el) => {
+        if (tucked.has(el)) return;
+        const mark = document.createComment('tucked');
+        el.replaceWith(mark);
+        tucked.set(el, mark);
+        slot.appendChild(el);
+      });
+    } else {
+      tucked.forEach((mark, el) => mark.replaceWith(el));
+      tucked.clear();
+    }
+    slot.hidden = !slot.childElementCount;
+    syncHudMetrics();
+  }
+
+  function mountTill() {
+    if (document.getElementById('till')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'tillBtn';
+    btn.className = 'till-btn';
+    btn.setAttribute('aria-label', 'Menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'till');
+    btn.innerHTML = '<span></span><span></span><span></span>';
+
+    const till = document.createElement('div');
+    till.id = 'till';
+    till.className = 'till';
+    till.inert = true;
+    till.innerHTML = [
+      '<div class="till-drawer" role="dialog" aria-modal="true" aria-label="Menu">',
+      '<div class="till-head">',
+      '<img src="/assets/cash-4-copper-logo.png" alt="Cash 4 Copper" draggable="false">',
+      '<button type="button" class="till-close" id="tillClose" aria-label="Close menu">×</button>',
+      '</div>',
+      '<div class="till-table" id="tillTable" hidden></div>',
+      '<dl class="till-purse">',
+      '<div><dt>Net worth</dt><dd id="tillNet"></dd></div>',
+      '<div><dt>Cash</dt><dd id="tillCash"></dd></div>',
+      '<div><dt>Credit</dt><dd id="tillCredit"></dd></div>',
+      '<div><dt>Gold</dt><dd id="tillGold"></dd></div>',
+      '</dl>',
+      '<p class="till-date"><span id="tillDate"></span><span id="tillHere"></span></p>',
+      '<div class="till-board" id="tillBoard"></div>',
+      '<div class="till-games" id="tillGames"></div>',
+      '</div>'
+    ].join('');
+
+    const guide = document.querySelector('.world-nav-card, .game-guide-card');
+    const games = till.querySelector('#tillGames');
+    if (guide) games.append(...[...guide.children].map((node) => node.cloneNode(true)));
+
+    document.body.append(btn, till);
+    document.body.classList.add('has-till');
+    btn.addEventListener('click', () => setTillOpen(!tillIsOpen));
+    // Capture, because some pages stop their buttons' clicks from bubbling.
+    till.addEventListener('click', (event) => {
+      const hit = event.target instanceof Element ? event.target : null;
+      if (!hit) return;
+      if (hit === till) { setTillOpen(false); return; }
+      const control = hit.closest('a, button');
+      if (control && !control.closest('[data-stay]')) setTillOpen(false);
+    }, true);
+    global.addEventListener('keydown', (event) => {
+      if (!tillIsOpen) return;
+      event.stopPropagation(); // the game must not steer behind the drawer
+      if (event.key === 'Escape') { event.preventDefault(); setTillOpen(false); }
+    }, true);
+    COMPACT.addEventListener('change', () => { setTillOpen(false); syncTucked(); });
+    syncTucked();
+  }
+
   function mountHud() {
     mountLogo();
+    mountTill();
     mountBoard();
     if (hudDisabled()) return;
     if (document.getElementById('purseHud')) {
@@ -777,28 +914,6 @@
     if (netWorth() > data.best) scheduleScorePost();
   }
 
-  function placeBoardChip() {
-    const chip = document.getElementById('boardChip');
-    if (!chip) return;
-    const anchor = document.querySelector('.world-nav summary, .game-guide summary');
-    if (!anchor) {
-      chip.style.top = '';
-      chip.style.left = '';
-      placePresence();
-      return;
-    }
-    const rect = anchor.getBoundingClientRect();
-    chip.style.left = `${Math.round(rect.left)}px`;
-    chip.style.top = `${Math.round(rect.bottom + 6)}px`;
-    const menu = anchor.closest('details');
-    placeScoreOffer();
-    placePresence();
-    if (menu && !menu.dataset.boardToggle) {
-      menu.dataset.boardToggle = '1';
-      menu.addEventListener('toggle', placeBoardChip);
-    }
-  }
-
   function paintSession() {
     const form = document.getElementById('boardForm');
     const signed = document.getElementById('boardSigned');
@@ -819,7 +934,7 @@
     paintBoardLead();
     if (hasPostedScore()) hideScoreOffer();
     else maybeOfferFromPurse();
-    placeBoardChip();
+    placePresence();
   }
 
   function hasPostedScore() {
@@ -857,6 +972,7 @@
     if (offer) offer.hidden = true;
     const runOffer = document.getElementById('runOffer');
     if (runOffer) runOffer.hidden = true;
+    flagTill();
   }
 
   function dismissScoreOffer() {
@@ -871,13 +987,13 @@
     setBoardOpen(true);
   }
 
-  function placeScoreOffer() {
+  // The offer waits in the drawer, so it counts as shown once the drawer opens.
+  function noteOfferSeen() {
     const offer = document.getElementById('scoreOffer');
-    const chip = document.getElementById('boardChip');
-    if (!offer || !chip || offer.hidden) return;
-    const rect = chip.getBoundingClientRect();
-    offer.style.left = `${Math.round(rect.left)}px`;
-    offer.style.top = `${Math.round(rect.bottom + 8)}px`;
+    const worth = netWorth();
+    if (!offer || offer.hidden || offerNotedFor === worth) return;
+    offerNotedFor = worth;
+    noteInsight('offer_shown');
   }
 
   function noteInsight(kind) {
@@ -901,6 +1017,7 @@
       if (text) text.textContent = sentence;
       const floating = document.getElementById('scoreOffer');
       if (floating) floating.hidden = true;
+      flagTill();
       const wasHidden = runOffer.hidden;
       runOffer.hidden = false;
       if (wasHidden || offerNotedFor !== worth) {
@@ -913,13 +1030,9 @@
     const text = document.getElementById('scoreOfferText');
     if (!offer || !text) return;
     text.textContent = sentence;
-    const wasHidden = offer.hidden;
     offer.hidden = false;
-    placeScoreOffer();
-    if (wasHidden || offerNotedFor !== worth) {
-      offerNotedFor = worth;
-      noteInsight('offer_shown');
-    }
+    flagTill();
+    if (tillIsOpen) noteOfferSeen();
   }
 
   function maybeOfferFromPurse() {
@@ -1197,9 +1310,8 @@
       '</div>',
       '</div>'
     ].join('');
-    const nav = document.querySelector('.world-nav');
-    if (nav) nav.insertAdjacentElement('afterend', chip);
-    else document.body.appendChild(chip);
+    const drawer = document.getElementById('tillBoard') || document.body;
+    drawer.appendChild(chip);
     const offer = document.createElement('aside');
     offer.className = 'score-offer';
     offer.id = 'scoreOffer';
@@ -1211,7 +1323,7 @@
       '<button type="button" id="scoreOfferLater">Not now</button>',
       '</div>'
     ].join('');
-    document.body.appendChild(offer);
+    drawer.appendChild(offer);
     document.body.appendChild(sheet);
     chip.addEventListener('click', () => setBoardOpen(true));
     document.getElementById('scoreOfferPost').addEventListener('click', acceptScoreOffer);
@@ -1240,8 +1352,6 @@
       loadBoard();
       ensureGoogleButton();
     });
-    window.addEventListener('resize', placeBoardChip);
-    window.addEventListener('load', placeBoardChip);
     paintSession();
     noteInsight('visit');
     loadSession();
@@ -1268,7 +1378,7 @@
 
   function mountPresence() {
     if (document.getElementById('onlineCount')) return;
-    const online = document.createElement('p');
+    const online = document.createElement('span');
     online.id = 'onlineCount';
     online.className = 'online-count';
     online.hidden = true;
@@ -1279,7 +1389,7 @@
     note.className = 'player-note';
     note.hidden = true;
     note.innerHTML = '<p id="playerNoteText"></p><button type="button" id="playerNoteClose">Got it</button>';
-    document.body.appendChild(online);
+    (document.getElementById('tillHere') || document.body).appendChild(online);
     document.body.appendChild(note);
     document.getElementById('playerNoteClose').addEventListener('click', () => {
       const id = note.dataset.id;
@@ -1291,22 +1401,8 @@
   }
 
   function placePresence() {
-    const chip = document.getElementById('boardChip');
     const online = document.getElementById('onlineCount');
-    const note = document.getElementById('playerNote');
-    if (!chip || !online) return;
-    if (chip.hidden || online.dataset.live !== '1') {
-      online.hidden = true;
-    } else {
-      const rect = chip.getBoundingClientRect();
-      online.hidden = false;
-      online.style.left = `${Math.round(rect.left)}px`;
-      online.style.top = `${Math.round(rect.bottom + 8)}px`;
-    }
-    if (!note || note.hidden || online.hidden) return;
-    const rect = online.getBoundingClientRect();
-    note.style.left = `${Math.round(rect.left)}px`;
-    note.style.top = `${Math.round(rect.bottom + 8)}px`;
+    if (online) online.hidden = online.dataset.live !== '1';
   }
 
   function paintHere(data) {
@@ -1355,7 +1451,6 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) sendHere();
     });
-    window.addEventListener('resize', placePresence);
   }
 
   migrateTips();
@@ -1395,6 +1490,6 @@
     snapshot, restore, getState, reincarnate, resetTimeline,
     showScoreOffer,
     migrateTips, mountHud, mountLogo, updateDisplay, toggleHudExpanded,
-    getInsets, canvasInset, subscribe
+    getInsets, canvasInset, subscribe, tillOpen, setTillOpen
   };
 })(window);

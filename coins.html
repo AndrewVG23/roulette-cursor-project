@@ -19,9 +19,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=zodiak@400,500,700&f[]=satoshi@500,700,900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="music.js?v=20261202"></script>
   <style>
     :root {
@@ -64,7 +64,7 @@
     .ticker {
       position: fixed;
       top: max(10px, env(safe-area-inset-top));
-      left: max(12px, env(safe-area-inset-left));
+      left: var(--game-logo-clearance-left, 62px);
       z-index: 8;
       font-size: 0.68rem;
       letter-spacing: 0.1em;
@@ -86,8 +86,8 @@
     .leave {
       position: fixed;
       top: max(10px, env(safe-area-inset-top));
-      left: max(12px, env(safe-area-inset-left));
-      /* sit under purse / calendar on the right; leave stays top-left under spot */
+      left: var(--game-logo-clearance-left, 62px);
+      /* under the spot price */
       z-index: 8;
       margin-top: 52px;
       display: inline-flex;
@@ -485,6 +485,11 @@
     @media (prefers-reduced-motion: reduce) {
       .coin { transition-duration: 1ms; }
     }
+    .till .leave { position: static; margin: 0; }
+    html.till-compact .stage { padding: 56px 8px max(12px, env(safe-area-inset-bottom)); }
+    @media (max-height: 500px) {
+      html.till-compact .tray { max-height: 74vh; }
+    }
   </style>
 
   <script type="application/ld+json">
@@ -530,7 +535,7 @@
       Live spot
       <b id="spotVal">$2,000/oz</b>
     </div>
-    <a class="leave" href="/?resumeDrive=1">Leave</a>
+    <a class="leave btn" href="/?resumeDrive=1" data-tuck>Leave</a>
 
     <div class="stage">
       <div class="tray" aria-label="Bullion tray">

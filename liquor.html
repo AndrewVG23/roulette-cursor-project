@@ -20,9 +20,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261202"></script>
   <style>
@@ -117,6 +117,8 @@
     @media (pointer: coarse) {
       .touch { display: flex; }
     }
+    /* Phone: opening the drawer is the pause. */
+    html.till-compact .topbar { display: none; }
   </style>
 
   <script type="application/ld+json">
@@ -161,9 +163,9 @@
     <span class="title">BOTTLE RUN</span>
     <span class="spacer"></span>
     <button class="btn" id="pauseBtn" type="button">Pause</button>
-    <button class="btn" id="muteBtn" type="button">Sound</button>
-    <a class="btn" href="/" title="Back out to the street">Leave</a>
-    <a class="btn" href="/?enter=casino">Tables</a>
+    <button class="btn" id="muteBtn" type="button" data-tuck>Sound</button>
+    <a class="btn" href="/" data-tuck title="Back out to the street">Leave</a>
+    <a class="btn" href="/?enter=casino" data-tuck>Tables</a>
   </div>
   <div class="stage">
     <canvas id="game" width="256" height="240" aria-label="Bottle Run platformer"></canvas>
@@ -2189,7 +2191,7 @@
     acc += dt;
     while (acc >= STEP) {
       acc -= STEP;
-      if (G.mode !== 'pause') update(STEP);
+      if (G.mode !== 'pause' && !Wallet.tillOpen()) update(STEP);
       else musicTick();
     }
     render();

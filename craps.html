@@ -19,9 +19,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="music.js?v=20261202"></script>
   <style>
     :root {
@@ -356,6 +356,60 @@
       .dock { flex-direction: column; align-items: stretch; }
       .purse-block { align-items: flex-start; }
     }
+    /* Keep the rail to one line on a laptop. */
+    @media (max-width: 1400px) {
+      .chip-label, .app > .controls .spacer { display: none; }
+      .app > .controls { gap: 7px; }
+      .app > .controls .btn { padding-inline: 14px; }
+    }
+    /* Phone: chips on the rail, Clear beside the throw, status over the felt. */
+    html.till-compact .app > .controls {
+      flex-wrap: nowrap;
+      min-height: 56px;
+      padding-top: 6px;
+      padding-bottom: 6px;
+    }
+    html.till-compact .chip-label,
+    html.till-compact .controls .spacer { display: none; }
+    html.till-compact .chip-row { flex-wrap: nowrap; gap: 5px; margin: 0 auto; }
+    html.till-compact .btn.chip {
+      width: 42px;
+      min-width: 0;
+      min-height: 42px;
+      padding: 0;
+      border: 3px dashed rgba(255, 238, 198, 0.55);
+      border-radius: 50%;
+      font-size: 0.72rem;
+      letter-spacing: 0;
+    }
+    html.till-compact .btn.chip.active { border-color: #1a1307; background: #efbb49; color: #1a1307; }
+    html.till-compact #clearBtn {
+      position: fixed;
+      right: max(10px, env(safe-area-inset-right, 0px));
+      bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+      z-index: 6;
+    }
+    html.till-compact .status-bar {
+      position: absolute;
+      inset: 0 0 auto;
+      flex-wrap: nowrap;
+      padding: 6px 12px;
+      border: 0;
+      background: linear-gradient(180deg, rgba(8, 16, 14, 0.88), rgba(8, 16, 14, 0.6));
+      pointer-events: none;
+    }
+    html.till-compact .status-phase { font-size: 1rem; white-space: nowrap; }
+    html.till-compact .status-msg { min-width: 0; font-size: 0.78rem; line-height: 1.25; }
+    html.till-compact .status-roll { font-size: 0.78rem; white-space: nowrap; }
+    html.till-compact .status-roll strong { font-size: 1rem; }
+    html.till-compact .hint { display: none; }
+    html.till-compact .dock {
+      flex-direction: row;
+      padding: 8px 98px 8px 10px;
+    }
+    html.till-compact .dock-left { flex: 1; flex-wrap: nowrap; }
+    html.till-compact .dock .btn.primary { padding: 0 12px; font-size: 0.8rem; white-space: nowrap; }
+    html.till-compact .throw-meter { flex: 1; min-width: 0; }
   </style>
 
   <script type="application/ld+json">
@@ -411,8 +465,8 @@
   <div class="app">
     <div class="controls" aria-label="Craps controls">
       <button class="btn warning" id="clearBtn" type="button">Clear</button>
-      <button class="btn" id="statsToggle" type="button" aria-expanded="false" aria-controls="analyticsDock">Stats</button>
-      <button class="btn" id="helpBtn" type="button">Help</button>
+      <button class="btn" id="statsToggle" type="button" data-tuck aria-expanded="false" aria-controls="analyticsDock">Stats</button>
+      <button class="btn" id="helpBtn" type="button" data-tuck>Help</button>
       <div class="chip-row" aria-label="Chip size">
         <span class="chip-label">Chip</span>
         <button class="btn chip active" type="button" data-chip="1">$1</button>
@@ -421,7 +475,7 @@
         <button class="btn chip" type="button" data-chip="100">$100</button>
       </div>
       <span class="spacer" aria-hidden="true"></span>
-      <a class="btn" href="/">Leave</a>
+      <a class="btn" href="/" data-tuck>Leave</a>
     </div>
 
     <div class="stage" id="stage">
@@ -690,6 +744,7 @@
       position: new THREE.Vector3(0, 980, 1050),
       baseLookAt: new THREE.Vector3(0, 0, 20)
     };
+    const CAMERA_HOME = cameraRig.position.clone();
     const Y_AXIS = new THREE.Vector3(0, 1, 0);
     const _lookForward = new THREE.Vector3();
     const _lookRight = new THREE.Vector3();
@@ -2646,6 +2701,14 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      // A tall phone view backs up until both ends of the table fit, and looks
+      // from higher up so the bet boxes stay deep enough to tap.
+      const back = Math.max(1, (camera.aspect < 1 ? 1.75 : 2.25) / camera.aspect);
+      const tall = THREE.MathUtils.clamp((back - 1) / 1.5, 0, 1);
+      const home = CAMERA_HOME.clone().sub(cameraRig.baseLookAt);
+      const reach = home.length() * back;
+      const lift = THREE.MathUtils.lerp(Math.atan2(home.y, home.z), THREE.MathUtils.degToRad(76), tall);
+      cameraRig.position.set(0, Math.sin(lift) * reach, Math.cos(lift) * reach).add(cameraRig.baseLookAt);
       camera.updateProjectionMatrix();
     }
 
@@ -3472,7 +3535,7 @@
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x0b3d28);
 
-      camera = new THREE.PerspectiveCamera(32, 1, 1, 4000);
+      camera = new THREE.PerspectiveCamera(32, 1, 10, 9000);
 
       renderer = new THREE.WebGLRenderer({
         antialias: !window.matchMedia('(hover: none), (pointer: coarse)').matches,

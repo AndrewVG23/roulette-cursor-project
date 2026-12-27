@@ -20,9 +20,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261202"></script>
   <style>
@@ -314,6 +314,18 @@
       }
       .controls .btn.ing { min-height: 72px; }
     }
+    /* Phone on its side: Toss joins the slam keys so the line gets the height. */
+    @media (max-height: 500px) {
+      html.till-compact .controls {
+        grid-template-columns: auto 1fr;
+        align-items: stretch;
+        padding: 6px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+      }
+      html.till-compact .controls .control-row .btn { height: 100%; }
+      html.till-compact .controls .btn.ing { min-height: 62px; padding: 4px; }
+      html.till-compact .controls .btn.ing .icon { height: 28px; }
+      html.till-compact .canvas-wrap { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+    }
   </style>
 
   <script type="application/ld+json">
@@ -386,7 +398,7 @@
         <div class="controls" aria-label="Game controls">
           <div class="control-row">
             <button class="btn primary" id="tossBtn" type="button" title="Trash this burger">Toss</button>
-            <a class="btn subtle" href="/?from=grill">Leave</a>
+            <a class="btn subtle" href="/?from=grill" data-tuck>Leave</a>
           </div>
           <div class="ing-grid" id="ingGrid" aria-label="Slam ingredients"></div>
         </div>
@@ -3240,7 +3252,7 @@
     let dt = (ts - state.lastTs) / 1000;
     state.lastTs = ts;
     dt = Math.min(dt, 0.05);
-    update(dt);
+    if (!Wallet.tillOpen()) update(dt);
     draw();
     requestAnimationFrame(frame);
   }

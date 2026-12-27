@@ -70,9 +70,9 @@
   }
   </script>
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700,900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261202"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
@@ -1708,6 +1708,18 @@
         display: none;
       }
     }
+    /* Phone: clock and doubles share the top rail with the penny and purse. */
+    html.till-compact .topbar { padding-top: 6px; padding-bottom: 6px; gap: 6px; background: none; }
+    html.till-compact .brand { display: none; }
+    html.till-compact .stats { flex-wrap: nowrap; gap: 6px; margin-right: auto; }
+    html.till-compact .stat { min-width: 0; padding: 3px 9px; }
+    html.till-compact .stat .label { font-size: 0.6rem; letter-spacing: 0.04em; }
+    html.till-compact .double-coins { gap: 3px; }
+    html.till-compact .overlay.is-bay { padding-top: 58px; }
+    .till .freestyle-dock { display: flex; position: static; max-width: none; flex: 1 1 100%; }
+    .till .freestyle-dock button { min-height: 40px; }
+    .till .freestyle-dock .spin-speed button { width: 40px; }
+    body:has(.panel-inner:not(.drive-phase)) .till .freestyle-dock { display: none; }
   </style>
 </head>
 <body>
@@ -1833,13 +1845,13 @@
           </div>
           <button class="help-btn" id="helpBtn" type="button" aria-label="Show phone" aria-expanded="false" aria-controls="mapNav"></button>
         </div>
-        <div class="freestyle-dock" id="freestyleDock">
-          <div class="lang-switch" role="group" aria-label="Freestyle language">
+        <div class="freestyle-dock" id="freestyleDock" data-tuck>
+          <div class="lang-switch" data-stay role="group" aria-label="Freestyle language">
             <button type="button" data-lang="en" aria-pressed="true">EN</button>
             <button type="button" data-lang="es" aria-pressed="false">ES</button>
           </div>
           <button type="button" id="freestyleOpen" class="freestyle-open">Freestyle</button>
-          <div class="spin-speed" role="group" aria-label="Spin speed">
+          <div class="spin-speed" data-stay role="group" aria-label="Spin speed">
             <button type="button" data-spin="slower" aria-label="Slow the spin">−</button>
             <span class="spin-speed-label">1×</span>
             <button type="button" data-spin="faster" aria-label="Speed the spin">+</button>
@@ -1904,13 +1916,14 @@
 (() => {
   // The board is a fixed number of rows tall and tracks the window aspect
   // sideways, so tiles stay 40px everywhere and a wide screen just sees more
-  // street. Phones use a standard 16:9 frame instead of stretching into a
-  // tall slice. COLS 12 is the reference layout every column constant derives from.
+  // street. A phone on its side uses a standard 16:9 frame, and an upright one
+  // uses the reference board instead of stretching into a tall slice. COLS 12 is the reference layout every column constant derives from.
   const ROWS = 14;
   const TILE = 40;
   const MIN_COLS = 8;
   const MAX_COLS = 26;
   const PHONE_ASPECT = 16 / 9;
+  const PHONE_UPRIGHT_ASPECT = 12 / 14; // the reference layout
   let COLS = 12;
   let W = COLS * TILE;
   const H = ROWS * TILE;
@@ -1924,7 +1937,8 @@
   function aspectCols() {
     const vw = window.innerWidth || W;
     const vh = window.innerHeight || H;
-    const aspect = phoneStage() ? PHONE_ASPECT : (vw / Math.max(1, vh));
+    const phoneAspect = vh > vw ? PHONE_UPRIGHT_ASPECT : PHONE_ASPECT;
+    const aspect = phoneStage() ? phoneAspect : (vw / Math.max(1, vh));
     return Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(ROWS * aspect)));
   }
 
@@ -16343,7 +16357,7 @@
     let dt = (ts - state.lastTs) / 1000;
     state.lastTs = ts;
     dt = Math.min(dt, 0.05);
-    update(dt);
+    if (!Wallet.tillOpen() || state.replay.exporting) update(dt);
     draw();
     syncThumbPad();
     if (state.replay.exporting && state.replay.mp4Encoder) {
@@ -16632,7 +16646,7 @@
 
   function fitCanvas() {
     // Widen or narrow the board, then show it at that exact shape. Phones
-    // stay 16:9 and letterbox; a desktop window fills edge to edge.
+    // keep their own frame and letterbox; a desktop window fills edge to edge.
     const next = aspectCols();
     if (next !== COLS || canvas.width !== W || canvas.height !== H) {
       COLS = next;

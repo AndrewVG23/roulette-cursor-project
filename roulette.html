@@ -19,9 +19,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="music.js?v=20261202"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
@@ -720,6 +720,32 @@
       .scoreboard-grid, .scoreboard-outcomes, .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 560px) { .scoreboard-grid, .scoreboard-outcomes, .stats { grid-template-columns: 1fr; } }
+    /* Phone: Undo and Clear float over the felt; the rest is in the drawer. */
+    html.till-compact .panel-inner.board-panel > .controls {
+      position: absolute;
+      left: 0;
+      right: 0;
+      padding: var(--game-logo-top) 8px 0 var(--game-logo-clearance-left);
+      border: 0;
+      background: none;
+      box-shadow: none;
+      pointer-events: none;
+    }
+    html.till-compact .controls .btn { pointer-events: auto; }
+    html.till-compact .control-row .spacer { display: none; }
+    html.till-compact .mobile-stats-nav { padding-left: 52px; top: 0; }
+    .till .camera-menu-wrap { flex: 1 1 100%; }
+    .till .camera-toggle { display: none; }
+    .till .camera-menu {
+      display: flex !important;
+      position: static;
+      flex-direction: row;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .till .camera-option { flex: 1; padding: 0 6px; text-align: center; text-transform: none; letter-spacing: 0; }
   </style>
 
   <script type="application/ld+json">
@@ -781,10 +807,10 @@
             <div class="control-row">
               <button class="btn subtle" id="undoBtn" type="button" title="Undo last chip">Undo</button>
               <button class="btn warning" id="clearBtn" type="button" title="Clear board">Clear</button>
-              <button class="btn subtle share-replay-btn" id="shareReplayBtn" type="button" title="Share last spin replay" disabled>Share</button>
+              <button class="btn subtle share-replay-btn" id="shareReplayBtn" type="button" title="Share last spin replay" data-tuck disabled>Share</button>
               <span class="spacer" aria-hidden="true"></span>
-              <button class="btn subtle stats-toggle active" id="statsToggle" type="button" aria-expanded="false" aria-controls="analyticsDock">Stats</button>
-              <div class="camera-menu-wrap">
+              <button class="btn subtle stats-toggle active" id="statsToggle" type="button" data-tuck aria-expanded="false" aria-controls="analyticsDock">Stats</button>
+              <div class="camera-menu-wrap" data-tuck>
                 <button type="button" class="icon-btn compact camera-toggle" id="cameraToggle" aria-haspopup="menu" aria-expanded="false" aria-controls="cameraMenu" aria-label="Choose camera view">
                   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M5 8h2l2-3h6l2 3h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/>
@@ -798,7 +824,7 @@
                 </div>
               </div>
               <button class="btn subtle metrics-toggle" id="metricsToggle" type="button" aria-expanded="false" aria-controls="metricsPanel">Metrics</button>
-              <a class="btn subtle" href="/" title="Leave the casino" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">Leave</a>
+              <a class="btn subtle" href="/" data-tuck title="Leave the casino" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">Leave</a>
             </div>
           </div>
           <div class="roulette-wrap" id="rouletteWrap">

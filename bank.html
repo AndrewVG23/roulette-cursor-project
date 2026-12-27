@@ -19,9 +19,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=gambarino@400,700&f[]=switzer@500,600,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="music.js?v=20261202"></script>
   <style>
     :root {
@@ -90,7 +90,7 @@
         max(10px, env(safe-area-inset-top))
         max(14px, calc(var(--purse-hud-clearance-right, 148px) + 4px))
         0
-        max(14px, env(safe-area-inset-left));
+        var(--game-logo-clearance-left, 14px);
       pointer-events: none;
     }
     .brand {
@@ -720,6 +720,13 @@
       .bill.is-flying { animation-duration: 1ms; }
       .fluorescent, .teller-head { animation: none; }
     }
+    /* Phone: the bank's name shares the rail with the penny and purse. */
+    html.till-compact .mast { align-items: center; min-height: 54px; padding-top: env(safe-area-inset-top, 0px); }
+    html.till-compact .brand .eyebrow,
+    html.till-compact .brand p { display: none; }
+    html.till-compact .brand h1 { font-size: 1.15rem; line-height: 1.1; }
+    html.till-compact .cage { height: 100%; }
+    html.till-compact .paid-chip { right: 10px; bottom: 58px; }
   </style>
 
   <script type="application/ld+json">
@@ -768,8 +775,8 @@
         <p>Slide cash under the glass. Every hundred chips the credit balance.</p>
       </div>
       <div class="leave-row">
-        <a class="btn" href="/?resumeDrive=1">Leave</a>
-        <a class="btn" href="/?enter=casino">Tables</a>
+        <a class="btn" href="/?resumeDrive=1" data-tuck>Leave</a>
+        <a class="btn" href="/?enter=casino" data-tuck>Tables</a>
       </div>
     </header>
 

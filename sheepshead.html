@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-till="center">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -26,9 +26,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="/wallet.css?v=20261202">
+  <link rel="stylesheet" href="/wallet.css?v=20261227">
   <script defer src="/fresh.js?v=20261202"></script>
-  <script defer src="/wallet.js?v=20261202"></script>
+  <script defer src="/wallet.js?v=20261227"></script>
   <script defer src="/music.js?v=20261202"></script>
   <script type="application/ld+json">
   {
@@ -421,7 +421,7 @@
       overflow-x: auto;
       max-width: 100%;
     }
-    @media (max-width: 720px) {
+    @media (max-width: 720px), (max-height: 500px) {
       .app { height: 100dvh; max-height: 100dvh; overflow: hidden; }
       .felt { padding: 0.3rem 0.4rem 0.25rem; gap: 0.25rem; }
       .table { min-height: 0; }
@@ -490,11 +490,6 @@
       }
     }
     @media (max-width: 640px) {
-      body.has-game-logo > .app > .controls,
-      body.has-purse-hud > .app > .controls {
-        padding-top: calc(var(--game-logo-top, 8px) + max(var(--game-logo-height, 42px), var(--purse-hud-height, 62px)) + 4px);
-        padding-bottom: 0.2rem;
-      }
       .controls { gap: 0.3rem; }
       .btn { min-height: 36px; padding: 0 0.5rem; font-size: 0.75rem; }
       .btn.chip { min-width: 36px; padding: 0 0.4rem; }
@@ -589,10 +584,7 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .menu-toggle { display: none; }
     .menu-panel { display: contents; }
-    .menu-games { display: none; }
-    #menuChrome { display: none; }
     @media (max-width: 640px) {
       .felt { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; width: 100%; min-width: 0; height: 100%; min-height: 0; justify-items: stretch; }
       .dock { display: contents; }
@@ -876,116 +868,40 @@
       text-transform: uppercase;
       color: #6a5a40;
     }
-    @media (max-width: 720px) {
-      .game-logo,
-      .purse-hud-cluster,
-      .world-nav,
-      .board-chip,
-      .online-count,
-      .player-note,
-      .score-offer { display: none !important; }
-      body.has-game-logo > .app > .controls,
-      body.has-purse-hud > .app > .controls,
-      .controls {
-        position: fixed;
-        z-index: 60;
-        top: max(6px, env(safe-area-inset-top));
-        left: 50%;
-        right: auto;
-        width: max-content;
-        height: auto;
-        margin: 0;
-        padding: 0 !important;
-        border: 0;
-        background: transparent;
-        transform: translateX(-50%);
-        gap: 0;
-      }
-      .menu-toggle {
-        display: inline-flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 4px;
-        width: 42px;
-        height: 42px;
-        padding: 0 10px;
-        border-radius: 12px;
-        border: 1px solid rgba(238, 194, 97, 0.45);
-        background: rgba(12, 26, 21, 0.92);
-      }
-      .menu-toggle span {
-        display: block;
-        height: 2px;
-        border-radius: 1px;
-        background: #f7ead0;
-      }
-      .menu-panel {
-        display: none;
-        position: absolute;
-        top: calc(100% + 6px);
-        left: 50%;
-        width: min(300px, calc(100vw - 16px));
-        max-height: calc(100dvh - 64px);
-        overflow: auto;
-        padding: 0.7rem;
-        border-radius: 14px;
-        border: 1px solid rgba(238, 194, 97, 0.28);
-        background: linear-gradient(180deg, rgba(20, 53, 40, 0.98), rgba(12, 26, 21, 0.98));
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
-        transform: translateX(-50%);
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.55rem;
-      }
-      .controls.is-open .menu-panel { display: flex; }
-      .menu-panel .join { flex-direction: column; align-items: stretch; flex-basis: 100%; }
-      .menu-panel .join .btn { width: 100%; }
-      .controls.is-open #menuChrome {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 0.45rem;
-      }
-      .menu-panel .game-logo {
-        display: block !important;
-        position: static !important;
-        height: 36px;
-        max-width: 180px;
-      }
-      .menu-panel .purse-hud-cluster {
-        display: flex !important;
-        position: static !important;
-        top: auto !important;
-        right: auto !important;
-        max-width: 100%;
-      }
-      .menu-panel .board-chip {
-        display: inline-flex !important;
-        position: static !important;
-        top: auto !important;
-        left: auto !important;
-      }
-      .menu-panel .spacer,
-      .menu-panel .chip-label { display: none; }
-      .menu-panel .chip-row { flex-wrap: wrap; }
-      .menu-panel .btn { width: 100%; }
-      .menu-panel .btn.chip { width: auto; flex: 1 1 0; }
-      .menu-panel #orderBtn { max-width: none; }
-      .menu-panel .join { flex-basis: auto; width: 100%; }
-      .controls.is-open .menu-games {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.35rem 0.75rem;
-        padding-top: 0.2rem;
-        border-top: 1px solid rgba(238, 194, 97, 0.22);
-      }
-      .menu-games a { color: #efbb49; font-weight: 700; font-size: 0.85rem; }
-    }
+    /* Phone: the whole row of table settings is in the penny drawer. */
+    html.till-compact .app > .controls { display: none; }
+    .till .menu-panel { display: flex; flex-direction: column; gap: 8px; flex: 1 1 100%; }
+    .till .menu-panel .spacer { display: none; }
+    .till .chip-row { flex-wrap: wrap; }
+    .till .chip-label { flex: 0 0 3.4rem; letter-spacing: 0; }
+    .till .menu-panel .chip-row .btn { flex: 1 1 0; }
+    .till .menu-panel .btn.active { background: #d0a23a; color: #1a1307; }
+    .till .join { flex: none; flex-direction: column; align-items: stretch; }
+    .till .join[hidden] { display: none; }
     @media (max-width: 640px) {
       .species-photo { height: 132px; }
       .species-map { height: 168px; }
       .species-common { font-size: 1.35rem; margin-top: 0.55rem; }
       .species-blurb { font-size: 0.88rem; }
+    }
+    /* Phone on its side: the trick lies in one row between the seats. */
+    @media (max-height: 500px) and (orientation: landscape) {
+      html.till-compact[data-till="center"] .till-btn {
+        inset: auto max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) auto;
+        transform: none;
+      }
+      .seat { width: 20%; }
+      .seat.s1, .seat.s4 { top: 46%; }
+      .hand .card {
+        width: 88px;
+        margin-left: -34px;
+      }
+      .trick-card .card { width: 62px; height: 87px; --pip: 14px; }
+      .trick-card.t0 { left: 50%; top: 48%; }
+      .trick-card.t1 { left: 27%; top: 48%; }
+      .trick-card.t2 { left: 36%; top: 48%; }
+      .trick-card.t3 { left: 64%; top: 48%; }
+      .trick-card.t4 { left: 73%; top: 48%; }
     }
   </style>
 </head>
@@ -1011,11 +927,7 @@
 </details>
 <div class="app">
   <div class="controls" aria-label="Sheepshead controls">
-    <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="gameMenu" aria-label="Menu">
-      <span></span><span></span><span></span>
-    </button>
-    <div class="menu-panel" id="gameMenu">
-    <div id="menuChrome"></div>
+    <div class="menu-panel" id="gameMenu" data-tuck>
     <div class="chip-row" aria-label="Point value">
       <span class="chip-label">Point</span>
       <button class="btn chip" type="button" data-stake="1">$1</button>
@@ -1034,26 +946,14 @@
       <span class="chip-label">Order</span>
       <button class="btn" id="orderBtn" type="button">…</button>
     </div>
-    <button class="btn" id="createTable" type="button">Create table</button>
-    <label class="join" id="joinLine" hidden>
+    <button class="btn" id="createTable" type="button" data-stay>Create table</button>
+    <label class="join" id="joinLine" data-stay hidden>
       <span class="chip-label">Table</span>
       <input id="joinUrl" type="text" readonly spellcheck="false" aria-label="Table link">
       <button class="btn primary" id="copyJoin" type="button" data-act="text">Text the link</button>
     </label>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
-    <nav class="menu-games" aria-label="Cash 4 Copper games">
-      <a href="/">Night Drive</a>
-      <a href="/roulette">Roulette</a>
-      <a href="/craps">Craps</a>
-      <a href="/sheepshead">Sheepshead</a>
-      <a href="/burger">Night Shift Grill</a>
-      <a href="/liquor">Bottle Run</a>
-      <a href="/gas">Quik-Fill 64</a>
-      <a href="/hospital">Medication Time</a>
-      <a href="/coins">Bullion Desk</a>
-      <a href="/bank">Teller Window</a>
-    </nav>
     </div>
   </div>
   <div class="felt">
@@ -2990,10 +2890,6 @@ document.addEventListener('keydown', (event) => {
     closeSpeciesReader();
     return;
   }
-  if (document.querySelector('.controls.is-open')) {
-    event.preventDefault();
-    setMenu(false);
-  }
 });
 
 document.body.addEventListener('click', (event) => {
@@ -3041,49 +2937,6 @@ document.getElementById('helpBtn').addEventListener('click', () => {
 document.getElementById('rules-popup').addEventListener('click', (event) => {
   if (event.target.id === 'rules-popup' || event.target.id === 'rules-close') closeRulesPopup();
 });
-
-const menuToggle = document.getElementById('menuToggle');
-const menuPanel = document.getElementById('gameMenu');
-const controlsEl = menuToggle.closest('.controls');
-const menuQuery = window.matchMedia('(max-width: 720px)');
-
-function headerChrome() {
-  return [
-    document.getElementById('gameLogo'),
-    document.getElementById('boardChip'),
-    document.getElementById('purseHudCluster')
-  ].filter(Boolean);
-}
-
-function parkChrome(intoMenu) {
-  const slot = document.getElementById('menuChrome');
-  for (const node of headerChrome()) {
-    if (intoMenu) slot.append(node);
-    else document.body.append(node);
-  }
-}
-
-function setMenu(open) {
-  const show = Boolean(open && menuQuery.matches);
-  controlsEl.classList.toggle('is-open', show);
-  menuToggle.setAttribute('aria-expanded', show ? 'true' : 'false');
-  parkChrome(show);
-}
-
-menuToggle.addEventListener('click', () => {
-  setMenu(!controlsEl.classList.contains('is-open'));
-});
-menuPanel.addEventListener('click', (event) => {
-  const hit = event.target instanceof Element ? event.target.closest('a, button') : null;
-  if (!hit || hit.id === 'createTable' || hit.id === 'copyJoin' || hit.id === 'menuToggle') return;
-  setMenu(false);
-});
-document.addEventListener('click', (event) => {
-  if (!controlsEl.classList.contains('is-open')) return;
-  if (event.target instanceof Element && event.target.closest('.controls')) return;
-  setMenu(false);
-});
-menuQuery.addEventListener('change', () => setMenu(false));
 
 function holdsAce(cards, suit) {
   return cards.some((card) => card.rank === 'A' && card.suit === suit);

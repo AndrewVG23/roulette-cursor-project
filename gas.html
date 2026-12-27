@@ -19,9 +19,9 @@
   <meta property="og:image" content="https://cashforcopper.us/assets/cash-4-copper-logo.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261202">
+  <link rel="stylesheet" href="wallet.css?v=20261227">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261202"></script>
+  <script src="wallet.js?v=20261227"></script>
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261202"></script>
   <style>
@@ -284,6 +284,9 @@
       font-weight: 700;
       touch-action: none;
     }
+    html.till-compact .controls { display: none; }
+    html.till-compact .joy { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+    html.till-compact .jump-btn { bottom: calc(40px + env(safe-area-inset-bottom, 0px)); }
   </style>
 
   <script type="application/ld+json">
@@ -348,7 +351,7 @@
 
       <div class="controls" aria-label="Game controls">
         <div class="control-row">
-          <a class="btn subtle" id="leaveBtn" href="/?resumeDrive=1">Leave</a>
+          <a class="btn subtle" id="leaveBtn" data-tuck href="/?resumeDrive=1">Leave</a>
         </div>
       </div>
     </main>
@@ -1771,7 +1774,7 @@
       requestAnimationFrame(frame);
       const rawDt = Math.min(0.05, clock.getDelta());
 
-      if (state.running) {
+      if (state.running && !Wallet.tillOpen()) {
         state.time += rawDt;
         const steps = Math.max(1, Math.ceil(rawDt / 0.0166));
         const dt = rawDt / steps;
