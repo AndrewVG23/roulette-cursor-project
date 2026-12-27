@@ -117,7 +117,7 @@ export async function handleRequest(request, db, env = {}, deps = {}) {
     if (request.method === 'POST') {
       if (!sameOrigin(request)) return json({ error: 'bad' }, 403);
       const payload = await readJson(request);
-      const result = await board.insight(payload && payload.kind);
+      const result = await board.insight(payload && payload.kind, payload && payload.day);
       return json(result.body, result.status);
     }
   }

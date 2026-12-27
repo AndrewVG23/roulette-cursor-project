@@ -941,12 +941,12 @@
       : 'An account is optional. Create one when you want this purse on the board.';
   }
 
-  function noteInsight(kind) {
+  function noteInsight(kind, day) {
     fetch('/api/insight', {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind })
+      body: JSON.stringify({ kind, day })
     }).catch(() => {});
   }
 
@@ -1247,6 +1247,7 @@
     });
     paintSession();
     noteInsight('visit');
+    countPlayer();
     loadSession();
     mountPresence();
     watchHere();
@@ -1254,6 +1255,36 @@
 
   const VISITOR_KEY = 'c4c-visitor';
   const NOTE_SEEN_KEY = 'c4c-note-seen';
+
+  // Count this browser once a day, and once more if it comes back within a week
+  // of its first day. The dates stay here; only the daily totals are sent.
+  const PLAYER_KEY = 'c4c-player-days';
+  const AWAY_MS = 4 * 60 * 60 * 1000; // playing past midnight is not a return
+
+  function countPlayer() {
+    try {
+      const now = new Date();
+      const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+        .map((part) => String(part).padStart(2, '0')).join('-');
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(PLAYER_KEY)); } catch (_) { /* start over */ }
+      if (!saved || typeof saved !== 'object') {
+        // Someone who played before this count existed is not a new player.
+        const known = !!localStorage.getItem(VISITOR_KEY);
+        saved = { first: known ? '' : today, last: '', seen: 0, back: known };
+      }
+      const isNew = !saved.last && saved.first === today;
+      const countDay = saved.last !== today;
+      const age = saved.first ? Math.round((Date.parse(today) - Date.parse(saved.first)) / 86400000) : 0;
+      const isBack = !saved.back && age >= 1 && age <= 7 && now - saved.seen >= AWAY_MS;
+      localStorage.setItem(PLAYER_KEY, JSON.stringify({
+        first: saved.first, last: today, seen: now.getTime(), back: saved.back || isBack
+      }));
+      if (isNew) noteInsight('player_new', today);
+      if (countDay) noteInsight('player_day', today);
+      if (isBack) noteInsight('player_back', saved.first);
+    } catch (_) { /* private mode: not counted */ }
+  }
 
   function visitorId() {
     try {

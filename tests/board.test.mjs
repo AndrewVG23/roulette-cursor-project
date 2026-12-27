@@ -216,3 +216,29 @@ test('a stuck browser is sent back onto this site with an empty cache and sessio
   const html = await response.text();
   assert.match(html, /location\.replace\("\/sheepshead"\)/);
 });
+
+test('return visits are filed under the day a player first came', async () => {
+  const db = openBoardDb();
+  await ensureSchema(db);
+  const day = (ago) => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
+  const send = (body) => handleRequest(
+    new Request('https://cashforcopper.us/api/insight', {
+      method: 'POST',
+      headers: { origin: 'https://cashforcopper.us', 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    }),
+    db
+  );
+  assert.equal((await send({ kind: 'player_new', day: day(3) })).status, 200);
+  assert.equal((await send({ kind: 'player_new', day: day(3) })).status, 200);
+  assert.equal((await send({ kind: 'player_back', day: day(3) })).status, 200);
+  assert.equal((await send({ kind: 'player_day', day: day(0) })).status, 200);
+  for (const bad of [undefined, '', 'today', '2026-02-31', day(30), day(-5)]) {
+    assert.equal((await send({ kind: 'player_new', day: bad })).status, 400);
+  }
+  const totals = await handleRequest(new Request('https://cashforcopper.us/api/insight'), db);
+  assert.deepEqual((await totals.json()).days, [
+    { day: day(3), players: 0, fresh: 2, back: 1 },
+    { day: day(0), players: 1, fresh: 0, back: 0 }
+  ]);
+});

@@ -84,9 +84,25 @@ async function addColumn(db, table, column, type) {
 
 const CLIENT_INSIGHTS = new Set(['visit', 'offer_shown', 'offer_dismiss', 'offer_post', 'board_open']);
 
-export async function noteInsight(db, kind) {
+// Player counts are totals per day. The browser works out whether it is new or
+// back, so nothing here says who anyone is. player_back is filed under the day
+// that player first came, so it can be read against player_new for that day.
+const PLAYER_INSIGHTS = new Set(['player_new', 'player_day', 'player_back']);
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// The player's own calendar day: at most a day ahead of UTC, and never older
+// than the week a return visit can reach back.
+function playerDay(value, now = Date.now()) {
+  const text = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return '';
+  const at = Date.parse(`${text}T00:00:00Z`);
+  if (!Number.isFinite(at) || new Date(at).toISOString().slice(0, 10) !== text) return '';
+  return at <= now + DAY_MS && at >= now - 9 * DAY_MS ? text : '';
+}
+
+export async function noteInsight(db, kind, onDay) {
   if (typeof kind !== 'string' || !/^[a-z_]{1,32}$/.test(kind)) return false;
-  const day = new Date().toISOString().slice(0, 10);
+  const day = onDay || new Date().toISOString().slice(0, 10);
   await db.prepare(
     `INSERT INTO insights (day, kind, n) VALUES (?, ?, 1)
      ON CONFLICT(day, kind) DO UPDATE SET n = n + 1`
@@ -368,15 +384,28 @@ export function createBoard(db) {
       return { status: 200, body: { leaders, you } };
     },
 
-    async insight(kind) {
-      if (kind != null) {
+    async insight(kind, onDay) {
+      if (PLAYER_INSIGHTS.has(kind)) {
+        const day = playerDay(onDay);
+        if (!day) return { status: 400, body: { error: 'day' } };
+        await noteInsight(db, kind, day);
+      } else if (kind != null) {
         if (!CLIENT_INSIGHTS.has(kind)) return { status: 400, body: { error: 'bad' } };
         await noteInsight(db, kind);
       }
       const listed = await db.prepare('SELECT kind, SUM(n) AS n FROM insights GROUP BY kind').all();
       const counts = {};
       for (const row of listed.results || []) counts[row.kind] = Number(row.n) || 0;
-      return { status: 200, body: { counts } };
+      const since = new Date(Date.now() - 35 * DAY_MS).toISOString().slice(0, 10);
+      const daily = await db.prepare(`SELECT day, kind, n FROM insights
+        WHERE day >= ? AND kind IN ('player_new', 'player_day', 'player_back') ORDER BY day`).bind(since).all();
+      const byDay = new Map();
+      for (const row of daily.results || []) {
+        if (!byDay.has(row.day)) byDay.set(row.day, { day: row.day, players: 0, fresh: 0, back: 0 });
+        const field = { player_day: 'players', player_new: 'fresh', player_back: 'back' }[row.kind];
+        byDay.get(row.day)[field] = Number(row.n) || 0;
+      }
+      return { status: 200, body: { counts, days: [...byDay.values()] } };
     },
 
     async here(token, visitorId) {
