@@ -2,6 +2,9 @@
 // PBKDF2 stays modest because Pages Functions have a short CPU budget.
 // These passwords only protect a game name.
 
+import * as Sheepshead from '../sheepshead.js';
+import { dailyDeal, dealNumber, replayDeal } from '../sheepshead-daily.js';
+
 const PBKDF2_ITERATIONS = 8000;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const NET_LIMIT = 1e12;
@@ -87,7 +90,11 @@ const CLIENT_INSIGHTS = new Set(['visit', 'offer_shown', 'offer_dismiss', 'offer
 // Player counts are totals per day. The browser works out whether it is new or
 // back, so nothing here says who anyone is. player_back is filed under the day
 // that player first came, so it can be read against player_new for that day.
-const PLAYER_INSIGHTS = new Set(['player_new', 'player_day', 'player_back']);
+const DAY_FIELDS = {
+  player_day: 'players', player_new: 'fresh', player_back: 'back',
+  daily_done: 'daily', daily_beat: 'beat', daily_share: 'shared'
+};
+const PLAYER_INSIGHTS = new Set(Object.keys(DAY_FIELDS));
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // The player's own calendar day: at most a day ahead of UTC, and never older
@@ -143,6 +150,20 @@ export async function ensureSchema(db) {
     n INTEGER NOT NULL,
     PRIMARY KEY (day, kind)
   )`).run();
+  // One row per player per daily deal. who is p<account id> or v<visitor id>
+  // and never leaves the server. margin is points above the computer's score.
+  await db.prepare(`CREATE TABLE IF NOT EXISTS daily_scores (
+    day TEXT NOT NULL,
+    who TEXT NOT NULL,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    points INTEGER NOT NULL,
+    margin INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (day, who)
+  )`).run();
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS daily_scores_name ON daily_scores (day, name_key)').run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS daily_scores_margin ON daily_scores (margin)').run();
   await db.prepare(`CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     player_id INTEGER,
@@ -384,6 +405,72 @@ export function createBoard(db) {
       return { status: 200, body: { leaders, you } };
     },
 
+    // Post today's daily deal and read the board. Without moves it only reads.
+    // The first score posted for a day stands.
+    async daily(token, input) {
+      const now = Date.now();
+      const day = playerDay(input.day, now);
+      if (!day || Date.parse(day) < now - 2 * DAY_MS) return { status: 400, body: { error: 'day' } };
+      if (!/^[a-f0-9]{32}$/.test(String(input.visitor || ''))) return { status: 400, body: { error: 'bad' } };
+      const player = await playerFromToken(db, token);
+      const visitor = `v${input.visitor}`;
+      const who = player ? `p${player.id}` : visitor;
+      // Signing in after playing does not add a second row for the same browser.
+      const mine = () => db.prepare('SELECT who, name, points FROM daily_scores WHERE day = ? AND who IN (?, ?) ORDER BY created_at LIMIT 1')
+        .bind(day, who, visitor).first();
+      let posted = await mine();
+      let needName = false;
+      if (!posted && input.moves != null) {
+        const deal = dailyDeal(Sheepshead, day);
+        const result = replayDeal(Sheepshead, deal, input.moves);
+        if (!result) return { status: 400, body: { error: 'moves' } };
+        let named = player ? { ok: true, name: player.name, key: player.name_key } : null;
+        if (!named && input.name) {
+          named = normalizeName(input.name);
+          if (!named.ok) return { status: 400, body: { error: 'name' } };
+          const owner = await db.prepare('SELECT id FROM players WHERE name_key = ?').bind(named.key).first();
+          if (owner) return { status: 409, body: { error: 'taken' } };
+        }
+        if (!named) needName = true;
+        else {
+          const used = await db.prepare('SELECT who FROM daily_scores WHERE day = ? AND name_key = ?')
+            .bind(day, named.key).first();
+          if (used) return { status: 409, body: { error: 'taken' } };
+          await db.prepare(`INSERT OR IGNORE INTO daily_scores
+            (day, who, name, name_key, points, margin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+            .bind(day, who, named.name, named.key, result.points, result.points - deal.score, now).run();
+          posted = await mine();
+          if (!posted) return { status: 409, body: { error: 'taken' } };
+        }
+      }
+      const isMe = (row) => row.who === who || row.who === visitor;
+      // Equal scores share a rank.
+      const ranked = (rows, field) => rows.map((row) => ({
+        rank: rows.findIndex((other) => other[field] === row[field]) + 1, name: row.name, you: isMe(row)
+      }));
+      const today = (await db.prepare(`SELECT who, name, points FROM daily_scores
+        WHERE day = ? ORDER BY points DESC, created_at ASC LIMIT 20`).bind(day).all()).results || [];
+      const best = (await db.prepare(`SELECT who, name, day, MAX(margin) AS margin FROM daily_scores
+        GROUP BY who ORDER BY margin DESC, created_at ASC LIMIT 20`).all()).results || [];
+      let you = null;
+      if (posted) {
+        const ahead = await db.prepare('SELECT COUNT(*) AS n FROM daily_scores WHERE day = ? AND points > ?')
+          .bind(day, posted.points).first();
+        you = { rank: Number(ahead && ahead.n || 0) + 1, name: posted.name, points: posted.points };
+      }
+      const count = await db.prepare('SELECT COUNT(*) AS n FROM daily_scores WHERE day = ?').bind(day).first();
+      return {
+        status: 200,
+        body: {
+          needName,
+          you,
+          players: Number(count && count.n || 0),
+          today: ranked(today, 'points').map((row, i) => ({ ...row, points: today[i].points })),
+          best: ranked(best, 'margin').map((row, i) => ({ ...row, margin: best[i].margin, number: dealNumber(best[i].day) }))
+        }
+      };
+    },
+
     async insight(kind, onDay) {
       if (PLAYER_INSIGHTS.has(kind)) {
         const day = playerDay(onDay);
@@ -398,12 +485,11 @@ export function createBoard(db) {
       for (const row of listed.results || []) counts[row.kind] = Number(row.n) || 0;
       const since = new Date(Date.now() - 35 * DAY_MS).toISOString().slice(0, 10);
       const daily = await db.prepare(`SELECT day, kind, n FROM insights
-        WHERE day >= ? AND kind IN ('player_new', 'player_day', 'player_back') ORDER BY day`).bind(since).all();
+        WHERE day >= ? AND kind IN (${Object.keys(DAY_FIELDS).map((name) => `'${name}'`).join(', ')}) ORDER BY day`).bind(since).all();
       const byDay = new Map();
       for (const row of daily.results || []) {
-        if (!byDay.has(row.day)) byDay.set(row.day, { day: row.day, players: 0, fresh: 0, back: 0 });
-        const field = { player_day: 'players', player_new: 'fresh', player_back: 'back' }[row.kind];
-        byDay.get(row.day)[field] = Number(row.n) || 0;
+        if (!byDay.has(row.day)) byDay.set(row.day, { day: row.day, players: 0, fresh: 0, back: 0, daily: 0, beat: 0, shared: 0 });
+        byDay.get(row.day)[DAY_FIELDS[row.kind]] = Number(row.n) || 0;
       }
       return { status: 200, body: { counts, days: [...byDay.values()] } };
     },

@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="preconnect" href="https://api.gbif.org" crossorigin>
   <link rel="modulepreload" href="/sheepshead.js?v=20261227">
+  <link rel="modulepreload" href="/sheepshead-daily.js?v=20261227">
   <link rel="modulepreload" href="/sheepshead-life.js?v=20261205">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
@@ -31,9 +32,9 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/wallet.css?v=20261228">
-  <script defer src="/fresh.js?v=20261229"></script>
-  <script defer src="/wallet.js?v=20261229"></script>
-  <script defer src="/music.js?v=20261202"></script>
+  <script defer src="/fresh.js?v=20261230"></script>
+  <script defer src="/wallet.js?v=20261230"></script>
+  <script defer src="/music.js?v=20261230"></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -63,7 +64,7 @@
       color: #f5edd8;
       background: #0a1210;
     }
-    button, a.btn { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    button, :where(a.btn) { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
     a { color: inherit; }
     .app {
       min-height: 100dvh;
@@ -381,6 +382,7 @@
       font-size: var(--text-xs);
       line-height: 1.45;
     }
+    .tip:has(#tipText:empty) { display: none; }
     .tip-kicker {
       color: #e8c878;
       font-weight: 700;
@@ -413,6 +415,29 @@
     .rules-sheet h2 { margin: 0 0 0.6rem; font-size: 1.35rem; }
     .rules-sheet p { margin: 0 0 0.7rem; line-height: 1.45; }
     .rules-sheet .btn { margin-top: 0.35rem; }
+    .daily-sheet { text-align: center; max-width: 25rem; max-height: min(92dvh, 46rem); outline: none; }
+    .rules-sheet .daily-points { font-size: 3rem; font-weight: 700; line-height: 1; margin: 0.2rem 0 0.5rem; color: #f0cf7a; }
+    .daily-points small { display: block; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; opacity: 0.8; margin-top: 0.15rem; }
+    .daily-tricks { display: flex; justify-content: center; gap: 0.35rem; margin: 0.6rem 0; }
+    .daily-tricks i { width: 1.5rem; height: 1.5rem; border-radius: 4px; background: rgba(255,255,255,.14); }
+    .daily-tricks i.won { background: #4fae6b; }
+    .daily-board { margin: 0.9rem 0 0.8rem; padding-top: 0.7rem; border-top: 1px solid rgba(255,238,198,.18); }
+    .daily-tabs { display: flex; justify-content: center; gap: 0.4rem; margin-bottom: 0.5rem; }
+    .rules-sheet .daily-tabs .btn { margin: 0; min-height: 34px; font-size: 0.72rem; }
+    .daily-list { list-style: none; margin: 0; padding: 0; max-height: 10.2rem; overflow-y: auto; text-align: left; font-variant-numeric: tabular-nums; }
+    .daily-list li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.4rem; padding: 0.32rem 0.5rem; border-radius: 4px; }
+    .daily-list li.you { background: rgba(240,207,122,.16); font-weight: 700; }
+    .daily-list span:first-child { color: #d0a23a; }
+    .rules-sheet .daily-note { margin: 0.4rem 0 0; font-size: 0.85rem; color: #d7c9aa; }
+    .daily-name { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.6rem; text-align: left; }
+    .daily-name label { flex: 1 0 100%; font-size: 0.85rem; }
+    .daily-name input { flex: 1 1 8rem; min-width: 0; min-height: 44px; padding: 0 0.7rem; font: inherit; font-size: 16px; color: #f5edd8; background: rgba(0,0,0,.3); border: 1px solid rgba(255,238,198,.3); border-radius: 3px; }
+    .rules-sheet .daily-name .btn { margin: 0; }
+    .daily-name [role="alert"] { flex: 1 0 100%; margin: 0; font-size: 0.85rem; color: #f0a0a8; }
+    .daily-name [role="alert"]:empty { display: none; }
+    .daily-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem; }
+    .daily-actions .primary { flex: 1 0 100%; }
+    .is-daily [aria-label="Point value"], .is-daily [aria-label="Computer skill"] { display: none; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; align-items: center; }
     .actions .card { width: 108px; height: 150px; }
     .hand {
@@ -956,6 +981,7 @@
       <input id="joinUrl" type="text" readonly spellcheck="false" aria-label="Table link">
       <button class="btn primary" id="copyJoin" type="button" data-act="text">Text the link</button>
     </label>
+    <a class="btn" id="dailyLink" href="/sheepshead/daily">Daily deal</a>
     <button class="btn" id="helpBtn" type="button">Help</button>
     <a class="btn" href="/">Night drive</a>
     </div>
@@ -985,6 +1011,7 @@
       </div>
       <div class="actions" id="actions">
         <button class="btn primary" type="button" data-act="deal">Deal</button>
+        <a class="btn" href="/sheepshead/daily">Daily deal</a>
       </div>
     </div>
   </div>
@@ -995,6 +1022,13 @@
     <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the player with the fewest points who took at least one trick wins the stake from each other player.</p>
     <p>Easy, Medium, and Hard set how the other players bid and play. Your own cards follow the same rules at every level.</p>
   </details>
+</div>
+<div id="dailySheet" class="rules-popup" hidden>
+  <div class="rules-sheet daily-sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="dailyTitle">
+    <h2 id="dailyTitle">Daily deal</h2>
+    <div id="dailyBody"></div>
+    <div class="daily-actions" id="dailyActions"></div>
+  </div>
 </div>
 <div id="rules-popup" class="rules-popup" hidden>
   <div class="rules-sheet" role="dialog" aria-modal="true" aria-labelledby="rules-title">
@@ -1037,6 +1071,7 @@
 </div>
 <script type="module">
 import * as S from '/sheepshead.js?v=20261227';
+import * as Daily from '/sheepshead-daily.js?v=20261227';
 import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
@@ -1118,6 +1153,11 @@ let handResult = null;
 let netSend = null;
 const netRoomId = roomIdFromLocation(window.location);
 const netMode = Boolean(netRoomId);
+const dailyMode = !netMode && /\/sheepshead\/daily\/?$/.test(window.location.pathname);
+let daily = null;
+let dailySave = null;
+let dailyPractice = false;
+let dailyReplay = [];
 const images = {};
 const photoReady = new Set();
 const photoLoading = new Set();
@@ -1948,7 +1988,7 @@ function offerRules() {
 }
 
 function seatLabel(seat) {
-  return netMode && seat === mySeat ? 'You' : NAMES[seat];
+  return (netMode || dailyMode) && seat === mySeat ? 'You' : NAMES[seat];
 }
 
 function shownPoints(seat) {
@@ -2045,7 +2085,7 @@ function seatFan(seat) {
 }
 
 function showRunningScore() {
-  return level !== 'hard' || Boolean(settledPayouts());
+  return dailyMode || level !== 'hard' || Boolean(settledPayouts());
 }
 
 function seatMarkup(seat) {
@@ -2070,7 +2110,20 @@ function leasterMark() {
   return '<div class="score-idle"><span class="score-kicker">Leaster</span><strong class="score-num">Low</strong><span class="score-sub">score wins</span></div>';
 }
 
+// The daily deal shows one number to push up and the one to beat.
+function dailyMark() {
+  const friend = partner != null && aceSeen ? S.handPoints(taken[partner]) : 0;
+  const mine = S.handPoints(taken[YOU]) + S.handPoints(buried) + friend;
+  if (trick.length) {
+    const onTable = S.handPoints(trick.map((play) => play.card));
+    return `<div class="score-idle"><span class="score-kicker">On the table</span><strong class="score-num">${onTable}</strong><span class="score-sub">You ${mine}, beat ${daily.score}</span></div>`;
+  }
+  const made = mine > daily.score ? ' is-made' : '';
+  return `<div class="score-idle score-side${made}"><span class="score-kicker">Your side</span><strong class="score-num">${mine}</strong><span class="score-sub">beat ${daily.score}</span></div>`;
+}
+
 function scoreMarkup() {
+  if (daily) return dailyMark();
   const leasterHand = leaster || (handResult && (handResult.kind === 'leaster' || handResult.kind === 'tie'));
   if (leasterHand && (!trick.length || !showRunningScore())) return leasterMark();
   if (!showRunningScore()) return needMark();
@@ -2907,6 +2960,7 @@ document.body.addEventListener('click', (event) => {
     onNetClick(event);
     return;
   }
+  if (dailyMode && onDailyClick(event)) return;
   const levelBtn = event.target.closest('[data-level]');
   if (levelBtn) {
     rememberLevel(levelBtn.dataset.level);
@@ -3004,11 +3058,11 @@ async function humanBury() {
   buryPick = new Set();
   toAct = YOU;
   coach(
-    'The two face-down cards are in your hand. Choose two cards to set aside.',
+    daily ? 'Tap two cards to set aside. They still count for you.' : 'The two face-down cards are in your hand. Choose two cards to set aside.',
     'Tap two cards, then press Set two aside. You still score them. You cannot play them, or call an ace you set aside.'
   );
   setActions('<button class="btn primary" type="button" data-act="bury" disabled>Set two aside</button>');
-  const codes = await ask('bury');
+  const codes = await choose('bury');
   buried = hands[YOU].filter((card) => codes.includes(S.cardCode(card)));
   hands[YOU] = hands[YOU].filter((card) => !codes.includes(S.cardCode(card)));
   buryPick = new Set();
@@ -3035,7 +3089,7 @@ async function humanCall() {
       : 'Press No partner. You need 61 by yourself. If you get there, each other player pays you. If you fall short, you pay each of them.'
   );
   setActions(buttons.join(''));
-  return ask('call');
+  return choose('call');
 }
 
 function playCoach() {
@@ -3115,7 +3169,7 @@ async function playTrick(leader) {
       const spoken = playCoach();
       coach(spoken.note, spoken.tip);
       setActions('');
-      card = await ask('play');
+      card = await choose('play');
     } else {
       coach(
         `Waiting on ${NAMES[seat]}.`,
@@ -3124,7 +3178,7 @@ async function playTrick(leader) {
           : 'The leader may play any card. Aces and tens are the ones worth winning.'
       );
       render();
-      await sleep(380);
+      if (!skimming()) await sleep(380);
       const ctx = { seat, picker, partner: aceSeen ? partner : null, calledAce: alone ? null : calledAce, level };
       card = leaster
         ? S.chooseLeasterPlay(hands[seat], trick, level)
@@ -3142,7 +3196,7 @@ async function playTrick(leader) {
   );
   setActions('<button class="btn primary" type="button" data-act="score">Score trick</button>');
   render();
-  await ask('score');
+  if (!skimming()) await ask('score');
   const winner = S.trickWinner(trick);
   const acePlay = !alone && calledAce
     ? trick.find((play) => play.card.rank === 'A' && play.card.suit === calledAce && play.seat !== picker)
@@ -3161,7 +3215,7 @@ async function playTrick(leader) {
   return winner.seat;
 }
 
-function settleMakers() {
+function countMakers() {
   let who = partner;
   if (who == null) {
     for (let seat = 0; seat < 5; seat += 1) {
@@ -3178,10 +3232,15 @@ function settleMakers() {
   const makerCards = taken[picker].concat(buried);
   if (who != null) makerCards.push(...taken[who]);
   const makerTricks = makers.reduce((sum, seat) => sum + taken[seat].length, 0) / 5;
-  const result = S.makerResult(S.handPoints(makerCards), makerTricks);
+  return { makers, makerPoints: S.handPoints(makerCards), makerTricks };
+}
+
+function settleMakers() {
+  const { makers, makerPoints, makerTricks } = countMakers();
+  const result = S.makerResult(makerPoints, makerTricks);
   const payouts = [0, 1, 2, 3, 4].map((seat) => S.seatPayout(seat, makers, result, stake));
   pay(payouts[YOU]);
-  handResult = { kind: 'makers', makers, makerPoints: S.handPoints(makerCards), payouts };
+  handResult = { kind: 'makers', makers, makerPoints, payouts };
   const spoken = speakOutcome(handResult);
   note = spoken.note;
   tip = spoken.tip;
@@ -3304,6 +3363,264 @@ async function startHand() {
   render();
   await ask('next');
   startHand();
+}
+
+// Every choice in the daily deal is saved as it is made. Leaving and coming back
+// replays them, so the first try is the one that counts. The computers always
+// answer the same play the same way, so everyone faces the same table.
+function writeDaily() {
+  try { localStorage.setItem(Daily.SAVE_KEY, JSON.stringify(dailySave)); } catch (_) { /* private browsing */ }
+}
+
+function countDaily(kind) {
+  fetch('/api/insight', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind, day: daily.day })
+  }).catch(() => {});
+}
+
+function replayFits(kind, move) {
+  const mine = hands[YOU].map(S.cardCode);
+  if (kind === 'bury') return Array.isArray(move) && move.length === 2 && move.every((code) => mine.includes(code));
+  if (kind === 'call') return Boolean(move && S.legalCall(hands[YOU], buried, move.alone, move.ace));
+  const keep = !alone && !calledOpen ? calledAce : null;
+  return S.legalPlays(hands[YOU], trick[0] && trick[0].card, keep, alone ? null : calledAce)
+    .some((card) => S.cardCode(card) === move);
+}
+
+// True while saved moves are being replayed, or when today's hand is finished.
+function skimming() {
+  return Boolean(daily && !dailyPractice && (dailyReplay.length || dailySave.points != null));
+}
+
+async function choose(kind) {
+  if (!daily) return ask(kind);
+  if (dailyReplay.length) {
+    const move = dailyReplay.shift();
+    if (replayFits(kind, move)) {
+      dailySave.moves.push(move);
+      return kind === 'play' ? S.cardFromCode(move) : move;
+    }
+    dailyReplay = [];
+  }
+  const picked = await ask(kind);
+  if (!dailyPractice) {
+    dailySave.moves.push(kind === 'play' ? S.cardCode(picked) : picked);
+    writeDaily();
+  }
+  return picked;
+}
+
+function showDaily(title, body, actions) {
+  document.getElementById('dailyTitle').textContent = title;
+  document.getElementById('dailyBody').innerHTML = body;
+  document.getElementById('dailyActions').innerHTML = actions;
+  const sheet = document.getElementById('dailySheet');
+  sheet.hidden = false;
+  sheet.querySelector('.daily-sheet').focus({ preventScroll: true });
+}
+
+function closeDaily() {
+  document.getElementById('dailySheet').hidden = true;
+}
+
+function showDailyIntro() {
+  showDaily(
+    `Daily deal #${daily.number}`,
+    `<p>Everyone gets these same cards today, and you are the picker.</p><p class="daily-points">${daily.score}<small>points to beat</small></p><p>That is what the Hard computer made with your hand. Your first try counts.</p>`,
+    '<button class="btn primary" type="button" data-act="daily-start">Start</button><button class="btn" type="button" data-act="daily-rules">How to play</button>'
+  );
+}
+
+function showDailyResult(practice) {
+  const shown = practice || dailySave;
+  const won = shown.tricks.filter(Boolean).length;
+  const squares = shown.tricks.map((yes) => `<i${yes ? ' class="won"' : ''}></i>`).join('');
+  const days = dailySave.streak > 1 ? `${dailySave.streak} days in a row. ` : '';
+  showDaily(
+    practice ? `Practice on #${daily.number}` : `Daily deal #${daily.number}`,
+    `<p class="daily-points">${shown.points}<small>points</small></p><p>${Daily.verdict(shown.points, daily.score)}</p><div class="daily-tricks" role="img" aria-label="Your side took ${won} of 6 tricks">${squares}</div><p>${practice ? `Your score for today is still ${dailySave.points}.` : `${days}New cards at midnight.`}</p>${practice ? '' : '<div class="daily-board" id="dailyBoard" aria-live="polite"></div>'}`,
+    `<button class="btn primary" type="button" data-act="daily-share">Share my result</button>${practice ? '<button class="btn" type="button" data-act="daily-again">Try again</button>' : ''}<button class="btn" type="button" data-act="daily-close">See the table</button><a class="btn" href="/sheepshead">Regular game</a>`
+  );
+  if (!practice) loadDailyBoard();
+}
+
+let dailyBoard = null;
+let dailyTab = 'today';
+
+const DAILY_ERRORS = {
+  name: 'Use 2 to 16 letters or numbers.',
+  taken: 'That name is taken. Try another.'
+};
+
+// The server replays the moves and works out the score itself.
+async function loadDailyBoard(name) {
+  if (!name) paintDailyBoard();
+  let error = 'The board is not answering. Your score is saved on this device.';
+  try {
+    const response = await fetch('/api/daily', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        day: daily.day, visitor: localStorage.getItem('c4c-visitor'), moves: dailySave.moves, name: name || dailySave.name
+      })
+    });
+    const data = await response.json();
+    if (response.ok) {
+      dailyBoard = data;
+      if (data.you && name) {
+        dailySave.name = data.you.name;
+        writeDaily();
+      }
+      paintDailyBoard();
+      return;
+    }
+    if (DAILY_ERRORS[data.error]) {
+      // A saved name someone else used first today: ask for another.
+      if (!dailyBoard) dailyBoard = { today: [], best: [], players: 0, you: null };
+      dailyBoard.needName = true;
+      error = DAILY_ERRORS[data.error];
+    }
+  } catch (_) { /* offline */ }
+  paintDailyBoard(error, name || dailySave.name);
+}
+
+function paintDailyBoard(error = '', typed = '') {
+  const root = document.getElementById('dailyBoard');
+  if (!root) return;
+  if (!dailyBoard) {
+    root.innerHTML = `<p class="daily-note">${error || 'Loading the board.'}</p>`;
+    return;
+  }
+  const { today, best, you, players, needName } = dailyBoard;
+  const form = needName
+    ? `<form class="daily-name" id="dailyName"><label for="dailyNameInput">Name for the high score board</label><input id="dailyNameInput" name="name" maxlength="16" autocomplete="nickname" required value="${escapeText(typed)}"><button class="btn primary" type="submit">Add my score</button><p role="alert">${error}</p></form>`
+    : (error ? `<p class="daily-note">${error}</p>` : '');
+  const tab = (key, label) => `<button class="btn chip${dailyTab === key ? ' active' : ''}" type="button" data-act="daily-tab" data-tab="${key}" aria-pressed="${dailyTab === key}">${label}</button>`;
+  const rows = (dailyTab === 'today' ? today : best).map((row) => {
+    const score = dailyTab === 'today' ? row.points : `${row.margin > 0 ? '+' : ''}${row.margin} on #${row.number}`;
+    return `<li${row.you ? ' class="you"' : ''}><span>${row.rank}</span><span>${escapeText(row.name)}</span><span>${score}</span></li>`;
+  }).join('');
+  const place = you ? (players === 1 ? 'You are the first on the board today.' : `You are number ${you.rank} of ${players} today.`) : '';
+  const line = dailyTab === 'best' ? 'Points above the computer, any day.' : place;
+  root.innerHTML = `${form}<div class="daily-tabs">${tab('today', 'Today')}${tab('best', 'Best ever')}</div>${rows ? `<ol class="daily-list">${rows}</ol>` : '<p class="daily-note">No scores yet. Be the first.</p>'}${line ? `<p class="daily-note">${line}</p>` : ''}`;
+}
+
+document.getElementById('dailySheet').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const button = event.target.querySelector('button');
+  button.disabled = true;
+  loadDailyBoard(new FormData(event.target).get('name').trim());
+});
+
+async function shareDaily(button) {
+  const text = Daily.shareText(daily.number, dailySave, daily.score);
+  try {
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ text });
+    else {
+      await navigator.clipboard.writeText(text);
+      button.textContent = 'Copied. Paste it anywhere.';
+    }
+    countDaily('daily_share');
+  } catch (error) {
+    if (error && error.name === 'AbortError') return;
+    button.textContent = 'Could not share. Try a screenshot.';
+  }
+}
+
+function onDailyClick(event) {
+  const btn = event.target.closest('[data-act^="daily-"]');
+  if (!btn) return Boolean(event.target.closest('[data-level], [data-stake]'));
+  const act = btn.dataset.act;
+  if (act === 'daily-start') { closeDaily(); answer(); }
+  else if (act === 'daily-rules') openRulesPopup();
+  else if (act === 'daily-share') shareDaily(btn);
+  else if (act === 'daily-again') { closeDaily(); playDaily(true); }
+  else if (act === 'daily-tab') { dailyTab = btn.dataset.tab; paintDailyBoard(); }
+  else if (act === 'daily-close') closeDaily();
+  else if (act === 'daily-open') showDailyResult();
+  return true;
+}
+
+function dailyDone(points) {
+  coach(`${points} points. ${Daily.verdict(points, daily.score)}`, '');
+  setActions('<button class="btn primary" type="button" data-act="daily-open">See my result</button><button class="btn" type="button" data-act="daily-again">Practice this deal</button>');
+  render();
+}
+
+async function playDaily(practice) {
+  if (busy) return;
+  busy = true;
+  dailyPractice = practice;
+  dailyReplay = practice ? [] : dailySave.moves;
+  if (!practice) dailySave.moves = [];
+  handResult = null;
+  buried = [];
+  blind = [];
+  blindDown = false;
+  picker = YOU;
+  partner = null;
+  calledAce = null;
+  alone = false;
+  leaster = false;
+  aceSeen = false;
+  calledOpen = false;
+  taken = [[], [], [], [], []];
+  trick = [];
+  dealer = daily.dealer;
+  hands = daily.hands.map((hand) => hand.slice());
+  hands[YOU] = hands[YOU].concat(daily.blind);
+  coach(`Daily deal #${daily.number}. Beat ${daily.score} points.`, '');
+  setActions('');
+  render();
+  if (!practice && !dailyReplay.length) {
+    showDailyIntro();
+    await ask('start');
+  }
+  await humanBury();
+  const call = await humanCall();
+  alone = call.alone;
+  calledAce = call.ace;
+  let leader = (dealer + 1) % 5;
+  const winners = [];
+  for (let n = 0; n < 6; n += 1) {
+    leader = await playTrick(leader);
+    winners.push(leader);
+  }
+  const { makers, makerPoints } = countMakers();
+  const tricks = winners.map((seat) => makers.includes(seat));
+  busy = false;
+  if (practice) {
+    dailyDone(makerPoints);
+    showDailyResult({ points: makerPoints, tricks });
+    return;
+  }
+  const first = dailySave.points == null;
+  dailySave = Daily.finishSave(dailySave, makerPoints, tricks);
+  writeDaily();
+  if (first) {
+    countDaily('daily_done');
+    if (makerPoints > daily.score) countDaily('daily_beat');
+  }
+  dailyDone(dailySave.points);
+  showDailyResult();
+}
+
+function bootDaily() {
+  level = 'hard';
+  paintLevel();
+  document.body.classList.add('is-daily');
+  const link = document.getElementById('dailyLink');
+  link.href = '/sheepshead';
+  link.textContent = 'Regular game';
+  daily = Daily.dailyDeal(S, Daily.localDay());
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(Daily.SAVE_KEY)); } catch (_) { /* start over */ }
+  dailySave = Daily.openSave(saved, daily.day);
+  playDaily(false);
 }
 
 function themeSnapshot() {
@@ -3581,7 +3898,8 @@ await picturesReady;
 if (netMode) bootNet();
 else {
   seatPeople();
-  render();
+  if (dailyMode) bootDaily();
+  else render();
 }
 </script>
 </body>

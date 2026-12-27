@@ -459,7 +459,7 @@
     const img = document.createElement('img');
     img.className = 'game-logo';
     img.id = 'gameLogo';
-    img.src = 'assets/cash-4-copper-logo.png';
+    img.src = '/assets/cash-4-copper-logo.png';
     img.alt = 'Cash 4 Copper';
     img.draggable = false;
     img.setAttribute('aria-hidden', 'false');
@@ -768,19 +768,19 @@
       '<span class="purse-hud-slots">',
       '<span class="purse-hud-slot purse-hud-slot--credit">',
       '<span class="purse-hud-icon purse-hud-icon--credit" aria-hidden="true">',
-      '<img src="assets/visa-platinum.png" alt="" width="62" height="39" draggable="false">',
+      '<img src="/assets/visa-platinum.png" alt="" width="62" height="39" draggable="false">',
       '</span>',
       '<span class="purse-hud-value purse-hud-digital" id="purseHudDigital"></span>',
       '</span>',
       '<span class="purse-hud-slot purse-hud-slot--cash">',
       '<span class="purse-hud-icon purse-hud-icon--cash" aria-hidden="true">',
-      '<img src="assets/hundred-dollar.jpg" alt="" width="62" height="26" draggable="false">',
+      '<img src="/assets/hundred-dollar.jpg" alt="" width="62" height="26" draggable="false">',
       '</span>',
       '<span class="purse-hud-value purse-hud-cash" id="purseHudCash"></span>',
       '</span>',
       '<span class="purse-hud-slot purse-hud-slot--gold">',
       '<span class="purse-hud-icon purse-hud-icon--gold" aria-hidden="true">',
-      '<img src="assets/krugerrand-reverse.png" alt="" width="26" height="26" draggable="false">',
+      '<img src="/assets/krugerrand-reverse.png" alt="" width="26" height="26" draggable="false">',
       '</span>',
       '<span class="purse-hud-value purse-hud-gold" id="purseHudGold"></span>',
       '</span>',

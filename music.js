@@ -1,17 +1,17 @@
 /* Shared night-drive background music — free type beats, looping playlist. */
 (function () {
   const TRACKS = [
-    'assets/music-umbra.mp3',
-    'assets/music-bulletz.mp3',
-    'assets/music-rayo.mp3',
-    'assets/music-neon.mp3',
-    'assets/music-underbound.mp3',
-    'assets/music-citizen.mp3',
-    'assets/music-madness.mp3',
-    'assets/music-oxygen.mp3',
-    'assets/music-savage.mp3',
-    'assets/music-venom.mp3',
-    'assets/music-sniper.mp3'
+    '/assets/music-umbra.mp3',
+    '/assets/music-bulletz.mp3',
+    '/assets/music-rayo.mp3',
+    '/assets/music-neon.mp3',
+    '/assets/music-underbound.mp3',
+    '/assets/music-citizen.mp3',
+    '/assets/music-madness.mp3',
+    '/assets/music-oxygen.mp3',
+    '/assets/music-savage.mp3',
+    '/assets/music-venom.mp3',
+    '/assets/music-sniper.mp3'
   ];
   const TITLES = [
     'Umbra',

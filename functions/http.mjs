@@ -121,10 +121,14 @@ export async function handleRequest(request, db, env = {}, deps = {}) {
       return json(result.body, result.status);
     }
   }
-  if (request.method === 'POST' && (route === 'here' || route === 'note')) {
+  if (request.method === 'POST' && (route === 'here' || route === 'note' || route === 'daily')) {
     if (!sameOrigin(request)) return json({ error: 'bad' }, 403);
     const payload = await readJson(request);
     if (!payload || typeof payload !== 'object') return json({ error: 'bad' }, 400);
+    if (route === 'daily') {
+      const result = await board.daily(token, payload);
+      return json(result.body, result.status);
+    }
     if (route === 'here') {
       const result = await board.here(token, payload.visitor);
       return json(result.body, result.status);

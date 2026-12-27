@@ -8,7 +8,7 @@ const rows = days.map((row) => {
   // A day is settled once its new players have had the full week to return.
   const settled = today - Date.parse(`${row.day}T00:00:00Z`) > 9 * 86400000;
   const rate = row.fresh ? `${Math.round((100 * row.back) / row.fresh)}%` : '-';
-  return { Day: row.day, Players: row.players, New: row.fresh, 'Back within a week': row.back, Rate: settled ? rate : `${rate} so far` };
+  return { Day: row.day, Players: row.players, New: row.fresh, 'Back within a week': row.back, Rate: settled ? rate : `${rate} so far`, 'Daily deal': row.daily || 0, 'Beat it': row.beat || 0, Shared: row.shared || 0 };
 });
 if (rows.length) console.table(rows);
 else console.log('No players counted yet.');

@@ -233,12 +233,15 @@ test('return visits are filed under the day a player first came', async () => {
   assert.equal((await send({ kind: 'player_new', day: day(3) })).status, 200);
   assert.equal((await send({ kind: 'player_back', day: day(3) })).status, 200);
   assert.equal((await send({ kind: 'player_day', day: day(0) })).status, 200);
+  for (const kind of ['daily_done', 'daily_done', 'daily_beat', 'daily_share']) {
+    assert.equal((await send({ kind, day: day(0) })).status, 200);
+  }
   for (const bad of [undefined, '', 'today', '2026-02-31', day(30), day(-5)]) {
     assert.equal((await send({ kind: 'player_new', day: bad })).status, 400);
   }
   const totals = await handleRequest(new Request('https://cashforcopper.us/api/insight'), db);
   assert.deepEqual((await totals.json()).days, [
-    { day: day(3), players: 0, fresh: 2, back: 1 },
-    { day: day(0), players: 1, fresh: 0, back: 0 }
+    { day: day(3), players: 0, fresh: 2, back: 1, daily: 0, beat: 0, shared: 0 },
+    { day: day(0), players: 1, fresh: 0, back: 0, daily: 2, beat: 1, shared: 1 }
   ]);
 });
