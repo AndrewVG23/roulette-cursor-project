@@ -28,7 +28,6 @@
   <script src="fresh.js?v=20261230"></script>
   <script src="wallet.js?v=20261231"></script>
   <script src="orientation.js?v=20261202"></script>
-  <script src="music.js?v=20261230"></script>
   <style>
     * { box-sizing: border-box; }
     html, body { height: 100%; }
@@ -587,49 +586,6 @@
   };
 
   // Tiny two-channel chiptune loop
-  const NOTE = (() => {
-    const names = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-    return (s) => {
-      if (s === '-') return 0;
-      const m = /^([A-G])(#?)(\d)$/.exec(s);
-      const semi = names[m[1]] + (m[2] ? 1 : 0) + (Number(m[3]) + 1) * 12;
-      return 440 * Math.pow(2, (semi - 69) / 12);
-    };
-  })();
-  const LEAD = ('E4 - G4 - A4 - G4 - E4 - C4 - D4 - E4 - ' +
-                'G4 - A4 - C5 - A4 - G4 - E4 - D4 - - - ' +
-                'E4 - G4 - A4 - G4 - C5 - - - B4 - A4 - ' +
-                'G4 - E4 - D4 - E4 - C4 - - - - - - -').split(' ');
-  const BASS = ('C3 - - - G2 - - - A2 - - - G2 - - - ' +
-                'F2 - - - C3 - - - G2 - - - G2 - - - ' +
-                'C3 - - - A2 - - - F2 - - - G2 - - - ' +
-                'C3 - - - G2 - - - C3 - - - G2 - - -').split(' ');
-  const music = { on: false, step: 0, nextAt: 0, spb: 60 / 132 / 2 };
-  function musicTick() {
-    const ac = actx;
-    if (!ac || muted || !music.on) return;
-    while (music.nextAt < ac.currentTime + 0.12) {
-      const i = music.step % LEAD.length;
-      const l = LEAD[i], b = BASS[i];
-      if (l !== '-') tone(NOTE(l), music.spb * 0.9, 'square', 0.022, music.nextAt);
-      if (b !== '-') tone(NOTE(b), music.spb * 1.8, 'triangle', 0.05, music.nextAt);
-      music.nextAt += music.spb;
-      music.step++;
-    }
-  }
-  function startMusic() {
-    // Shared playlist owns the soundtrack when present.
-    if (typeof BGM !== 'undefined') {
-      music.on = false;
-      BGM.play();
-      return;
-    }
-    const ac = audio();
-    if (!ac) return;
-    music.on = true;
-    if (music.nextAt < ac.currentTime) music.nextAt = ac.currentTime + 0.05;
-  }
-  function stopMusic() { music.on = false; }
 
   // ---------------------------------------------------------------- levels
   // Grid chars: . empty | # floor | X crate | B brick | ? beer case | M malt block
@@ -856,7 +812,6 @@
     G.mode = 'play';
     G.flashMsg = { text: def.name, t: 2 };
     findFlag();
-    startMusic();
   }
 
   function setBig(p, big) {
@@ -994,7 +949,6 @@
     G.dieTimer = 0;
     G.player.vy = -280;
     G.player.vx = 0;
-    stopMusic();
     sfx.die();
   }
 
@@ -1012,7 +966,6 @@
     const p = G.player;
     G.mode = 'flag';
     G.timeAtFlag = G.time;
-    stopMusic();
     sfx.flag();
     const flagX = G.flagTx * TILE;
     p.x = flagX - p.w - 1;
@@ -1268,7 +1221,6 @@
 
   function update(dt) {
     G.anim += dt;
-    musicTick();
 
     if (G.mode === 'play') {
       G.timeTick += dt;
@@ -1325,7 +1277,6 @@
           loadLevel(G.levelIdx);
         } else {
           G.mode = 'complete';
-          stopMusic();
         }
       }
     }
@@ -2119,8 +2070,8 @@
   }
 
   function togglePause() {
-    if (G.mode === 'play') { G.mode = 'pause'; stopMusic(); }
-    else if (G.mode === 'pause') { G.mode = 'play'; startMusic(); }
+    if (G.mode === 'play') G.mode = 'pause';
+    else if (G.mode === 'pause') G.mode = 'play';
   }
 
   // ---------------------------------------------------------------- input
@@ -2168,13 +2119,11 @@
   canvas.addEventListener('pointerdown', () => pressStart());
 
   const muteBtn = document.getElementById('muteBtn');
-  if (typeof BGM !== 'undefined') muted = BGM.isMuted();
   function toggleMute() {
     muted = !muted;
     localStorage.setItem('liquorMuted', muted ? '1' : '0');
-    if (typeof BGM !== 'undefined') BGM.setMuted(muted);
     muteBtn.textContent = muted ? 'Muted' : 'Sound';
-    if (!muted && G.mode === 'play') { audio(); startMusic(); }
+    if (!muted && G.mode === 'play') audio();
   }
   muteBtn.addEventListener('click', toggleMute);
   muteBtn.textContent = muted ? 'Muted' : 'Sound';
@@ -2196,7 +2145,6 @@
     while (acc >= STEP) {
       acc -= STEP;
       if (G.mode !== 'pause' && !Wallet.tillOpen()) update(STEP);
-      else musicTick();
     }
     render();
   }
