@@ -70,9 +70,6 @@
   let scorePostTimer = null;
   let scorePostChain = Promise.resolve();
   let boardOffline = false;
-  let offerTimer = null;
-  let offerNotedFor = null;
-  const OFFER_DISMISS_KEY = 'c4c-offer-dismissed';
 
   function clampFuel(gallons) {
     return Math.max(0, Math.min(GAS_TANK_GAL, Number(gallons) || 0));
@@ -158,7 +155,6 @@
     scheduleScorePost();
     const chip = document.getElementById('boardChip');
     if (chip && !boardPlayer) chip.textContent = chipLabel();
-    maybeOfferFromPurse();
   }
 
   function getState() {
@@ -639,16 +635,6 @@
     set('tillGold', formatGold(state.gold));
   }
 
-  // The penny shines when an unposted score is waiting in the drawer.
-  function flagTill() {
-    const btn = document.getElementById('tillBtn');
-    const offer = document.getElementById('scoreOffer');
-    if (!btn) return;
-    const news = !!(offer && !offer.hidden) && purseWorthPosting();
-    btn.classList.toggle('has-news', news);
-    btn.setAttribute('aria-label', news ? 'Menu. A score is ready to post' : 'Menu');
-  }
-
   function setTillOpen(open) {
     const till = document.getElementById('till');
     const btn = document.getElementById('tillBtn');
@@ -660,7 +646,6 @@
     if (open) {
       toggleHudExpanded(false);
       paintTill();
-      noteOfferSeen();
       document.getElementById('tillClose')?.focus({ preventScroll: true });
     } else {
       btn.focus({ preventScroll: true });
@@ -932,18 +917,7 @@
       chip.setAttribute('aria-label', chip.textContent);
     }
     paintBoardLead();
-    if (hasPostedScore()) hideScoreOffer();
-    else maybeOfferFromPurse();
     placePresence();
-  }
-
-  function hasPostedScore() {
-    return !!(boardPlayer && boardPlayer.best != null);
-  }
-
-  function offerDismissedThisVisit() {
-    try { return sessionStorage.getItem(OFFER_DISMISS_KEY) === '1'; }
-    catch (_) { return false; }
   }
 
   function purseWorthPosting() {
@@ -967,35 +941,6 @@
       : 'An account is optional. Create one when you want this purse on the board.';
   }
 
-  function hideScoreOffer() {
-    const offer = document.getElementById('scoreOffer');
-    if (offer) offer.hidden = true;
-    const runOffer = document.getElementById('runOffer');
-    if (runOffer) runOffer.hidden = true;
-    flagTill();
-  }
-
-  function dismissScoreOffer() {
-    try { sessionStorage.setItem(OFFER_DISMISS_KEY, '1'); } catch (_) { /* private mode */ }
-    noteInsight('offer_dismiss');
-    hideScoreOffer();
-  }
-
-  function acceptScoreOffer() {
-    noteInsight('offer_post');
-    hideScoreOffer();
-    setBoardOpen(true);
-  }
-
-  // The offer waits in the drawer, so it counts as shown once the drawer opens.
-  function noteOfferSeen() {
-    const offer = document.getElementById('scoreOffer');
-    const worth = netWorth();
-    if (!offer || offer.hidden || offerNotedFor === worth) return;
-    offerNotedFor = worth;
-    noteInsight('offer_shown');
-  }
-
   function noteInsight(kind) {
     fetch('/api/insight', {
       method: 'POST',
@@ -1003,41 +948,6 @@
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ kind })
     }).catch(() => {});
-  }
-
-  function showScoreOffer() {
-    if (hasPostedScore() || offerDismissedThisVisit()) return;
-    const worth = netWorth();
-    const sentence = `${fmt.format(worth)} is on this phone and not on the board. Posting it is optional.`;
-    const runOffer = document.getElementById('runOffer');
-    const runPurse = document.getElementById('runPurse');
-    const overlay = document.getElementById('overlay');
-    if (runOffer && overlay && !overlay.hidden && runPurse && !runPurse.hidden) {
-      const text = document.getElementById('runOfferText');
-      if (text) text.textContent = sentence;
-      const floating = document.getElementById('scoreOffer');
-      if (floating) floating.hidden = true;
-      flagTill();
-      const wasHidden = runOffer.hidden;
-      runOffer.hidden = false;
-      if (wasHidden || offerNotedFor !== worth) {
-        offerNotedFor = worth;
-        noteInsight('offer_shown');
-      }
-      return;
-    }
-    const offer = document.getElementById('scoreOffer');
-    const text = document.getElementById('scoreOfferText');
-    if (!offer || !text) return;
-    text.textContent = sentence;
-    offer.hidden = false;
-    flagTill();
-    if (tillIsOpen) noteOfferSeen();
-  }
-
-  function maybeOfferFromPurse() {
-    clearTimeout(offerTimer);
-    offerTimer = setTimeout(showScoreOffer, 700);
   }
 
   function paintBoard(data) {
@@ -1116,7 +1026,6 @@
     const opening = open && sheet.hidden;
     sheet.hidden = !open;
     if (open) {
-      hideScoreOffer();
       if (opening) noteInsight('board_open');
       boardOffline = false;
       loadBoard();
@@ -1312,24 +1221,8 @@
     ].join('');
     const drawer = document.getElementById('tillBoard') || document.body;
     drawer.appendChild(chip);
-    const offer = document.createElement('aside');
-    offer.className = 'score-offer';
-    offer.id = 'scoreOffer';
-    offer.hidden = true;
-    offer.innerHTML = [
-      '<p id="scoreOfferText"></p>',
-      '<div class="score-offer-actions">',
-      '<button type="button" id="scoreOfferPost">Post this score</button>',
-      '<button type="button" id="scoreOfferLater">Not now</button>',
-      '</div>'
-    ].join('');
-    drawer.appendChild(offer);
     document.body.appendChild(sheet);
     chip.addEventListener('click', () => setBoardOpen(true));
-    document.getElementById('scoreOfferPost').addEventListener('click', acceptScoreOffer);
-    document.getElementById('scoreOfferLater').addEventListener('click', dismissScoreOffer);
-    document.getElementById('runOfferPost')?.addEventListener('click', acceptScoreOffer);
-    document.getElementById('runOfferLater')?.addEventListener('click', dismissScoreOffer);
     sheet.addEventListener('click', (event) => {
       if (event.target === sheet) setBoardOpen(false);
     });
@@ -1488,7 +1381,6 @@
     GAS_TANK_GAL, GAS_EMPTY_SEC, GAS_CASH_DISCOUNT,
     // plumbing
     snapshot, restore, getState, reincarnate, resetTimeline,
-    showScoreOffer,
     migrateTips, mountHud, mountLogo, updateDisplay, toggleHudExpanded,
     getInsets, canvasInset, subscribe, tillOpen, setTillOpen
   };

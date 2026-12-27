@@ -70,9 +70,9 @@
   }
   </script>
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700,900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261227">
+  <link rel="stylesheet" href="wallet.css?v=20261228">
   <script src="fresh.js?v=20261202"></script>
-  <script src="wallet.js?v=20261227"></script>
+  <script src="wallet.js?v=20261228"></script>
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261202"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
@@ -318,33 +318,6 @@
       margin: 6px 0 0;
       font-size: var(--text-xs);
       color: #d7c9aa;
-    }
-    .run-offer {
-      margin: 0 0 var(--space-4);
-      padding-top: 10px;
-      border-top: 1px solid rgba(244, 223, 160, 0.28);
-    }
-    .run-offer[hidden] { display: none; }
-    .overlay-card .run-offer p {
-      margin: 0 0 10px;
-      color: #f5edd8;
-    }
-    .run-offer-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .run-offer-actions .btn {
-      min-height: 40px;
-      border-radius: 999px;
-      letter-spacing: 0.04em;
-    }
-    #runOfferPost {
-      background: #e8c878;
-      color: #1a1206;
-      border-color: #f4dfa0;
-    }
-    #runOfferLater {
-      background: transparent;
-      border-color: transparent;
-      box-shadow: none;
-      color: #f4dfa0;
     }
     .controls .btn,
     .overlay-card .btn {
@@ -1779,13 +1752,6 @@
                 <p class="run-purse-now" id="runPurseNow"></p>
                 <p class="run-purse-delta" id="runPurseDelta"></p>
                 <p class="run-purse-today" id="runPurseToday" hidden></p>
-              </div>
-              <div class="run-offer" id="runOffer" hidden>
-                <p id="runOfferText"></p>
-                <div class="run-offer-actions">
-                  <button type="button" class="btn" id="runOfferPost">Post this score</button>
-                  <button type="button" class="btn" id="runOfferLater">Not now</button>
-                </div>
               </div>
               <div class="double-coins double-coins--card" id="doubleCoinsCard" hidden aria-hidden="true"></div>
               <div class="look-bay" id="lookBay" hidden>
@@ -7215,8 +7181,6 @@
   function hideRunPurse() {
     if (runPurse) runPurse.hidden = true;
     if (runPurseToday) runPurseToday.hidden = true;
-    const runOffer = document.getElementById('runOffer');
-    if (runOffer) runOffer.hidden = true;
     if (overlayShareBtn) {
       overlayShareBtn.hidden = true;
       overlayShareBtn.classList.remove('is-shared');
@@ -7319,7 +7283,6 @@
       runPurseToday.hidden = false;
       runPurseToday.textContent = `Today's best ${Wallet.format(today)}`;
     }
-    if (delta > 0 && Wallet.showScoreOffer) Wallet.showScoreOffer();
     return delta;
   }
 
