@@ -720,6 +720,10 @@
       .scoreboard-grid, .scoreboard-outcomes, .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 560px) { .scoreboard-grid, .scoreboard-outcomes, .stats { grid-template-columns: 1fr; } }
+    html:not(.till-compact) .panel-inner.board-panel > .controls { padding-left: var(--game-logo-clearance-left); }
+    @media (min-width: 901px) {
+      .wheel-area { top: auto; bottom: 16px; transform: none; }
+    }
     /* Phone: Undo and Clear float over the felt; the rest is in the drawer. */
     html.till-compact .panel-inner.board-panel > .controls {
       position: absolute;
@@ -1204,6 +1208,10 @@
     const _resolvedViewPos = new THREE.Vector3();
     const _resolvedViewLook = new THREE.Vector3();
     let lastMobileCamera = null;
+    let wheelRig = null;
+    const _fitPoint = new THREE.Vector3();
+    const _fitRight = new THREE.Vector3();
+    const _fitUp = new THREE.Vector3();
 
     const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
     const moneyFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
@@ -1901,6 +1909,7 @@
       wheelAssembly.rotation.x = THREE.MathUtils.degToRad(12);
       wheelAssembly.scale.setScalar(2.9);
       parentScene.add(wheelAssembly);
+      wheelRig = wheelAssembly;
 
       const woodMat = new THREE.MeshStandardMaterial({ color: 0x3a1c12, roughness: 0.9, metalness: 0.04 });
       const richWoodMat = new THREE.MeshStandardMaterial({ color: 0x53291a, roughness: 0.72, metalness: 0.06 });
@@ -2869,7 +2878,49 @@
         );
         _resolvedViewPos.sub(_resolvedViewLook).multiplyScalar(MOBILE_CAMERA.pullback).add(_resolvedViewLook);
       }
+      // From the dealer's spot the wheel is behind you, so only the others fit it.
+      if (view.id === 'player' || (view.id === 'side' && !isMobileViewport())) {
+        fitWheelAndTable(_resolvedViewPos, _resolvedViewLook, fov);
+      }
       return { position: _resolvedViewPos, lookAt: _resolvedViewLook, fov };
+    }
+
+    // Slide and back the camera up, only as far as needed, until the whole
+    // wheel and the whole felt are inside the frame.
+    function fitWheelAndTable(position, lookAt, fov) {
+      if (!wheelRig || !camera) return;
+      wheelRig.updateWorldMatrix(true, false);
+      const points = [];
+      for (const x of [-1, 1]) for (const z of [-1, 1]) {
+        points.push(new THREE.Vector3(x * BOARD_W / 2, FELT_Y, z * BOARD_H / 2));
+      }
+      for (const [radius, y] of [[160, 0], [146, 36]]) {
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          points.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius).applyMatrix4(wheelRig.matrixWorld));
+        }
+      }
+      const probe = new THREE.PerspectiveCamera(fov, camera.aspect, 5, 9000);
+      const tan = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+      for (let step = 0; step < 40; step++) {
+        probe.position.copy(position);
+        probe.lookAt(lookAt);
+        probe.updateMatrixWorld(true);
+        let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
+        for (const point of points) {
+          _fitPoint.copy(point).project(probe);
+          left = Math.min(left, _fitPoint.x); right = Math.max(right, _fitPoint.x);
+          low = Math.min(low, _fitPoint.y); high = Math.max(high, _fitPoint.y);
+        }
+        if (left >= -0.98 && right <= 0.98 && low >= -0.96 && high <= 0.96) return;
+        const reach = position.distanceTo(lookAt);
+        _fitRight.setFromMatrixColumn(probe.matrixWorld, 0).multiplyScalar((left + right) / 2 * reach * tan * camera.aspect * 0.6);
+        _fitUp.setFromMatrixColumn(probe.matrixWorld, 1).multiplyScalar((low + high) / 2 * reach * tan * 0.6);
+        position.add(_fitRight).add(_fitUp);
+        lookAt.add(_fitRight).add(_fitUp);
+        const over = Math.max((right - left) / 1.96, (high - low) / 1.92);
+        if (over > 1) position.sub(lookAt).multiplyScalar(Math.min(1.2, 1 + (over - 1) * 0.6 + 0.004)).add(lookAt);
+      }
     }
 
     function snapToView(view) {
@@ -2883,6 +2934,7 @@
       cameraRig.targetPitch = 0;
       cameraRig.fov = resolved.fov;
       cameraRig.targetFov = resolved.fov;
+      cameraRig.homeFov = resolved.fov;
       applyCameraRig(true);
     }
 
@@ -3185,8 +3237,11 @@
       if (!cameraReady && width > 10 && height > 10) {
         cameraReady = true;
       }
-      // Re-fit preset framing when crossing the mobile breakpoint.
-      if (mobileChanged && activeViewId) {
+      // Re-fit the preset when the frame changes shape, unless the player has
+      // already turned or zoomed the camera.
+      const untouched = !viewTween && cameraRig.targetYaw === 0 && cameraRig.targetPitch === 0
+        && cameraRig.targetFov === cameraRig.homeFov;
+      if ((mobileChanged || untouched) && activeViewId) {
         applyCameraView(activeViewId, false);
       }
     }
@@ -3206,7 +3261,7 @@
       scene = new THREE.Scene();
       buildSceneBackground(scene);
 
-      camera = new THREE.PerspectiveCamera(28, 1, 1, 3000);
+      camera = new THREE.PerspectiveCamera(28, 1, 5, 9000);
 
       renderer = new THREE.WebGLRenderer({
         antialias: !window.matchMedia('(hover: none), (pointer: coarse)').matches,
