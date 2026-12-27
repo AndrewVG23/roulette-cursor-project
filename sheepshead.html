@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="preconnect" href="https://api.gbif.org" crossorigin>
-  <link rel="modulepreload" href="/sheepshead.js?v=20261213c">
+  <link rel="modulepreload" href="/sheepshead.js?v=20261227">
   <link rel="modulepreload" href="/sheepshead-life.js?v=20261205">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
@@ -991,7 +991,7 @@
   <details class="rules" id="rules">
     <summary>How the hand pays</summary>
     <p>Five players, 32 cards. Queens, jacks, and diamonds are all the same suit, called trump. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven. In clubs, spades, or hearts, the ace beats the ten, and the ten beats the king. Play a card of the suit that was led. A queen or a jack is never a club, a spade, or a heart.</p>
-    <p>Someone can pick up the two face-down cards. They set two cards aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have a card of. The player with that ace scores with them. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
+    <p>Someone can pick up the two face-down cards. They set two cards aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have a card of. The player with that ace scores with them, and has to save it until that suit is led, then play it. The picker keeps a card of that suit until then too. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
     <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the player with the fewest points who took at least one trick wins the stake from each other player.</p>
     <p>Easy, Medium, and Hard set how the other players bid and play. Your own cards follow the same rules at every level.</p>
   </details>
@@ -1000,7 +1000,7 @@
   <div class="rules-sheet" role="dialog" aria-modal="true" aria-labelledby="rules-title">
     <h2 id="rules-title">How a hand works</h2>
     <p>Five players, 32 cards. Queens, jacks, and diamonds are trump. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven. In clubs, spades, or hearts, the ace beats the ten, and the ten beats the king. Play a card of the suit that was led. A queen or a jack is never a club, a spade, or a heart.</p>
-    <p>Someone can pick up the two face-down cards. They set two aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have. The player with that ace scores with them. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
+    <p>Someone can pick up the two face-down cards. They set two aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have. The player with that ace scores with them, and has to save it until that suit is led, then play it. The picker keeps a card of that suit until then too. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
     <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the lowest score that includes a trick wins the stake from each other player.</p>
     <button type="button" class="btn primary" id="rules-close">Play</button>
   </div>
@@ -1036,7 +1036,7 @@
   </article>
 </div>
 <script type="module">
-import * as S from '/sheepshead.js?v=20261213c';
+import * as S from '/sheepshead.js?v=20261227';
 import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
@@ -1100,6 +1100,7 @@ let calledAce = null;
 let alone = false;
 let leaster = false;
 let aceSeen = false;
+let calledOpen = false;
 let taken = [[], [], [], [], []];
 let trick = [];
 let toAct = null;
@@ -2131,8 +2132,8 @@ function render() {
   handEl.style.setProperty('--n', String(Math.max(yours.length, 1)));
   const led = trick[0] && trick[0].card;
   const choosingPlay = netMode ? phase === 'play' && toAct === mySeat : Boolean(waiter && waiter.kind === 'play');
-  const keep = !alone && calledAce && mySeat === picker ? calledAce : null;
-  const legal = choosingPlay ? S.legalPlays(yours, led, keep) : yours;
+  const keep = !alone && !calledOpen && mySeat === picker ? calledAce : null;
+  const legal = choosingPlay ? S.legalPlays(yours, led, keep, alone ? null : calledAce) : yours;
   const legalCodes = new Set(legal.map(S.cardCode));
   handEl.classList.toggle('is-turn', choosingPlay);
   handEl.innerHTML = yours.map((card) => {
@@ -2823,8 +2824,8 @@ function selectLocalCard(act, code, ace) {
   } else if (waiter.kind === 'call' && act === 'ace') answer({ alone: false, ace });
   else if (waiter.kind === 'play' && act === 'card') {
     const card = S.cardFromCode(code);
-    const keep = !alone && calledAce && YOU === picker ? calledAce : null;
-    const legal = S.legalPlays(hands[YOU], trick[0] && trick[0].card, keep);
+    const keep = !alone && !calledOpen && YOU === picker ? calledAce : null;
+    const legal = S.legalPlays(hands[YOU], trick[0] && trick[0].card, keep, alone ? null : calledAce);
     if (legal.some((item) => S.cardCode(item) === code)) answer(card);
   }
 }
@@ -2839,8 +2840,8 @@ function selectNetCard(act, code, ace) {
   } else if (act === 'ace' && phase === 'call' && toAct === mySeat) {
     netSend({ type: 'call', alone: false, ace });
   } else if (act === 'card' && phase === 'play' && toAct === mySeat) {
-    const keep = !alone && calledAce && mySeat === picker ? calledAce : null;
-    const legal = S.legalPlays(hands[mySeat] || [], trick[0] && trick[0].card, keep);
+    const keep = !alone && !calledOpen && mySeat === picker ? calledAce : null;
+    const legal = S.legalPlays(hands[mySeat] || [], trick[0] && trick[0].card, keep, alone ? null : calledAce);
     if (legal.some((item) => S.cardCode(item) === code)) netSend({ type: 'play', code });
   }
 }
@@ -3038,7 +3039,15 @@ async function humanCall() {
 }
 
 function playCoach() {
+  const calledSuit = alone ? null : calledAce;
+  const holdsCalled = calledSuit && (hands[mySeat] || []).some((card) => card.rank === 'A' && card.suit === calledSuit);
   if (!trick.length) {
+    if (holdsCalled) {
+      return {
+        note: 'You lead. You hold the called ace.',
+        tip: `To lead ${SUIT_NAME[calledSuit]}, lead the ace. Any other suit is fine.`
+      };
+    }
     return {
       note: 'You lead. Play any card.',
       tip: 'Tap a card. In clubs, spades, and hearts the ace beats the ten, and the ten beats the king.'
@@ -3047,6 +3056,12 @@ function playCoach() {
   const led = trick[0].card;
   const who = NAMES[trick[0].seat];
   const has = (hands[mySeat] || []).some((card) => S.suitKey(card) === S.suitKey(led));
+  const mine = hands[mySeat] || [];
+  const lastCalled = calledSuit && !calledOpen && mySeat === picker && mine.filter((card) => S.suitKey(card) === calledSuit).length === 1;
+  const saving = !has && mine.length > 1 && (holdsCalled || lastCalled);
+  const saveTip = holdsCalled
+    ? `Save the called ace until ${SUIT_NAME[calledSuit]} are led.`
+    : `Keep your last ${saving ? SUIT_NAME[calledSuit].slice(0, -1) : 'card'} until ${SUIT_NAME[calledSuit]} are led.`;
   if (S.isTrump(led)) {
     return has
       ? {
@@ -3054,20 +3069,26 @@ function playCoach() {
           tip: 'Gray cards are not trump. Highest is the queen of clubs, then the other queens, then the jacks, then the diamond ace down to the seven.'
         }
       : {
-          note: `${who} led trump. You have none, so play any card.`,
-          tip: 'A club, spade, or heart cannot beat trump. Throw a low card if you want to save an ace or a ten.'
+          note: `${who} led trump. You have none, so play any ${saving ? 'card that is not gray' : 'card'}.`,
+          tip: saving ? saveTip : 'A club, spade, or heart cannot beat trump. Throw a low card if you want to save an ace or a ten.'
         };
   }
   const suit = SUIT_NAME[led.suit];
   const one = suit.slice(0, -1);
+  if (holdsCalled && led.suit === calledSuit) {
+    return {
+      note: `${who} led ${suit}. You hold the called ace, so play it.`,
+      tip: 'The called ace has to be played the first time its suit is led.'
+    };
+  }
   return has
     ? {
         note: `${who} led ${suit}. Play a ${one}. Queens and jacks are trump, not ${suit}.`,
         tip: `Gray cards are trump or another suit, so they cannot follow ${suit}.`
       }
     : {
-        note: `${who} led ${suit}. You have no ${one}, so play any card.`,
-        tip: 'You are out of that suit. Play a gold-edged card to try to win the trick, or a low card to save points.'
+        note: `${who} led ${suit}. You have no ${one}, so play any ${saving ? 'card that is not gray' : 'card'}.`,
+        tip: saving ? saveTip : 'You are out of that suit. Play a gold-edged card to try to win the trick, or a low card to save points.'
       };
 }
 
@@ -3132,6 +3153,7 @@ async function playTrick(leader) {
   if (acePlay) {
     partner = acePlay.seat;
     aceSeen = true;
+    calledOpen = true;
   }
   setActions('');
   coach(`${NAMES[winner.seat]} wins this trick, ${won} points.`, trickTip());
@@ -3202,6 +3224,7 @@ async function startHand() {
   alone = false;
   leaster = false;
   aceSeen = false;
+  calledOpen = false;
   taken = [[], [], [], [], []];
   trick = [];
   const dealt = S.deal(dealer);
@@ -3452,6 +3475,7 @@ function applyNetState(view) {
   alone = Boolean(view.alone);
   leaster = Boolean(view.leaster);
   aceSeen = Boolean(view.aceSeen);
+  calledOpen = Boolean(view.calledOpen);
   trick = Array.isArray(view.trick) ? view.trick : [];
   toAct = view.toAct == null ? null : view.toAct;
   blindDown = Boolean(view.blindDown);

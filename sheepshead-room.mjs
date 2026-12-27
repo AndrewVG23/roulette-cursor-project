@@ -12,6 +12,7 @@ import {
   leasterWinner,
   legalCall,
   legalPlays,
+  suitKey,
   makerResult,
   seatPayout,
   shouldPick,
@@ -242,6 +243,7 @@ export function viewFor(room, seat) {
     alone: room.alone,
     leaster: room.leaster,
     aceSeen: !trickOpen && room.aceSeen,
+    calledOpen: room.aceSeen,
     takenPoints: room.taken.map((pile) => handPoints(pile)),
     buriedPoints: handPoints(room.buried),
     trick: room.trick.map((play) => ({ seat: play.seat, card: copyCard(play.card) })),
@@ -318,13 +320,27 @@ function callAce(room, seat, alone, ace) {
   room.toAct = (room.dealer + 1) % 5;
 }
 
+function illegalReason(hand, card, led, keep, called) {
+  const holdsCalled = called && hand.some((item) => item.rank === 'A' && item.suit === called);
+  if (holdsCalled && suitKey(card) === called && (!led || suitKey(led) === called)) {
+    return 'You hold the called ace. Play it before your other cards of that suit.';
+  }
+  if (!led || hand.some((item) => suitKey(item) === suitKey(led))) return 'Follow the suit that was led.';
+  if (holdsCalled && card.rank === 'A' && card.suit === called) return 'Save the called ace until its suit is led.';
+  if (keep && suitKey(card) === keep) return 'Keep your last card of the called suit until that suit is led.';
+  return 'Follow the suit that was led.';
+}
+
 function playCard(room, seat, code) {
   const card = room.hands[seat].find((item) => cardCode(item) === code);
   if (!card) throw new RoomError('That card is not in your hand.');
   const led = room.trick[0] && room.trick[0].card;
-  const keep = !room.alone && room.calledAce && seat === room.picker ? room.calledAce : null;
-  const legal = legalPlays(room.hands[seat], led, keep);
-  if (!legal.some((item) => cardCode(item) === code)) throw new RoomError('Follow the suit that was led.');
+  const keep = !room.alone && !room.aceSeen && seat === room.picker ? room.calledAce : null;
+  const called = room.alone ? null : room.calledAce;
+  const legal = legalPlays(room.hands[seat], led, keep, called);
+  if (!legal.some((item) => cardCode(item) === code)) {
+    throw new RoomError(illegalReason(room.hands[seat], card, led, keep, called));
+  }
   room.hands[seat] = room.hands[seat].filter((item) => cardCode(item) !== code);
   room.trick.push({ seat, card });
   if (room.trick.length < 5) room.toAct = (seat + 1) % 5;

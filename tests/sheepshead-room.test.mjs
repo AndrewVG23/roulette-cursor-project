@@ -167,7 +167,7 @@ test('the partner is the seat that played the called ace, after that trick is ta
   room.toAct = 0;
   room.buried = ['10C', 'KC'].map(cardFromCode);
   room.hands = [
-    ['9C', '8C'],
+    ['8H', '8C'],
     ['AH', '7H'],
     ['JD', '7S'],
     ['7D', '8D'],
@@ -179,7 +179,7 @@ test('the partner is the seat that played the called ace, after that trick is ta
   assert.equal(viewFor(room, 2).partner, null);
   assert.equal(viewFor(room, 0).calledAce, 'h');
 
-  applyAction(room, 0, { type: 'play', code: '9C' });
+  applyAction(room, 0, { type: 'play', code: '8H' });
   applyAction(room, 1, { type: 'play', code: 'AH' });
   assert.equal(room.trick.length, 2);
   assert.equal(room.aceSeen, false);
@@ -259,6 +259,44 @@ test('a passed deal is leaster and names no ace', () => {
   assert.equal(room.partner, null);
   assert.equal(viewFor(room, 0).calledAce, null);
   assert.equal(viewFor(room, 1).partner, null);
+});
+
+test('a shared table will not let the partner hold back the called ace', () => {
+  const room = roomWith(1);
+  room.phase = 'play';
+  room.picker = 0;
+  room.calledAce = 's';
+  room.alone = false;
+  room.toAct = 0;
+  room.hands = [['8S', '10S'], ['AS', '7S'], ['JD', '9S'], ['7H', '8D'], ['KS', '9H']].map((codes) => codes.map(cardFromCode));
+  applyAction(room, 0, { type: 'play', code: '8S' });
+  assert.throws(() => applyAction(room, 1, { type: 'play', code: '7S' }), /called ace/);
+  applyAction(room, 1, { type: 'play', code: 'AS' });
+  assert.equal(room.trick.length, 2);
+});
+
+test('a shared table saves both called-suit cards until that suit is led', () => {
+  const room = roomWith(1);
+  room.phase = 'play';
+  room.picker = 0;
+  room.calledAce = 's';
+  room.alone = false;
+  room.toAct = 0;
+  const deal = () => [['8S', '9C'], ['AS', '10C'], ['JD', '9S'], ['7H', '8D'], ['KH', '9H']].map((codes) => codes.map(cardFromCode));
+  room.hands = deal();
+  room.trick = [{ seat: 4, card: cardFromCode('KH') }];
+  assert.equal(viewFor(room, 0).calledOpen, false);
+  assert.throws(() => applyAction(room, 0, { type: 'play', code: '8S' }), /Keep your last card/);
+  applyAction(room, 0, { type: 'play', code: '9C' });
+  assert.throws(() => applyAction(room, 1, { type: 'play', code: 'AS' }), /Save the called ace/);
+  room.hands = deal();
+  room.trick = [{ seat: 4, card: cardFromCode('KH') }];
+  room.toAct = 0;
+  room.aceSeen = true;
+  room.partner = 1;
+  assert.equal(viewFor(room, 0).calledOpen, true);
+  applyAction(room, 0, { type: 'play', code: '8S' });
+  assert.equal(room.trick.length, 2);
 });
 
 test('plays are rejected unless it is that seat and the card is legal', () => {

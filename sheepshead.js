@@ -79,19 +79,30 @@ export function deal(dealer, rng = Math.random) {
   return { hands, blind };
 }
 
-export function legalPlays(hand, led, keepSuit) {
-  const plays = !led
-    ? hand.slice()
-    : (() => {
-        const key = suitKey(led);
-        const matching = hand.filter((card) => suitKey(card) === key);
-        return matching.length ? matching : hand.slice();
-      })();
-  if (!keepSuit) return plays;
-  const remaining = hand.filter((card) => suitKey(card) === keepSuit).length;
-  if (remaining !== 1) return plays;
-  const saved = plays.filter((card) => suitKey(card) !== keepSuit);
-  return saved.length ? saved : plays;
+// Both rules last until the called suit is first led.
+// keepSuit: the picker cannot throw their last card of that suit on another
+// suit. They may lead it. Pass null once the called ace has been played.
+// calledSuit: the partner must play the called ace when that suit is led, must
+// lead the ace if they lead that suit, and cannot throw it on another suit
+// unless it is their last card.
+export function legalPlays(hand, led, keepSuit, calledSuit) {
+  const calledAce = calledSuit
+    ? hand.find((card) => card.rank === 'A' && card.suit === calledSuit)
+    : null;
+  if (!led) {
+    return calledAce
+      ? hand.filter((card) => card === calledAce || suitKey(card) !== calledSuit)
+      : hand.slice();
+  }
+  const key = suitKey(led);
+  if (calledAce && key === calledSuit) return [calledAce];
+  const matching = hand.filter((card) => suitKey(card) === key);
+  if (matching.length) return matching;
+  let saved = calledAce ? hand.filter((card) => card !== calledAce) : hand.slice();
+  if (keepSuit && hand.filter((card) => suitKey(card) === keepSuit).length === 1) {
+    saved = saved.filter((card) => suitKey(card) !== keepSuit);
+  }
+  return saved.length ? saved : hand.slice();
 }
 
 export function trickWinner(trick) {
@@ -259,9 +270,14 @@ function withoutSpareTen(cards, trick) {
   return kept.length ? kept : cards;
 }
 
+function keptSuit(ctx) {
+  const saving = ctx && ctx.calledAce && ctx.seat === ctx.picker && ctx.partner == null;
+  return saving ? ctx.calledAce : null;
+}
+
 function easyPlay(hand, trick, ctx) {
-  const keep = ctx && ctx.seat === ctx.picker && ctx.calledAce ? ctx.calledAce : null;
-  const legal = legalPlays(hand, trick[0] && trick[0].card, keep);
+  const keep = keptSuit(ctx);
+  const legal = legalPlays(hand, trick[0] && trick[0].card, keep, ctx && ctx.calledAce);
   if (!trick.length) {
     const aces = legal.filter((card) => card.rank === 'A' && !isTrump(card));
     if (aces.length) return aces[0];
@@ -275,8 +291,8 @@ function easyPlay(hand, trick, ctx) {
 }
 
 function mediumPlay(hand, trick, ctx) {
-  const keep = ctx && ctx.seat === ctx.picker && ctx.calledAce ? ctx.calledAce : null;
-  const legal = legalPlays(hand, trick[0] && trick[0].card, keep);
+  const keep = keptSuit(ctx);
+  const legal = legalPlays(hand, trick[0] && trick[0].card, keep, ctx && ctx.calledAce);
   const partner = ctx && ctx.partner != null ? ctx.partner : null;
   const playCtx = { ...ctx, partner };
   if (!trick.length) {
@@ -311,8 +327,8 @@ function mediumPlay(hand, trick, ctx) {
 }
 
 function hardPlay(hand, trick, ctx) {
-  const keep = ctx && ctx.seat === ctx.picker && ctx.calledAce ? ctx.calledAce : null;
-  const legal = legalPlays(hand, trick[0] && trick[0].card, keep);
+  const keep = keptSuit(ctx);
+  const legal = legalPlays(hand, trick[0] && trick[0].card, keep, ctx && ctx.calledAce);
   const partner = knownPartner(hand, trick, ctx);
   const playCtx = { ...ctx, partner };
   if (!trick.length) {

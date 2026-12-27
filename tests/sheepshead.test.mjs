@@ -145,12 +145,49 @@ test('the picker calls a suit they still hold and keeps one card of it', () => {
   assert.deepEqual(chooseCall([c('7D'), c('8D'), c('9D'), c('KD'), c('10D'), c('AD')]), { alone: true, ace: null });
 
   const picker = [c('7C'), c('8S'), c('QC'), c('7D')];
-  assert.equal(legalPlays(picker, null, 'c').map(cardCode).includes('7C'), false);
+  assert.equal(legalPlays(picker, null, 'c').map(cardCode).includes('7C'), true);
   assert.equal(legalPlays(picker, c('9H'), 'c').map(cardCode).includes('7C'), false);
   assert.deepEqual(legalPlays(picker, c('9C'), 'c').map(cardCode), ['7C']);
 });
 
-test('the called ace is played by the ordinary follow-suit rule', () => {
+test('the partner must play the called ace the first time that suit is led', () => {
+  const hand = [c('AS'), c('7S'), c('QC'), c('9H')];
+  assert.deepEqual(legalPlays(hand, c('KS'), null, 's').map(cardCode), ['AS']);
+  assert.deepEqual(legalPlays(hand, null, null, 's').map(cardCode).sort(), ['9H', 'AS', 'QC']);
+  assert.deepEqual(legalPlays(hand, c('QS'), null, 's').map(cardCode), ['QC']);
+  assert.deepEqual(legalPlays([c('8S'), c('7S')], c('KS'), null, 's').map(cardCode).sort(), ['7S', '8S']);
+  for (const level of ['easy', 'medium', 'hard']) {
+    const ctx = { seat: 1, picker: 0, partner: null, calledAce: 's', level };
+    for (const trick of [
+      [{ seat: 0, card: c('8S') }],
+      [{ seat: 4, card: c('10S') }, { seat: 0, card: c('KS') }],
+      [{ seat: 3, card: c('9S') }, { seat: 4, card: c('JD') }, { seat: 0, card: c('8S') }]
+    ]) assert.equal(cardCode(choosePlay(hand, trick, ctx)), 'AS', level);
+  }
+});
+
+test('the called ace is saved until its suit is led, unless it is the last card', () => {
+  const hand = [c('AS'), c('7S'), c('9C')];
+  assert.deepEqual(legalPlays(hand, c('KH'), null, 's').map(cardCode).sort(), ['7S', '9C']);
+  assert.deepEqual(legalPlays(hand, c('QC'), null, 's').map(cardCode).sort(), ['7S', '9C']);
+  assert.deepEqual(legalPlays([c('AS')], c('KH'), null, 's').map(cardCode), ['AS']);
+  const trick = [{ seat: 0, card: c('QC') }];
+  for (const level of ['easy', 'medium', 'hard']) {
+    assert.notEqual(cardCode(choosePlay(hand, trick, { seat: 1, picker: 0, partner: null, calledAce: 's', level })), 'AS');
+  }
+});
+
+test('the picker is free to throw the kept card once the called ace is out', () => {
+  const hand = [c('7S'), c('10C')];
+  const trick = [{ seat: 3, card: c('KH') }];
+  for (const level of ['easy', 'medium', 'hard']) {
+    const ctx = { seat: 0, picker: 0, calledAce: 's', level };
+    assert.equal(cardCode(choosePlay(hand, trick, { ...ctx, partner: null })), '10C');
+    assert.equal(cardCode(choosePlay(hand, trick, { ...ctx, partner: 1 })), '7S');
+  }
+});
+
+test('an ace nobody called follows the ordinary follow-suit rule', () => {
   const hand = [c('AH'), c('KH'), c('QC'), c('7D')];
   assert.deepEqual(legalPlays(hand, c('9H')).map(cardCode).sort(), ['AH', 'KH']);
   assert.deepEqual(legalPlays(hand, c('JD')).map(cardCode).sort(), ['7D', 'QC']);
