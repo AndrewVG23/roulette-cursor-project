@@ -1119,6 +1119,7 @@
     let lastViewportH = 0;
     let lastViewportDpr = 0;
     let pendingWheelDelta = 0;
+    const wheelZoomAt = { x: 0.5, y: 0.5 };
     let viewButtonsDirty = false;
     let cameraReady = false;
     let activeViewId = 'side';
@@ -1157,52 +1158,40 @@
       gravity: 640,
       idleWheelVel: 2.2
     };
-    const Y_AXIS = new THREE.Vector3(0, 1, 0);
-    const _lookForward = new THREE.Vector3();
-    const _lookRight = new THREE.Vector3();
-    const _lookResult = new THREE.Vector3();
-    const _yawQuat = new THREE.Quaternion();
-    const _pitchQuat = new THREE.Quaternion();
+    // The camera walks around the table and always stands just far enough back that
+    // the whole felt and wheel are in the open part of the frame. Zoom then crops in.
     const CAMERA_LIMITS = {
-      minYaw: THREE.MathUtils.degToRad(-38),
-      maxYaw: THREE.MathUtils.degToRad(38),
-      minPitch: THREE.MathUtils.degToRad(-18),
-      maxPitch: THREE.MathUtils.degToRad(18),
-      minFov: 20,
-      maxFov: 46,
-      mobileMinFov: 26,
-      mobileMaxFov: 64,
+      minElevation: THREE.MathUtils.degToRad(20),
+      maxElevation: THREE.MathUtils.degToRad(80),
+      maxZoom: 4,
+      tallTurn: THREE.MathUtils.degToRad(22),
       damp: 0.16,
-      panYaw: 0.0012,
-      panPitch: 0.00085
-    };
-    // Portrait phones crop a narrow vertical FOV hard — pull back + widen the lens.
-    const MOBILE_CAMERA = {
-      fovBoost: 18,
-      pullback: 1.42
+      turnPerPx: 0.0052,
+      tiltPerPx: 0.0042
     };
     const cameraRig = {
-      position: new THREE.Vector3(),
-      baseLookAt: new THREE.Vector3(),
-      yaw: 0,
-      pitch: 0,
-      targetYaw: 0,
-      targetPitch: 0,
-      fov: 28,
-      targetFov: 28
+      azimuth: 0,
+      elevation: 0.5,
+      zoom: 1,
+      cropX: 0, // top left corner of the zoomed-in crop, as a share of the full picture
+      cropY: 0
     };
+    const cameraGoal = { ...cameraRig };
+    let homeAzimuth = 0; // the angle of the view last picked
+    const degrees = THREE.MathUtils.degToRad;
     const cameraViews = [
-      { id: 'dealer', label: 'Dealer', position: new THREE.Vector3(0, 700, -1160), lookAt: new THREE.Vector3(0, 40, 90), fov: 28 },
-      { id: 'player', label: 'Player', position: new THREE.Vector3(0, 740, 1145), lookAt: new THREE.Vector3(0, 28, -80), fov: 28 },
-      { id: 'side', label: 'Side', position: new THREE.Vector3(-990, 665, 75), lookAt: new THREE.Vector3(0, 28, -80), fov: 28 }
+      { id: 'dealer', label: 'Dealer', azimuth: degrees(180), elevation: degrees(46) },
+      { id: 'player', label: 'Player', azimuth: 0, elevation: degrees(30) },
+      { id: 'side', label: 'Side', azimuth: degrees(-81), elevation: degrees(32.4), tallElevation: degrees(58) }
     ];
-    const _resolvedViewPos = new THREE.Vector3();
-    const _resolvedViewLook = new THREE.Vector3();
-    let lastMobileCamera = null;
     let wheelRig = null;
-    const _fitPoint = new THREE.Vector3();
-    const _fitRight = new THREE.Vector3();
-    const _fitUp = new THREE.Vector3();
+    let fitPoints = null;
+    // Share of the frame, on each edge, that buttons and docks cover
+    const frameInset = { left: 0, right: 0, top: 0, bottom: 0 };
+    const _camForward = new THREE.Vector3();
+    const _camRight = new THREE.Vector3();
+    const _camUp = new THREE.Vector3();
+    const _camLook = new THREE.Vector3();
 
     const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
     const moneyFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
@@ -2834,118 +2823,134 @@
       return from + delta * t;
     }
 
-    function lookPointFromRig(position, baseLookAt, yaw, pitch, target = _lookResult) {
-      const dist = position.distanceTo(baseLookAt);
-      _lookForward.copy(baseLookAt).sub(position).normalize();
-      _yawQuat.setFromAxisAngle(Y_AXIS, yaw);
-      target.copy(_lookForward).applyQuaternion(_yawQuat);
-      _lookRight.crossVectors(Y_AXIS, target);
-      if (_lookRight.lengthSq() < 1e-8) _lookRight.set(1, 0, 0);
-      else _lookRight.normalize();
-      _pitchQuat.setFromAxisAngle(_lookRight, pitch);
-      target.applyQuaternion(_pitchQuat);
-      return target.multiplyScalar(dist).add(position);
-    }
-
     function isMobileViewport() {
       return window.matchMedia('(max-width: 900px)').matches;
     }
 
-    function fovLimits() {
-      if (isMobileViewport()) {
-        return { min: CAMERA_LIMITS.mobileMinFov, max: CAMERA_LIMITS.mobileMaxFov };
-      }
-      return { min: CAMERA_LIMITS.minFov, max: CAMERA_LIMITS.maxFov };
-    }
-
-    function resolveViewCamera(view) {
-      _resolvedViewLook.copy(view.lookAt);
-      _resolvedViewPos.copy(view.position);
-      let fov = view.fov;
-      if (isMobileViewport()) {
-        fov = Math.min(
-          CAMERA_LIMITS.mobileMaxFov,
-          view.mobileFov != null ? view.mobileFov : view.fov + MOBILE_CAMERA.fovBoost
-        );
-        _resolvedViewPos.sub(_resolvedViewLook).multiplyScalar(MOBILE_CAMERA.pullback).add(_resolvedViewLook);
-      }
-      // From the dealer's spot the wheel is behind you, so only the others fit it.
-      if (view.id === 'player' || (view.id === 'side' && !isMobileViewport())) {
-        fitWheelAndTable(_resolvedViewPos, _resolvedViewLook, fov);
-      }
-      return { position: _resolvedViewPos, lookAt: _resolvedViewLook, fov };
-    }
-
-    // Slide and back the camera up, only as far as needed, until the whole
-    // wheel and the whole felt are inside the frame.
-    function fitWheelAndTable(position, lookAt, fov) {
-      if (!wheelRig || !camera) return;
+    /** Outline of everything that has to stay in the picture: the felt and the wheel. */
+    function getFitPoints() {
+      if (fitPoints || !wheelRig) return fitPoints;
       wheelRig.updateWorldMatrix(true, false);
-      const points = [];
+      fitPoints = [];
       for (const x of [-1, 1]) for (const z of [-1, 1]) {
-        points.push(new THREE.Vector3(x * BOARD_W / 2, FELT_Y, z * BOARD_H / 2));
+        fitPoints.push(new THREE.Vector3(x * BOARD_W / 2, FELT_Y, z * BOARD_H / 2));
       }
       for (const [radius, y] of [[160, 0], [146, 36]]) {
         for (let i = 0; i < 24; i++) {
           const a = (i / 24) * Math.PI * 2;
-          points.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius).applyMatrix4(wheelRig.matrixWorld));
+          fitPoints.push(new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius).applyMatrix4(wheelRig.matrixWorld));
         }
       }
-      const probe = new THREE.PerspectiveCamera(fov, camera.aspect, 5, 9000);
-      const tan = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
-      for (let step = 0; step < 40; step++) {
-        probe.position.copy(position);
-        probe.lookAt(lookAt);
-        probe.updateMatrixWorld(true);
-        let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
-        for (const point of points) {
-          _fitPoint.copy(point).project(probe);
-          left = Math.min(left, _fitPoint.x); right = Math.max(right, _fitPoint.x);
-          low = Math.min(low, _fitPoint.y); high = Math.max(high, _fitPoint.y);
-        }
-        if (left >= -0.98 && right <= 0.98 && low >= -0.96 && high <= 0.96) return;
-        const reach = position.distanceTo(lookAt);
-        _fitRight.setFromMatrixColumn(probe.matrixWorld, 0).multiplyScalar((left + right) / 2 * reach * tan * camera.aspect * 0.6);
-        _fitUp.setFromMatrixColumn(probe.matrixWorld, 1).multiplyScalar((low + high) / 2 * reach * tan * 0.6);
-        position.add(_fitRight).add(_fitUp);
-        lookAt.add(_fitRight).add(_fitUp);
-        const over = Math.max((right - left) / 1.96, (high - low) / 1.92);
-        if (over > 1) position.sub(lookAt).multiplyScalar(Math.min(1.2, 1 + (over - 1) * 0.6 + 0.004)).add(lookAt);
-      }
+      return fitPoints;
     }
 
-    function snapToView(view) {
-      if (!view || !camera) return;
-      const resolved = resolveViewCamera(view);
-      cameraRig.position.copy(resolved.position);
-      cameraRig.baseLookAt.copy(resolved.lookAt);
-      cameraRig.yaw = 0;
-      cameraRig.pitch = 0;
-      cameraRig.targetYaw = 0;
-      cameraRig.targetPitch = 0;
-      cameraRig.fov = resolved.fov;
-      cameraRig.targetFov = resolved.fov;
-      cameraRig.homeFov = resolved.fov;
-      applyCameraRig(true);
+    /** Give each thing floating over the table the edge where it costs the least room. */
+    function measureFrameInset() {
+      const frame = board3dEl.getBoundingClientRect();
+      const open = { left: frame.left, right: frame.right, top: frame.top, bottom: frame.bottom };
+      for (const selector of ['.controls', '.chart-dock', '#purseStack', '#wheelDisplay']) {
+        const el = document.querySelector(selector);
+        const box = el?.getBoundingClientRect();
+        if (!box || !box.width || !box.height) continue;
+        if (box.right <= open.left || box.left >= open.right || box.bottom <= open.top || box.top >= open.bottom) continue;
+        const width = open.right - open.left;
+        const height = open.bottom - open.top;
+        const [edge] = [
+          ['top', (box.bottom - open.top) / height],
+          ['bottom', (open.bottom - box.top) / height],
+          ['left', (box.right - open.left) / width],
+          ['right', (open.right - box.left) / width]
+        ].sort((a, b) => a[1] - b[1])[0];
+        open[edge] = { top: box.bottom, bottom: box.top, left: box.right, right: box.left }[edge];
+      }
+      const share = (px, size) => THREE.MathUtils.clamp(px / size, 0, 0.4);
+      frameInset.left = share(open.left - frame.left, frame.width);
+      frameInset.right = share(frame.right - open.right, frame.width);
+      frameInset.top = share(open.top - frame.top, frame.height);
+      frameInset.bottom = share(frame.bottom - open.bottom, frame.height);
+    }
+
+    /**
+     * Stand at this angle, exactly as close as the felt and wheel allow. Each edge of the
+     * picture is a plane through the camera, so the closest spot can be solved outright.
+     */
+    function placeCamera(azimuth, elevation) {
+      const points = getFitPoints();
+      if (!points) return;
+      const flat = Math.cos(elevation);
+      _camForward.set(-Math.sin(azimuth) * flat, -Math.sin(elevation), -Math.cos(azimuth) * flat);
+      _camRight.set(Math.cos(azimuth), 0, -Math.sin(azimuth));
+      _camUp.crossVectors(_camRight, _camForward);
+      const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      const tanX = tanY * camera.aspect;
+      const pad = 0.03;
+      const right = tanX * (1 - 2 * frameInset.right - pad);
+      const left = tanX * (1 - 2 * frameInset.left - pad);
+      const top = tanY * (1 - 2 * frameInset.top - pad);
+      const bottom = tanY * (1 - 2 * frameInset.bottom - pad);
+      let pastRight = -Infinity, pastLeft = -Infinity, pastTop = -Infinity, pastBottom = -Infinity, nearest = Infinity;
+      for (const point of points) {
+        const x = point.dot(_camRight);
+        const y = point.dot(_camUp);
+        const depth = point.dot(_camForward);
+        pastRight = Math.max(pastRight, x - right * depth);
+        pastLeft = Math.max(pastLeft, -x - left * depth);
+        pastTop = Math.max(pastTop, y - top * depth);
+        pastBottom = Math.max(pastBottom, -y - bottom * depth);
+        nearest = Math.min(nearest, depth);
+      }
+      const depth = Math.min(-(pastRight + pastLeft) / (right + left), -(pastTop + pastBottom) / (top + bottom));
+      // On the roomier axis, sit in the middle of the space left over
+      const x = (pastRight + right * depth - pastLeft - left * depth) / 2;
+      const y = (pastTop + top * depth - pastBottom - bottom * depth) / 2;
+      camera.position.set(0, 0, 0)
+        .addScaledVector(_camRight, x)
+        .addScaledVector(_camUp, y)
+        .addScaledVector(_camForward, depth);
+      camera.lookAt(_camLook.copy(camera.position).add(_camForward));
+      camera.near = Math.max(5, (nearest - depth) * 0.4);
+    }
+
+    function clampCamera(rig) {
+      rig.elevation = THREE.MathUtils.clamp(rig.elevation, CAMERA_LIMITS.minElevation, CAMERA_LIMITS.maxElevation);
+      rig.zoom = THREE.MathUtils.clamp(rig.zoom, 1, CAMERA_LIMITS.maxZoom);
+      rig.cropX = THREE.MathUtils.clamp(rig.cropX, 0, 1 - 1 / rig.zoom);
+      rig.cropY = THREE.MathUtils.clamp(rig.cropY, 0, 1 - 1 / rig.zoom);
+    }
+
+    function isTallFrame() {
+      return camera.aspect < 0.85;
+    }
+
+    /** On an upright phone, seeing the long table side-on would shrink it to a strip. */
+    function limitTurn() {
+      if (!isTallFrame()) return;
+      const turned = lerpAngle(0, cameraGoal.azimuth - homeAzimuth, 1);
+      cameraGoal.azimuth = homeAzimuth + THREE.MathUtils.clamp(turned, -CAMERA_LIMITS.tallTurn, CAMERA_LIMITS.tallTurn);
     }
 
     function applyCameraRig(force = false) {
       if (!camera) return;
       const k = force ? 1 : CAMERA_LIMITS.damp;
-      const limits = fovLimits();
-      cameraRig.targetYaw = THREE.MathUtils.clamp(cameraRig.targetYaw, CAMERA_LIMITS.minYaw, CAMERA_LIMITS.maxYaw);
-      cameraRig.targetPitch = THREE.MathUtils.clamp(cameraRig.targetPitch, CAMERA_LIMITS.minPitch, CAMERA_LIMITS.maxPitch);
-      cameraRig.targetFov = THREE.MathUtils.clamp(cameraRig.targetFov, limits.min, limits.max);
-      cameraRig.yaw = lerpAngle(cameraRig.yaw, cameraRig.targetYaw, k);
-      cameraRig.pitch += (cameraRig.targetPitch - cameraRig.pitch) * k;
-      cameraRig.fov += (cameraRig.targetFov - cameraRig.fov) * k;
-      camera.position.copy(cameraRig.position);
-      camera.lookAt(lookPointFromRig(cameraRig.position, cameraRig.baseLookAt, cameraRig.yaw, cameraRig.pitch));
-      const prevFov = camera.fov;
-      camera.fov = cameraRig.fov;
-      if (force || Math.abs(prevFov - cameraRig.fov) > 0.01) {
-        camera.updateProjectionMatrix();
+      clampCamera(cameraGoal);
+      cameraRig.azimuth = lerpAngle(cameraRig.azimuth, cameraGoal.azimuth, k);
+      for (const key of ['elevation', 'zoom', 'cropX', 'cropY']) {
+        cameraRig[key] += (cameraGoal[key] - cameraRig[key]) * k;
       }
+      clampCamera(cameraRig);
+      placeCamera(cameraRig.azimuth, cameraRig.elevation);
+      const { zoom, cropX, cropY } = cameraRig;
+      // setViewOffset also refreshes the projection, and taps are read through it
+      camera.setViewOffset(camera.aspect, 1, cropX * camera.aspect, cropY, camera.aspect / zoom, 1 / zoom);
+    }
+
+    /** Zoom around a spot in the frame (0 to 1 each way) so it stays under the finger or cursor. */
+    function zoomCameraAt(x, y, factor) {
+      const before = cameraGoal.zoom;
+      cameraGoal.zoom = THREE.MathUtils.clamp(before * factor, 1, CAMERA_LIMITS.maxZoom);
+      cameraGoal.cropX += x / before - x / cameraGoal.zoom;
+      cameraGoal.cropY += y / before - y / cameraGoal.zoom;
+      clampCamera(cameraGoal);
     }
 
     function syncViewButtons(force = false) {
@@ -2985,45 +2990,32 @@
     function applyCameraView(viewId, animate = true) {
       const view = cameraViews.find((v) => v.id === viewId);
       if (!view || !camera) return;
-      const resolved = resolveViewCamera(view);
       activeViewId = viewId;
       viewButtonsDirty = true;
       syncViewButtons(true);
       viewTween = null;
+      homeAzimuth = view.azimuth;
+      const elevation = isTallFrame() && view.tallElevation || view.elevation;
+      const to = { azimuth: view.azimuth, elevation, zoom: 1, cropX: 0, cropY: 0 };
       if (!animate) {
-        snapToView(view);
+        Object.assign(cameraGoal, to);
+        applyCameraRig(true);
         return;
       }
-      viewTween = {
-        start: performance.now(),
-        duration: 780,
-        view,
-        fromPos: cameraRig.position.clone(),
-        toPos: resolved.position.clone(),
-        fromLook: cameraRig.baseLookAt.clone(),
-        toLook: resolved.lookAt.clone(),
-        fromYaw: cameraRig.targetYaw,
-        toYaw: 0,
-        fromPitch: cameraRig.targetPitch,
-        toPitch: 0,
-        fromFov: cameraRig.targetFov,
-        toFov: resolved.fov
-      };
+      viewTween = { start: performance.now(), duration: 780, from: { ...cameraRig }, to };
     }
 
     function updateViewTween() {
       if (!viewTween || !camera) return;
+      const { from, to } = viewTween;
       const t = Math.min(1, (performance.now() - viewTween.start) / viewTween.duration);
       const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      cameraRig.position.lerpVectors(viewTween.fromPos, viewTween.toPos, ease);
-      cameraRig.baseLookAt.lerpVectors(viewTween.fromLook, viewTween.toLook, ease);
-      cameraRig.targetYaw = lerpAngle(viewTween.fromYaw, viewTween.toYaw, ease);
-      cameraRig.targetPitch = THREE.MathUtils.lerp(viewTween.fromPitch, viewTween.toPitch, ease);
-      cameraRig.targetFov = THREE.MathUtils.lerp(viewTween.fromFov, viewTween.toFov, ease);
-      if (t >= 1) {
-        snapToView(viewTween.view);
-        viewTween = null;
+      cameraGoal.azimuth = lerpAngle(from.azimuth, to.azimuth, ease);
+      for (const key of ['elevation', 'zoom', 'cropX', 'cropY']) {
+        cameraGoal[key] = THREE.MathUtils.lerp(from[key], to[key], ease);
       }
+      applyCameraRig(true);
+      if (t >= 1) viewTween = null;
     }
 
     function getDefaultCameraView() {
@@ -3072,8 +3064,10 @@
       return event.button === 2 || event.button === 1;
     }
 
-    function beginCameraDrag(event) {
-      cameraDrag = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    function beginCameraDrag(event, turn = false) {
+      // Zoomed in, a drag slides the picture. Otherwise it walks around the table.
+      cameraDrag = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, turn: turn || cameraGoal.zoom < 1.02 };
+      Object.assign(cameraGoal, cameraRig);
       cameraDragMoved = false;
       viewTween = null;
       activeViewId = null;
@@ -3104,14 +3098,23 @@
       return [...boardPointers.values()];
     }
 
+    /** Middle of the two fingers and how far apart they are, in shares of the frame. */
+    function readPinch() {
+      const [a, b] = boardPointerPositions();
+      const rect = renderer.domElement.getBoundingClientRect();
+      return {
+        x: ((a.x + b.x) / 2 - rect.left) / rect.width,
+        y: ((a.y + b.y) / 2 - rect.top) / rect.height,
+        dist: Math.hypot(a.x - b.x, a.y - b.y)
+      };
+    }
+
     function beginPinchZoom() {
-      const pts = boardPointerPositions();
-      if (pts.length < 2) return;
-      const [a, b] = pts;
-      const startDist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (startDist < 8) return;
-      pinchZoom = { startDist, startFov: cameraRig.targetFov };
+      const pinch = readPinch();
+      if (pinch.dist < 8) return;
+      pinchZoom = pinch;
       cancelCameraDrag();
+      Object.assign(cameraGoal, cameraRig);
       leftPointer.active = false;
       leftPointer.moved = true;
       viewTween = null;
@@ -3121,18 +3124,13 @@
 
     function movePinchZoom() {
       if (!pinchZoom || boardPointers.size < 2) return false;
-      const pts = boardPointerPositions();
-      if (pts.length < 2) return false;
-      const [a, b] = pts;
-      const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinchZoom.startDist <= 0) return false;
-      const ratio = dist / pinchZoom.startDist;
-      const limits = fovLimits();
-      cameraRig.targetFov = THREE.MathUtils.clamp(
-        pinchZoom.startFov / ratio,
-        limits.min,
-        limits.max
-      );
+      const pinch = readPinch();
+      if (pinch.dist <= 0) return false;
+      cameraGoal.cropX -= (pinch.x - pinchZoom.x) / cameraGoal.zoom;
+      cameraGoal.cropY -= (pinch.y - pinchZoom.y) / cameraGoal.zoom;
+      zoomCameraAt(pinch.x, pinch.y, pinch.dist / pinchZoom.dist);
+      pinchZoom = pinch;
+      applyCameraRig(true);
       return true;
     }
 
@@ -3155,11 +3153,6 @@
       return Boolean(pinchZoom && boardPointers.size >= 2);
     }
 
-    function panDragScale() {
-      const refFov = 28;
-      return THREE.MathUtils.clamp(cameraRig.fov / refFov, 0.38, 1);
-    }
-
     function moveCameraDrag(event) {
       if (!cameraDrag || event.pointerId !== cameraDrag.pointerId) return;
       const dx = event.clientX - cameraDrag.x;
@@ -3167,25 +3160,23 @@
       if (dx || dy) cameraDragMoved = true;
       cameraDrag.x = event.clientX;
       cameraDrag.y = event.clientY;
-      const panScale = panDragScale();
-      cameraRig.targetYaw = THREE.MathUtils.clamp(
-        cameraRig.targetYaw + dx * CAMERA_LIMITS.panYaw * panScale,
-        CAMERA_LIMITS.minYaw,
-        CAMERA_LIMITS.maxYaw
-      );
-      cameraRig.targetPitch = THREE.MathUtils.clamp(
-        cameraRig.targetPitch - dy * CAMERA_LIMITS.panPitch * panScale,
-        CAMERA_LIMITS.minPitch,
-        CAMERA_LIMITS.maxPitch
-      );
-      cameraRig.yaw = cameraRig.targetYaw;
-      cameraRig.pitch = cameraRig.targetPitch;
+      if (cameraDrag.turn) {
+        cameraGoal.azimuth -= dx * CAMERA_LIMITS.turnPerPx;
+        cameraGoal.elevation += dy * CAMERA_LIMITS.tiltPerPx;
+        limitTurn();
+      } else {
+        cameraGoal.cropX -= dx / board3dEl.clientWidth / cameraGoal.zoom;
+        cameraGoal.cropY -= dy / board3dEl.clientHeight / cameraGoal.zoom;
+      }
       applyCameraRig(true);
     }
 
     function onBoardWheel(event) {
       event.preventDefault();
       pendingWheelDelta += event.deltaY;
+      const rect = renderer.domElement.getBoundingClientRect();
+      wheelZoomAt.x = (event.clientX - rect.left) / rect.width;
+      wheelZoomAt.y = (event.clientY - rect.top) / rect.height;
       viewTween = null;
       activeViewId = null;
       viewButtonsDirty = true;
@@ -3193,13 +3184,7 @@
 
     function applyWheelZoom() {
       if (!pendingWheelDelta) return;
-      const factor = Math.pow(1.0018, pendingWheelDelta);
-      const limits = fovLimits();
-      cameraRig.targetFov = THREE.MathUtils.clamp(
-        cameraRig.targetFov * factor,
-        limits.min,
-        limits.max
-      );
+      zoomCameraAt(wheelZoomAt.x, wheelZoomAt.y, Math.pow(1.0018, -pendingWheelDelta));
       pendingWheelDelta = 0;
     }
 
@@ -3209,31 +3194,19 @@
       const height = Math.max(1, Math.round(board3dEl.clientHeight));
       const dprCap = window.matchMedia('(hover: none), (pointer: coarse)').matches ? 1.25 : 2;
       const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-      const mobile = isMobileViewport();
-      const mobileChanged = lastMobileCamera !== null && lastMobileCamera !== mobile;
-      if (
-        width === lastViewportW &&
-        height === lastViewportH &&
-        dpr === lastViewportDpr &&
-        !mobileChanged
-      ) return;
+      measureFrameInset();
+      if (width === lastViewportW && height === lastViewportH && dpr === lastViewportDpr) return;
       lastViewportW = width;
       lastViewportH = height;
       lastViewportDpr = dpr;
-      lastMobileCamera = mobile;
+      // The next frame re-fits the table to the new shape, whatever angle it is seen from
+      camera.fov = isMobileViewport() ? 46 : 28;
       camera.aspect = width / height;
-      camera.updateProjectionMatrix();
+      limitTurn();
       if (renderer.getPixelRatio() !== dpr) renderer.setPixelRatio(dpr);
       renderer.setSize(width, height, false);
       if (!cameraReady && width > 10 && height > 10) {
         cameraReady = true;
-      }
-      // Re-fit the preset when the frame changes shape, unless the player has
-      // already turned or zoomed the camera.
-      const untouched = !viewTween && cameraRig.targetYaw === 0 && cameraRig.targetPitch === 0
-        && cameraRig.targetFov === cameraRig.homeFov;
-      if ((mobileChanged || untouched) && activeViewId) {
-        applyCameraView(activeViewId, false);
       }
     }
 
@@ -3252,7 +3225,7 @@
       scene = new THREE.Scene();
       buildSceneBackground(scene);
 
-      camera = new THREE.PerspectiveCamera(28, 1, 5, 9000);
+      camera = new THREE.PerspectiveCamera(28, 1, 5, 16000);
 
       renderer = new THREE.WebGLRenderer({
         antialias: !window.matchMedia('(hover: none), (pointer: coarse)').matches,
@@ -3396,7 +3369,7 @@
         return;
       }
       if (shouldOrbitDrag(event)) {
-        beginCameraDrag(event);
+        beginCameraDrag(event, true);
         event.preventDefault();
         return;
       }
