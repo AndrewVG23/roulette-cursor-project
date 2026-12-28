@@ -446,6 +446,10 @@
     .is-daily [aria-label="Point value"], .is-daily [aria-label="Computer skill"] { display: none; }
     .actions { display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; align-items: center; }
     .actions .card { width: 108px; height: 150px; }
+    /* Its own row, so it never lands where Score trick was just pressed. */
+    #restartHand { justify-self: center; align-self: center; }
+    #restartHand[hidden] { display: none; }
+    .dock:has(#restartHand:not([hidden])) .actions { min-height: 44px; }
     .hand {
       --n: 6;
       display: flex;
@@ -628,6 +632,8 @@
       .coach { grid-column: 1; grid-row: 2; max-height: 2.7rem; overflow: hidden; }
       .status, .tip { white-space: nowrap; text-overflow: ellipsis; }
       .actions { grid-column: 1; grid-row: 3; flex-wrap: nowrap; }
+      .dock:has(#restartHand:not([hidden])) .actions { min-height: 0; }
+      #restartHand { grid-column: 1; grid-row: 4; }
       .actions [data-act="text"] { flex: 1 1 auto; min-width: 0; }
       .actions [data-act="deal"] { flex: 0 0 auto; }
       .seat.s0 {
@@ -925,6 +931,11 @@
         inset: auto max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) auto;
         transform: none;
       }
+      #restartHand {
+        position: fixed;
+        left: max(10px, env(safe-area-inset-left, 0px));
+        bottom: max(10px, env(safe-area-inset-bottom, 0px));
+      }
       .seat { width: 20%; }
       .seat.s1, .seat.s4 { top: 46%; }
       .hand .card {
@@ -1020,6 +1031,7 @@
         <a class="btn" href="/sheepshead/daily">Daily deal</a>
         <button class="btn" type="button" data-act="rules">How to play</button>
       </div>
+      <button class="btn" id="restartHand" type="button" data-act="daily-again" hidden>Restart hand</button>
     </div>
   </div>
   <details class="rules" id="rules">
@@ -1937,7 +1949,12 @@ orderBtn.addEventListener('click', async () => {
 initOrders();
 await picturesReady;
 
-function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+// Restarting a practice hand moves this on, so the old hand never wakes up.
+let handRun = 0;
+function sleep(ms) {
+  const run = handRun;
+  return new Promise((resolve) => setTimeout(() => { if (run === handRun) resolve(); }, ms));
+}
 function money(n) {
   const abs = Math.abs(n);
   const body = window.Wallet ? Wallet.format(abs) : `$${abs}`;
@@ -3549,7 +3566,7 @@ function onDailyClick(event) {
   const act = btn.dataset.act;
   if (act === 'daily-start') { closeDaily(); answer(); }
   else if (act === 'daily-share') shareDaily(btn);
-  else if (act === 'daily-again') { closeDaily(); playDaily(true); }
+  else if (act === 'daily-again') practiceDaily();
   else if (act === 'daily-tab') { dailyTab = btn.dataset.tab; paintDailyBoard(); }
   else if (act === 'daily-close') closeDaily();
   else if (act === 'daily-open') showDailyResult();
@@ -3557,14 +3574,27 @@ function onDailyClick(event) {
 }
 
 function dailyDone(points) {
+  document.getElementById('restartHand').hidden = true;
   coach(`${points} points. ${Daily.verdict(points, daily.score)}`, '');
   setActions('<button class="btn primary" type="button" data-act="daily-open">See my result</button><button class="btn" type="button" data-act="daily-again">Practice this deal</button>');
   render();
 }
 
+// Starts today's deal over for practice, even in the middle of a practice hand.
+function practiceDaily() {
+  if (busy && !dailyPractice) return;
+  closeDaily();
+  handRun += 1;
+  waiter = null;
+  clearTimeout(cardHold);
+  busy = false;
+  playDaily(true);
+}
+
 async function playDaily(practice) {
   if (busy) return;
   busy = true;
+  document.getElementById('restartHand').hidden = !practice;
   dailyPractice = practice;
   dailyReplay = practice ? [] : dailySave.moves;
   if (!practice) dailySave.moves = [];
