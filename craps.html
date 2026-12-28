@@ -16,7 +16,7 @@
   <meta property="og:title" content="Free Craps Game &amp; Dice Payout Simulator" />
   <meta property="og:description" content="Roll the dice and inspect the odds in a detailed free browser craps game." />
   <meta property="og:url" content="https://cashforcopper.us/craps" />
-  <meta property="og:image" content="https://cashforcopper.us/assets/craps-preview.jpg" />
+  <meta property="og:image" content="https://cashforcopper.us/assets/craps-preview.jpg?v=2" />
   <meta property="og:image:type" content="image/jpeg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -329,6 +329,7 @@
       font-size: var(--text-sm);
       line-height: 1.45;
     }
+    .help-card strong { color: var(--color-text); }
     .help-card ul { margin: 0 0 var(--space-4); padding-left: 1.2rem; }
     .help-card .btn { width: 100%; margin-top: var(--space-2); }
     .toast {
@@ -350,7 +351,9 @@
       max-width: min(92vw, 420px);
       text-align: center;
     }
+    .toast:not(.show) { visibility: hidden; transition: transform 220ms ease, visibility 0s 220ms; }
     .toast.show { transform: translateX(-50%) translateY(0); }
+    #statsClose { display: none; }
     .toast.win { border-color: rgba(113,209,137,.5); color: #b8f0c6; }
     .toast.lose { border-color: rgba(242,110,137,.45); color: #ffc0cc; }
     @media (max-width: 640px) {
@@ -363,6 +366,7 @@
     @media (max-width: 1400px) {
       .chip-label, .app > .controls .spacer { display: none; }
       .app > .controls { gap: 7px; }
+      .chip-row { flex-wrap: nowrap; }
       .app > .controls .btn { padding-inline: 14px; }
     }
     /* Phone: chips on the rail, Clear beside the throw, status over the felt. */
@@ -393,22 +397,59 @@
       z-index: 6;
     }
     html.till-compact .status-bar {
+      flex-wrap: nowrap;
+      min-height: 44px;
+      padding: 4px 12px;
+      border: 0;
+    }
+    /* Messages take the status line's place, so they never cover a bet. */
+    html.till-compact .toast {
       position: absolute;
       inset: 0 0 auto;
-      flex-wrap: nowrap;
-      padding: 6px 12px;
-      border: 0;
-      background: linear-gradient(180deg, rgba(8, 16, 14, 0.88), rgba(8, 16, 14, 0.6));
-      pointer-events: none;
+      display: grid;
+      place-items: center;
+      min-height: 44px;
+      max-width: none;
+      padding: 4px 12px;
+      border-width: 0 0 1px;
+      border-radius: 0;
+      box-shadow: none;
+      background: #0f1b17;
+      transform: none;
+      opacity: 0;
+      transition: opacity 160ms ease, visibility 0s 160ms;
+    }
+    html.till-compact .toast.show { transform: none; opacity: 1; transition: opacity 160ms ease; }
+    html.till-compact .analytics-dock {
+      position: absolute;
+      inset: 44px 0 0;
+      z-index: 7;
+      max-height: none;
+    }
+    html.till-compact #statsClose { display: flex; flex-shrink: 0; }
+    html.till-compact #rollBtn { touch-action: none; }
+    @media (max-height: 500px) {
+      html.till-compact .status-bar, html.till-compact .toast { min-height: 32px; }
+      html.till-compact .analytics-dock { inset: 32px 0 0; }
+    }
+    @media (max-width: 380px) {
+      html.till-compact .btn.chip { width: 38px; min-height: 38px; }
+      html.till-compact .chip-row { gap: 2px; margin-left: 0; }
+    }
+    /* The narrowest phones: chips drop below the purse. */
+    @media (max-width: 350px) {
+      html.till-compact .chip-row { flex: 1 0 100%; justify-content: center; gap: 8px; margin: 46px 0 0; }
+      html.till-compact .throw-meter-label span { display: none; }
     }
     html.till-compact .status-phase { font-size: 1rem; white-space: nowrap; }
     html.till-compact .status-msg { min-width: 0; font-size: 0.78rem; line-height: 1.25; }
     html.till-compact .status-roll { font-size: 0.78rem; white-space: nowrap; }
     html.till-compact .status-roll strong { font-size: 1rem; }
     html.till-compact .hint { display: none; }
+    @media (hover: none), (pointer: coarse) { .hint { display: none; } }
     html.till-compact .dock {
       flex-direction: row;
-      padding: 8px 98px 8px 10px;
+      padding: 8px 112px 8px 10px;
     }
     html.till-compact .dock-left { flex: 1; flex-wrap: nowrap; }
     html.till-compact .dock .btn.primary { padding: 0 12px; font-size: 0.8rem; white-space: nowrap; }
@@ -469,7 +510,7 @@
     <div class="controls" aria-label="Craps controls">
       <button class="btn warning" id="clearBtn" type="button">Clear</button>
       <button class="btn" id="statsToggle" type="button" data-tuck aria-expanded="false" aria-controls="analyticsDock">Stats</button>
-      <button class="btn" id="helpBtn" type="button" data-tuck>Help</button>
+      <button class="btn" id="helpBtn" type="button" data-tuck>Rules</button>
       <div class="chip-row" aria-label="Chip size">
         <span class="chip-label">Chip</span>
         <button class="btn chip active" type="button" data-chip="1">$1</button>
@@ -487,6 +528,7 @@
         <div class="status-msg" id="statusMsg">Tap the felt to place chips, then roll.</div>
         <div class="status-roll" id="lastRollLabel">Last: <strong>—</strong></div>
       </div>
+      <div class="toast" id="toast" role="status"></div>
       <div class="stage-body">
         <div class="board3d" id="board3d" aria-label="Craps table"></div>
       </div>
@@ -522,6 +564,7 @@
           <h3>Payout curve</h3>
           <div class="chart-wrap"><canvas id="payoutChart" aria-label="Net payout by dice total"></canvas></div>
         </div>
+        <button class="btn" id="statsClose" type="button">Back to the table</button>
       </div>
       <div class="dock">
         <div class="dock-left">
@@ -544,16 +587,19 @@
     </div>
   </div>
 
-  <div class="toast" id="toast" role="status"></div>
   <div class="help-panel" id="helpPanel" hidden>
     <div class="help-card">
       <h2>How to play</h2>
-      <p>Tap the felt to drop chips. Aim with the arrow keys, hold Space (or the throw button) to charge, then release to hurl the dice — they bounce off the felt and the far wall.</p>
+      <p>Tap a box to bet a chip. Hold the throw button to build power, then let go. Swipe the felt to aim, or use the arrow keys and Space.</p>
+      <p><strong>The first roll</strong> is the come-out. A 7 or 11 wins Pass, and a 2, 3, or 12 loses. Any other number becomes the point. Roll the point again before a 7 and Pass wins.</p>
       <ul>
-        <li><strong>← →</strong> — Aim left / right toward the far wall.</li>
-        <li><strong>↑ ↓</strong> — More loft / flatter throw.</li>
-        <li><strong>Hold Space</strong> — Charge power; release to throw.</li>
-        <li><strong>Pass / Don't Pass / Odds / Come / Field / Props</strong> — Standard craps action.</li>
+        <li><strong>Don't Pass</strong> is the opposite bet. A 12 on the come-out is a tie.</li>
+        <li><strong>Odds</strong> adds to your Pass bet once there is a point, and pays with no house edge.</li>
+        <li><strong>Come</strong> works like Pass, starting on the next roll after a point. <strong>Don't Come</strong> is its opposite.</li>
+        <li><strong>4, 5, 6, 8, 9, 10</strong> win each time that number rolls before a 7. They rest on the come-out.</li>
+        <li><strong>Field</strong> is one roll: 2, 3, 4, 9, 10, 11, or 12 wins.</li>
+        <li><strong>Matching dice</strong> with yellow faces win if that exact pair rolls before a 7 or the same total another way.</li>
+        <li><strong>Red dice, Any 7, and Craps</strong> are one roll. Craps is 2, 3, or 12.</li>
       </ul>
       <button class="btn primary" id="helpClose" type="button">Got it</button>
     </div>
@@ -582,18 +628,24 @@
     import * as THREE from 'three';
     import * as CANNON from 'cannon-es';
 
-    const BOARD_W = 1480;
-    const BOARD_H = 820;
+    // 'wide' is the full table. Phones get half of it, since both ends take the
+    // same bets: 'tall' when upright, 'low' when sideways. setBoardMode() sizes these.
+    let boardMode = 'wide';
+    let BOARD_W = 1480;
+    let BOARD_H = 820;
     const TEX = 2;
     const FELT_Y = 1;
-    const TABLE_CORNER = 110;
+    let TABLE_CORNER = 110;
     const WALL_HEIGHT = 96;
     const WALL_THICK = 16;
-    const RAIL_THICK = 28;
+    let RAIL_THICK = 46;
+    let wallShown = WALL_HEIGHT; // how tall the wall is drawn; the dice always meet the full wall
     const RAIL_HEIGHT = 20;
     const CHIP = { radius: 14, height: 3.2, stackPitch: 3.35, scatter: 5, segments: 24 };
-    const DIE_SIZE = 22;
+    let DIE_SIZE = 22;
     const PLACE_NUMS = [4, 5, 6, 8, 9, 10];
+    const phoneScreen = window.matchMedia('(max-width: 720px), (max-height: 500px)');
+    const touchScreen = window.matchMedia('(hover: none), (pointer: coarse)');
     const FIELD_WIN = new Set([2, 3, 4, 9, 10, 11, 12]);
     const FIELD_DOUBLE = new Set([2, 12]);
     const HORN = { horn2: 2, horn3: 3, horn11: 11, horn12: 12 };
@@ -664,7 +716,7 @@
       chip: 1,
       point: null,
       rolling: false,
-      lastDice: [1, 1],
+      lastDice: null,
       bets: {
         pass: 0, dontPass: 0, passOdds: 0,
         come: 0, dontCome: 0, field: 0,
@@ -747,7 +799,6 @@
       position: new THREE.Vector3(0, 980, 1050),
       baseLookAt: new THREE.Vector3(0, 0, 20)
     };
-    const CAMERA_HOME = cameraRig.position.clone();
     const Y_AXIS = new THREE.Vector3(0, 1, 0);
     const _lookForward = new THREE.Vector3();
     const _lookRight = new THREE.Vector3();
@@ -767,19 +818,19 @@
       const propsW = 250;
       const gap = 10;
       const innerW = BOARD_W - margin * 2;
-      const innerH = BOARD_H - margin * 2;
+      const innerH = BOARD_H - 40 - 78; // the near rail hides the last strip of felt
       const wingW = (innerW - propsW - gap * 2) / 2;
       const leftX = margin;
       const propsX = margin + wingW + gap;
       const rightX = propsX + propsW + gap;
-      const topY = margin;
+      const topY = 40;
       const numH = 100;
-      const bodyY = topY + numH;
-      const bodyH = innerH - numH;
-      const passH = 70;
-      const oddsH = 36;
-      const dpH = 40;
-      const fieldH = 100;
+      const bodyY = topY + numH + 18;
+      const bodyH = innerH - numH - 18;
+      const passH = 88;
+      const oddsH = 60;
+      const dpH = 62;
+      const fieldH = 112;
       const comeH = bodyH - fieldH - dpH - passH - oddsH;
       return {
         margin, propsW, gap, innerW, innerH, wingW,
@@ -788,7 +839,87 @@
       };
     }
 
+    function wantedBoardMode() {
+      if (window.innerHeight > window.innerWidth) return 'tall';
+      return phoneScreen.matches ? 'low' : 'wide';
+    }
+
+    /** Size the table for the screen. Phone tables take the shape of the space they have. */
+    function setBoardMode(mode) {
+      boardMode = mode;
+      const phone = mode !== 'wide';
+      const shape = (els.board3d.clientWidth || 390) / (els.board3d.clientHeight || 600);
+      BOARD_W = mode === 'wide' ? 1480 : mode === 'tall' ? 880 : 1700;
+      BOARD_H = mode === 'wide' ? 820
+        : mode === 'tall' ? THREE.MathUtils.clamp(Math.round(925 / shape) - 50, 1000, 1600)
+          : THREE.MathUtils.clamp(Math.round(1750 / shape) - 55, 400, 760);
+      TABLE_CORNER = phone ? 64 : 110;
+      DIE_SIZE = phone ? 34 : 22;
+      CHIP.radius = phone ? 27 : 19;
+      RAIL_THICK = phone ? 18 : 46;
+      wallShown = phone ? 44 : 76;
+      THROW.aimMax = mode === 'tall' ? 0.27 : 0.72; // a narrow table: wider than this only finds the side wall
+    }
+
+    /** Bet boxes for the phone tables: rows of [key, share of the row's width]. */
+    function phoneTargets() {
+      const m = 26;
+      const list = [];
+      const numbers = PLACE_NUMS.map((n) => [`place${n}`, 1]);
+      const block = (x, w, rows) => {
+        const total = rows.reduce((sum, row) => sum + row.h, 0);
+        let y = m;
+        for (const row of rows) {
+          const h = (BOARD_H - m * 2) * row.h / total;
+          const share = row.cells.reduce((sum, cell) => sum + cell[1], 0);
+          let cx = x;
+          for (const [key, part] of row.cells) {
+            const cw = w * part / share;
+            // Chips sit clear of the lettering: low in a narrow box, to the right in a wide one.
+            const chipX = cw < 200 ? cx + cw / 2 : cx + cw * 0.86;
+            const chipY = cw < 200 ? y + h * 0.66 : y + h / 2;
+            list.push({ key, x: cx, y, width: cw, height: h, label: key, primary: true, chipX, chipY });
+            cx += cw;
+          }
+          y += h;
+        }
+      };
+      const innerW = BOARD_W - m * 2;
+      if (boardMode === 'tall') {
+        block(m, innerW, [
+          { h: 1, cells: [['hard4', 1], ['hard6', 1], ['hard8', 1], ['hard10', 1], ['any7', 1.1]] },
+          { h: 1, cells: [['horn2', 1], ['horn3', 1], ['horn11', 1], ['horn12', 1], ['anyCraps', 1.1]] },
+          { h: 1.15, cells: numbers },
+          { h: 1.15, cells: [['come', 1.5], ['dontCome', 1]] },
+          { h: 1.05, cells: [['field', 1]] },
+          { h: 0.95, cells: [['dontPass', 1]] },
+          { h: 1.2, cells: [['pass', 4.6], ['big6', 1], ['big8', 1]] },
+          { h: 0.95, cells: [['passOdds', 1]] }
+        ]);
+      } else {
+        const left = innerW * 0.55;
+        block(m, left, [
+          { h: 1.1, cells: numbers },
+          { h: 1, cells: [['come', 1.3], ['dontCome', 1]] },
+          { h: 0.95, cells: [['dontPass', 1]] },
+          { h: 1.05, cells: [['pass', 4.6], ['big6', 1], ['big8', 1]] }
+        ]);
+        block(m + left, innerW - left, [
+          { h: 1, cells: [['hard4', 1], ['hard6', 1], ['hard8', 1], ['hard10', 1], ['any7', 1.1]] },
+          { h: 1, cells: [['horn2', 1], ['horn3', 1], ['horn11', 1], ['horn12', 1], ['anyCraps', 1.1]] },
+          { h: 1.05, cells: [['field', 1]] },
+          { h: 1, cells: [['passOdds', 1]] }
+        ]);
+      }
+      return list;
+    }
+
     function buildTargets() {
+      if (boardMode !== 'wide') {
+        targets = phoneTargets();
+        targetMap = new Map(targets.map((t) => [t.key, t]));
+        return null;
+      }
       const L = layoutMetrics();
       const list = [];
       const add = (key, x, y, w, h, label, primary = true) => {
@@ -805,7 +936,7 @@
         const comeY = L.bodyY;
         const dcW = L.wingW * 0.28;
         const dcX = primary ? wingX + L.wingW - dcW : wingX;
-        add('dontCome', dcX, comeY, dcW, 52, "Don't Come", primary);
+        add('dontCome', dcX, comeY, dcW, 84, "Don't Come", primary);
         add('come', wingX, comeY, L.wingW, L.comeH, 'Come', primary);
 
         const fieldY = comeY + L.comeH;
@@ -837,7 +968,7 @@
       py += hardH;
       add('hard4', L.propsX, py, L.propsW / 2, hardH, 'Hard 4', true);
       add('hard10', L.propsX + L.propsW / 2, py, L.propsW / 2, hardH, 'Hard 10', true);
-      py += hardH;
+      py += hardH + 26; // room for the HORN BET line
       const hornH = 70;
       add('horn2', L.propsX, py, L.propsW / 2, hornH, '2', true);
       add('horn12', L.propsX + L.propsW / 2, py, L.propsW / 2, hornH, '12', true);
@@ -845,7 +976,7 @@
       add('horn3', L.propsX, py, L.propsW / 2, hornH, '3', true);
       add('horn11', L.propsX + L.propsW / 2, py, L.propsW / 2, hornH, '11', true);
       py += hornH;
-      add('anyCraps', L.propsX, py, L.propsW, L.bodyY + L.bodyH - py, 'Any Craps', true);
+      add('anyCraps', L.propsX, py, L.propsW, 84, 'Any Craps', true);
 
       targets = list;
       targetMap = new Map();
@@ -865,6 +996,14 @@
     function targetCenter(target) {
       const w = boardToWorld(target.x + target.width / 2, target.y + target.height / 2);
       return { x: w.x, z: w.z };
+    }
+
+    function chipSpot(target) {
+      if (target.chipX == null) {
+        const long = target.width > 300;
+        return boardToWorld(target.x + target.width * (long ? 0.9 : 0.5), target.y + target.height * (long ? 0.5 : 0.6));
+      }
+      return boardToWorld(target.chipX, target.chipY);
     }
 
     // ——— felt texture ———
@@ -892,29 +1031,6 @@
       }
     }
 
-    function goldStroke(ctx, lineWidth = 2.5) {
-      ctx.strokeStyle = '#e7c14a';
-      ctx.lineWidth = lineWidth;
-      ctx.lineJoin = 'round';
-      ctx.lineCap = 'round';
-    }
-
-    function fillGoldText(ctx, text, x, y, font, shadow = true) {
-      ctx.font = font;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      if (shadow) {
-        ctx.fillStyle = 'rgba(0,0,0,.35)';
-        ctx.fillText(text, x + 1.2, y + 1.6);
-      }
-      const grad = ctx.createLinearGradient(x, y - 18, x, y + 18);
-      grad.addColorStop(0, '#ffe89a');
-      grad.addColorStop(0.45, '#f0d24a');
-      grad.addColorStop(1, '#c49220');
-      ctx.fillStyle = grad;
-      ctx.fillText(text, x, y);
-    }
-
     function roundPlayfield(ctx, x, y, w, h, r) {
       ctx.beginPath();
       ctx.moveTo(x + r, y);
@@ -929,134 +1045,128 @@
       ctx.closePath();
     }
 
-    function drawNumberRow(ctx, L) {
-      const numW = L.innerW / 6;
-      goldStroke(ctx, 2.4);
-      ctx.strokeRect(L.leftX + 0.5, L.topY + 0.5, L.innerW - 1, L.numH - 1);
-      for (let i = 1; i < 6; i++) {
-        const x = L.leftX + i * numW;
-        ctx.beginPath();
-        ctx.moveTo(x, L.topY);
-        ctx.lineTo(x, L.topY + L.numH);
-        ctx.stroke();
-      }
-      const labels = ['4', '5', 'Six', '8', 'Nine', '10'];
-      const pays = ['9 TO 5', '7 TO 5', '7 TO 6', '7 TO 6', '7 TO 5', '9 TO 5'];
-      labels.forEach((t, i) => {
-        const cx = L.leftX + (i + 0.5) * numW;
-        fillGoldText(ctx, t, cx, L.topY + 38, '700 40px Zodiak, Georgia, serif');
-        ctx.fillStyle = 'rgba(247,241,223,.78)';
-        ctx.font = '700 10px "General Sans", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('PLACE BET', cx, L.topY + 70);
-        ctx.fillText(`PAYS ${pays[i]}`, cx, L.topY + 84);
-      });
+    const INK = { line: '#f1f7ee', gold: '#ffc94a', cream: '#ffffff', red: '#ff3226', dark: 'rgba(2,26,20,.88)' };
+    const SERIF = 'Zodiak, Georgia, serif';
+
+    /**
+     * Felt lettering at the largest size that fits the width. `tall` stretches it the way
+     * printed layouts do, and every letter gets a dark edge so it holds up on the felt.
+     */
+    function fitText(ctx, text, x, y, size, maxW, { family = '"General Sans", sans-serif', weight = 800, fill = INK.cream, tall = 1 } = {}) {
+      ctx.save();
+      ctx.font = `${weight} ${size}px ${family}`;
+      const wide = ctx.measureText(text).width;
+      const fitted = wide > maxW ? size * maxW / wide : size;
+      ctx.font = `${weight} ${fitted}px ${family}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.translate(x, y);
+      ctx.scale(1, tall);
+      ctx.strokeStyle = INK.dark;
+      ctx.lineWidth = Math.max(2.5, fitted * 0.09);
+      ctx.strokeText(text, 0, 0);
+      ctx.fillStyle = fill;
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
     }
 
-    function drawWing(ctx, wingX, L, mirror) {
-      const red = '#d41f1f';
-      const white = '#f7f1df';
-      const comeY = L.bodyY;
-      const fieldY = comeY + L.comeH;
-      const dpY = fieldY + L.fieldH;
-      const passY = dpY + L.dpH;
-      const oddsY = passY + L.passH;
-      const bigW = 64;
+    function drawDicePair(ctx, x, y, d, [a, b], face, pip) {
+      drawMiniDie(ctx, x - d - d * 0.08, y - d / 2, a, d, face, pip);
+      drawMiniDie(ctx, x + d * 0.08, y - d / 2, b, d, face, pip);
+    }
 
-      goldStroke(ctx, 2.4);
-      ctx.strokeRect(wingX + 0.5, L.bodyY + 0.5, L.wingW - 1, L.bodyH - 1);
-
-      // Come + Don't Come
-      ctx.beginPath();
-      ctx.moveTo(wingX, fieldY);
-      ctx.lineTo(wingX + L.wingW, fieldY);
-      ctx.stroke();
-
-      const dcW = L.wingW * 0.28;
-      const dcX = mirror ? wingX : wingX + L.wingW - dcW;
-      goldStroke(ctx, 2);
-      ctx.strokeRect(dcX + 0.5, comeY + 0.5, dcW - 1, 52 - 1);
-      ctx.fillStyle = white;
-      ctx.font = '800 11px "General Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText("Don't Come Bar", dcX + dcW / 2, comeY + 18);
-      drawMiniDie(ctx, dcX + dcW / 2 - 18, comeY + 28, 6, 14, '#d41f1f', '#fff');
-      drawMiniDie(ctx, dcX + dcW / 2 + 2, comeY + 28, 6, 14, '#d41f1f', '#fff');
-
-      ctx.font = '700 78px Zodiak, Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(0,0,0,.25)';
-      ctx.fillText('COME', wingX + L.wingW / 2 + 2, comeY + L.comeH / 2 + 10);
-      ctx.fillStyle = red;
-      ctx.fillText('COME', wingX + L.wingW / 2, comeY + L.comeH / 2 + 8);
-
-      // Field
-      ctx.beginPath();
-      ctx.moveTo(wingX, dpY);
-      ctx.lineTo(wingX + L.wingW, dpY);
-      goldStroke(ctx, 2.4);
-      ctx.stroke();
-      fillGoldText(ctx, 'FIELD', wingX + L.wingW / 2, fieldY + 22, '700 22px Zodiak, Georgia, serif');
-      const fieldNums = [
-        { t: '2', circ: true }, { t: '3' }, { t: '4' }, { t: '9' },
-        { t: '10' }, { t: '11' }, { t: '12', circ: true }
-      ];
-      const fx0 = wingX + L.wingW * 0.1;
-      const fspan = L.wingW * 0.8;
-      fieldNums.forEach((n, i) => {
-        const x = fx0 + (i / (fieldNums.length - 1)) * fspan;
-        const y = fieldY + 58;
-        goldStroke(ctx, 2);
-        if (n.circ) {
-          ctx.beginPath();
-          ctx.arc(x, y, 17, 0, Math.PI * 2);
-          ctx.stroke();
+    /** Letter every bet box, on any of the three tables. */
+    function drawBoxes(ctx) {
+      const wide = boardMode === 'wide';
+      const { gold, red } = INK;
+      const pays = { 4: '9 TO 5', 5: '7 TO 5', 6: '7 TO 6', 8: '7 TO 6', 9: '7 TO 5', 10: '9 TO 5' };
+      const names = { 6: 'Six', 9: 'Nine' };
+      const dice = {
+        hard4: [2, 2, '7 TO 1'], hard6: [3, 3, '9 TO 1'], hard8: [4, 4, '9 TO 1'], hard10: [5, 5, '7 TO 1'],
+        horn2: [1, 1, '30 TO 1'], horn3: [1, 2, '15 TO 1'], horn11: [5, 6, '15 TO 1'], horn12: [6, 6, '30 TO 1']
+      };
+      for (const t of targets) {
+        const { key, x, y, width: w, height: h } = t;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const pad = w - 16;
+        // Phone boxes leave room on the right for chips; the full table centers its lettering.
+        const mid = wide ? 0.5 : 0.42;
+        if (key.startsWith('place')) {
+          const n = Number(key.slice(5));
+          fitText(ctx, names[n] || String(n), cx, y + h * 0.36, Math.min(62, h * 0.54), pad, { family: SERIF, weight: 700, fill: gold, tall: 1.1 });
+          fitText(ctx, pays[n], cx, y + h * 0.81, wide ? 19 : 25, pad);
+        } else if (dice[key]) {
+          const [a, b, odds] = dice[key];
+          const d = Math.min(36, h * 0.38);
+          const hard = key.startsWith('hard');
+          drawDicePair(ctx, cx, y + h * 0.33, d, [a, b], hard ? '#ffd873' : '#e02a22', hard ? '#1a1307' : '#fff');
+          fitText(ctx, odds, cx, y + h * 0.79, wide ? 18 : 26, pad);
+        } else if (key === 'any7' || key === 'anyCraps') {
+          const name = key === 'any7' ? (wide ? 'ANY SEVEN' : 'ANY 7') : (wide ? 'ANY CRAPS' : 'CRAPS');
+          fitText(ctx, name, cx, y + h * 0.36, wide ? 30 : 38, pad, { fill: red, weight: 900 });
+          fitText(ctx, key === 'any7' ? '4 TO 1' : '7 TO 1', cx, y + h * 0.78, wide ? 19 : 26, pad);
+        } else if (key === 'come') {
+          const low = wide ? 0.62 : 0.5;
+          fitText(ctx, 'COME', x + w * mid, y + h * low, Math.min(118, h * 0.56), w * 0.62, { family: SERIF, weight: 700, fill: red, tall: 1.25 });
+        } else if (key === 'dontCome') {
+          fitText(ctx, "DON'T COME", x + w * (wide ? 0.5 : 0.4), y + h * 0.32, wide ? 21 : 32, w * (wide ? 0.88 : 0.68));
+          drawDicePair(ctx, x + w * (wide ? 0.5 : 0.4), y + h * 0.7, wide ? 24 : 28, [6, 6], '#e02a22', '#fff');
+        } else if (key === 'field') {
+          const fx = x + w * mid;
+          fitText(ctx, 'FIELD', fx, y + h * 0.22, wide ? 28 : 32, w * 0.5, { fill: red, weight: 900 });
+          const numbers = [2, 3, 4, 9, 10, 11, 12];
+          const span = w * (wide ? 0.78 : 0.66);
+          numbers.forEach((n, i) => {
+            const nx = fx + (i / 6 - 0.5) * span;
+            const ny = y + h * 0.57;
+            if (n === 2 || n === 12) {
+              ctx.strokeStyle = INK.line;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              ctx.arc(nx, ny, Math.min(25, h * 0.21), 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            fitText(ctx, String(n), nx, ny, Math.min(38, h * 0.32), 60, { family: SERIF, weight: 700, fill: gold, tall: 1.1 });
+          });
+          fitText(ctx, '2 AND 12 PAY DOUBLE', fx, y + h * 0.88, wide ? 15 : 19, w * 0.6);
+        } else if (key === 'dontPass') {
+          fitText(ctx, "DON'T PASS BAR", x + w * (wide ? 0.42 : 0.34), cy, 40, w * 0.5, { tall: 1.1 });
+          drawDicePair(ctx, x + w * (wide ? 0.76 : 0.66), cy, 32, [6, 6], '#e02a22', '#fff');
+        } else if (key === 'pass') {
+          fitText(ctx, 'PASS LINE', x + w * 0.42, cy, 62, w * 0.7, { tall: 1.25 });
+        } else if (key === 'big6' || key === 'big8') {
+          fitText(ctx, key.slice(3), cx, y + h * 0.36, Math.min(66, h * 0.55), pad, { family: SERIF, weight: 700, fill: red, tall: 1.1 });
+          fitText(ctx, '1 TO 1', cx, y + h * 0.82, wide ? 16 : 25, w - 8);
+        } else if (key === 'passOdds') {
+          fitText(ctx, 'ODDS', x + w * (wide ? 0.5 : 0.2), cy, wide ? 32 : 40, w * 0.3, { fill: gold });
         }
-        fillGoldText(ctx, n.t, x, y, '800 24px "General Sans", sans-serif', false);
-      });
-      ctx.fillStyle = 'rgba(247,241,223,.7)';
-      ctx.font = '700 10px "General Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('2 & 12 Pays Double', wingX + L.wingW / 2, fieldY + L.fieldH - 14);
+      }
+    }
 
-      // Don't Pass
-      ctx.beginPath();
-      ctx.moveTo(wingX, passY);
-      ctx.lineTo(wingX + L.wingW, passY);
-      goldStroke(ctx, 2.4);
+    /** A block of boxes: brighter green inside a rounded double white line, like a printed layout. */
+    function drawPanel(ctx, x, y, w, h, radius, boxes) {
+      ctx.save();
+      roundPlayfield(ctx, x, y, w, h, radius);
+      const glow = ctx.createRadialGradient(x + w / 2, y + h * 0.45, 20, x + w / 2, y + h / 2, Math.hypot(w, h) * 0.56);
+      glow.addColorStop(0, 'rgba(52,170,130,.42)');
+      glow.addColorStop(0.6, 'rgba(26,122,94,.4)');
+      glow.addColorStop(1, 'rgba(12,84,64,.3)');
+      ctx.fillStyle = glow;
+      ctx.fill();
+      ctx.clip();
+      ctx.strokeStyle = INK.line;
+      ctx.lineWidth = 3;
+      for (const t of boxes) ctx.strokeRect(t.x, t.y, t.width, t.height);
+      ctx.restore();
+      ctx.strokeStyle = INK.line;
+      ctx.lineWidth = 4.5;
+      roundPlayfield(ctx, x, y, w, h, radius);
       ctx.stroke();
-      ctx.fillStyle = white;
-      ctx.font = '800 15px "General Sans", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText("Don't Pass Bar", wingX + 14, dpY + L.dpH / 2);
-      drawMiniDie(ctx, wingX + 168, dpY + L.dpH / 2 - 8, 6, 14, '#d41f1f', '#fff');
-      drawMiniDie(ctx, wingX + 186, dpY + L.dpH / 2 - 8, 6, 14, '#d41f1f', '#fff');
-
-      // Pass line + big 6/8
-      ctx.beginPath();
-      ctx.moveTo(wingX + L.wingW - bigW * 2, passY);
-      ctx.lineTo(wingX + L.wingW - bigW * 2, passY + L.passH);
-      ctx.moveTo(wingX + L.wingW - bigW, passY);
-      ctx.lineTo(wingX + L.wingW - bigW, passY + L.passH);
-      ctx.moveTo(wingX, oddsY);
-      ctx.lineTo(wingX + L.wingW, oddsY);
-      goldStroke(ctx, 2.4);
+      ctx.lineWidth = 1.8;
+      roundPlayfield(ctx, x - 7, y - 7, w + 14, h + 14, radius + 7);
       ctx.stroke();
-
-      ctx.fillStyle = white;
-      ctx.font = '800 34px "General Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('PASS LINE', wingX + (L.wingW - bigW * 2) / 2, passY + L.passH / 2);
-      ctx.fillStyle = red;
-      ctx.font = '700 44px Zodiak, Georgia, serif';
-      ctx.fillText('6', wingX + L.wingW - bigW * 1.5, passY + L.passH / 2);
-      ctx.fillText('8', wingX + L.wingW - bigW * 0.5, passY + L.passH / 2);
-
-      fillGoldText(ctx, 'ODDS', wingX + L.wingW / 2, oddsY + L.oddsH / 2, '800 14px "General Sans", sans-serif', false);
     }
 
     function drawFelt() {
@@ -1067,180 +1177,115 @@
       const ctx = canvas.getContext('2d');
       ctx.scale(TEX, TEX);
 
-      // Damask-like surround
-      ctx.fillStyle = '#0b3d28';
+      // Green cloth to match the rubber wall, lit from above the middle of the table
+      const cloth = ctx.createRadialGradient(BOARD_W / 2, BOARD_H * 0.42, 60, BOARD_W / 2, BOARD_H / 2, Math.hypot(BOARD_W, BOARD_H) * 0.56);
+      cloth.addColorStop(0, '#1a7f64');
+      cloth.addColorStop(0.55, '#11604b');
+      cloth.addColorStop(1, '#083a2e');
+      ctx.fillStyle = cloth;
       ctx.fillRect(0, 0, BOARD_W, BOARD_H);
-      ctx.save();
-      ctx.globalAlpha = 0.07;
-      ctx.strokeStyle = '#d0a23a';
-      ctx.lineWidth = 1;
-      for (let y = -40; y < BOARD_H + 40; y += 28) {
-        for (let x = -40; x < BOARD_W + 40; x += 28) {
-          ctx.beginPath();
-          ctx.ellipse(x + (y % 56 === 0 ? 0 : 14), y, 10, 6, 0.4, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+
+      if (boardMode === 'wide') {
+        const row = targets.filter((t) => t.key.startsWith('place'));
+        const half = L.innerW / 2;
+        const inRange = (x, w) => (t) => t.x >= x - 1 && t.x + t.width <= x + w + 1 && t.y >= L.bodyY - 1;
+        drawPanel(ctx, L.leftX, L.topY, half * 2, L.numH, 26, row);
+        drawPanel(ctx, L.leftX, L.bodyY, L.wingW, L.bodyH, 34, targets.filter(inRange(L.leftX, L.wingW)));
+        drawPanel(ctx, L.rightX, L.bodyY, L.wingW, L.bodyH, 34, targets.filter(inRange(L.rightX, L.wingW)));
+        const props = targets.filter(inRange(L.propsX, L.propsW));
+        const bottom = Math.max(...props.map((t) => t.y + t.height));
+        drawPanel(ctx, L.propsX + 8, L.bodyY, L.propsW - 16, bottom - L.bodyY, 20, props);
+        const horn = targetMap.get('horn2');
+        fitText(ctx, 'HORN BET', L.propsX + L.propsW / 2, horn.y - 13, 19, L.propsW - 30, { weight: 900, fill: INK.red });
+        drawEmblem(ctx, L.propsX + L.propsW / 2, (bottom + L.bodyY + L.bodyH) / 2 + 8, L.propsW * 0.4);
+      } else {
+        const m = Math.min(...targets.map((t) => t.x));
+        drawPanel(ctx, m, m, BOARD_W - m * 2, BOARD_H - m * 2, 34, targets);
       }
-      ctx.restore();
+      drawBoxes(ctx);
 
-      // Main felt — large corner radius to match the 3D board silhouette
-      const inset = 8;
-      const boardR = 96;
-      roundPlayfield(ctx, inset, inset, BOARD_W - inset * 2, BOARD_H - inset * 2, boardR);
-      const feltGrad = ctx.createRadialGradient(BOARD_W * 0.5, BOARD_H * 0.42, 40, BOARD_W / 2, BOARD_H / 2, BOARD_W * 0.62);
-      feltGrad.addColorStop(0, '#1a8a56');
-      feltGrad.addColorStop(0.55, '#0f6b40');
-      feltGrad.addColorStop(1, '#0b4d2e');
-      ctx.fillStyle = feltGrad;
-      ctx.fill();
-
-      // Fiber nap
-      ctx.save();
-      ctx.clip();
-      ctx.globalAlpha = 0.16;
-      for (let i = 0; i < 5000; i++) {
+      // Fiber nap over everything, so the printing looks dyed into the cloth
+      ctx.globalAlpha = 0.13;
+      ctx.lineWidth = 0.6;
+      for (let i = 0; i < 9000; i++) {
         const x = Math.random() * BOARD_W;
         const y = Math.random() * BOARD_H;
-        const a = 0.15 + Math.random() * 0.55;
-        const len = 1.2 + Math.random() * 3.2;
-        ctx.strokeStyle = Math.random() > 0.5 ? 'rgba(255,255,255,.4)' : 'rgba(0,0,0,.45)';
-        ctx.lineWidth = 0.5;
+        const a = Math.random() * Math.PI;
+        const len = 1.4 + Math.random() * 3.4;
+        ctx.strokeStyle = i % 2 ? 'rgba(200,240,220,.6)' : 'rgba(0,26,18,.7)';
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
         ctx.stroke();
       }
-      ctx.restore();
+      ctx.globalAlpha = 1;
 
-      // Thick gold outer border
-      roundPlayfield(ctx, inset, inset, BOARD_W - inset * 2, BOARD_H - inset * 2, boardR);
-      goldStroke(ctx, 5);
-      ctx.stroke();
-      roundPlayfield(ctx, inset + 6, inset + 6, BOARD_W - inset * 2 - 12, BOARD_H - inset * 2 - 12, boardR - 8);
-      ctx.strokeStyle = 'rgba(255,232,154,.35)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      drawNumberRow(ctx, L);
-      drawWing(ctx, L.leftX, L, false);
-      drawWing(ctx, L.rightX, L, true);
-
-      // Center props box — sits under the single number row
-      const red = '#d41f1f';
-      const white = '#f7f1df';
-      goldStroke(ctx, 3);
-      const pr = 16;
-      roundPlayfield(ctx, L.propsX, L.bodyY, L.propsW, L.bodyH, pr);
-      ctx.stroke();
-
-      // ANY SEVEN
-      const a7 = targetMap.get('any7');
-      ctx.beginPath();
-      ctx.moveTo(L.propsX, a7.y + a7.height);
-      ctx.lineTo(L.propsX + L.propsW, a7.y + a7.height);
-      goldStroke(ctx, 2);
-      ctx.stroke();
-      ctx.fillStyle = red;
-      ctx.font = '900 16px "General Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('4 TO 1   ANY SEVEN   4 TO 1', L.propsX + L.propsW / 2, a7.y + a7.height / 2);
-
-      const hardFace = '#f0d24a';
-      const hornFace = '#d41f1f';
-      const propCells = [
-        ['hard6', [3, 3], '9 TO 1', hardFace],
-        ['hard8', [4, 4], '9 TO 1', hardFace],
-        ['hard4', [2, 2], '7 TO 1', hardFace],
-        ['hard10', [5, 5], '7 TO 1', hardFace],
-        ['horn2', [1, 1], '30 TO 1', hornFace],
-        ['horn12', [6, 6], '30 TO 1', hornFace],
-        ['horn3', [1, 2], '15 TO 1', hornFace],
-        ['horn11', [5, 6], '15 TO 1', hornFace]
-      ];
-      for (const [key, pips, odds, face] of propCells) {
-        const t = targetMap.get(key);
-        goldStroke(ctx, 1.8);
-        ctx.strokeRect(t.x + 0.5, t.y + 0.5, t.width - 1, t.height - 1);
-        drawMiniDie(ctx, t.x + t.width / 2 - 18, t.y + 12, pips[0], 16, face, '#fff');
-        drawMiniDie(ctx, t.x + t.width / 2 + 2, t.y + 12, pips[1], 16, face, '#fff');
-        ctx.fillStyle = white;
-        ctx.font = '800 12px "General Sans", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(odds, t.x + t.width / 2, t.y + t.height - 14);
+      // Shade where the cloth meets the wall
+      const edge = 46;
+      for (const [x0, y0, x1, y1] of [[0, 0, edge, 0], [BOARD_W, 0, BOARD_W - edge, 0], [0, 0, 0, edge], [0, BOARD_H, 0, BOARD_H - edge]]) {
+        const shade = ctx.createLinearGradient(x0, y0, x1, y1);
+        shade.addColorStop(0, 'rgba(0,18,12,.6)');
+        shade.addColorStop(1, 'rgba(0,18,12,0)');
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 0, BOARD_W, BOARD_H);
       }
-
-      // Horn label band between hardways and horn
-      const h2 = targetMap.get('horn2');
-      ctx.fillStyle = red;
-      ctx.font = '900 13px "General Sans", sans-serif';
-      ctx.fillText('HORN BET', L.propsX + L.propsW / 2, h2.y - 10);
-
-      const ac = targetMap.get('anyCraps');
-      goldStroke(ctx, 2);
-      ctx.beginPath();
-      ctx.moveTo(L.propsX, ac.y);
-      ctx.lineTo(L.propsX + L.propsW, ac.y);
-      ctx.stroke();
-      ctx.fillStyle = red;
-      ctx.font = '900 15px "General Sans", sans-serif';
-      ctx.fillText('7 TO 1   ANY CRAPS   7 TO 1', L.propsX + L.propsW / 2, ac.y + ac.height / 2);
-
       return canvas;
+    }
+
+    /** House mark in the middle of the full table, where the dice wait. */
+    function drawEmblem(ctx, x, y, size) {
+      const copper = ctx.createLinearGradient(x, y - 40, x, y + 40);
+      copper.addColorStop(0, '#ffd0a0');
+      copper.addColorStop(0.5, '#e08a4a');
+      copper.addColorStop(1, '#a9552a');
+      ctx.strokeStyle = copper;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x, y, size, size * 0.46, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      fitText(ctx, 'CASH 4', x, y - 17, 23, size * 1.3, { family: SERIF, weight: 700, fill: copper });
+      fitText(ctx, 'COPPER', x, y + 14, 28, size * 1.5, { family: SERIF, weight: 700, fill: copper });
     }
 
     // ——— chips (from roulette) ———
     function getChipStyle(amount) {
       const value = Math.max(1, Math.round(amount));
       if (value >= 100) return { primary: '#17130f', accent: '#d0a23a', label: '$100' };
-      if (value >= 25) return { primary: '#1f6b41', accent: '#f2e6cf', label: '$25' };
-      if (value >= 5) return { primary: '#b63a34', accent: '#f2e6cf', label: '$5' };
-      return { primary: '#244f8f', accent: '#f2e6cf', label: '$1' };
+      if (value >= 25) return { primary: '#06381f', accent: '#f2e6cf', label: '$25', rim: true };
+      if (value >= 5) return { primary: '#b81a14', accent: '#f2e6cf', label: '$5' };
+      return { primary: '#2f63d0', accent: '#f4efe2', label: '$1', solid: '#ece6d6', ink: '#1d3f94', edge: '#2f63d0' };
     }
 
-    function drawClassicChipTop(c, size, primary, accent, label) {
-      const cx = size / 2;
-      const cy = size / 2;
-      const r = size / 2 - size * 0.05;
-      c.clearRect(0, 0, size, size);
-      const shadow = c.createRadialGradient(cx, cy + size * 0.04, r * 0.2, cx, cy, r);
-      shadow.addColorStop(0, '#fffdf6');
-      shadow.addColorStop(0.72, '#f3ead8');
-      shadow.addColorStop(1, '#ddd1b8');
-      c.fillStyle = shadow;
-      c.beginPath();
-      c.arc(cx, cy, r, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = primary;
-      c.lineWidth = size * 0.07;
-      c.beginPath();
-      c.arc(cx, cy, r - size * 0.045, 0, Math.PI * 2);
-      c.stroke();
-      for (let i = 0; i < 8; i++) {
-        c.save();
-        c.translate(cx, cy);
-        c.rotate((i / 8) * Math.PI * 2);
-        c.fillStyle = i % 2 ? primary : accent;
-        c.fillRect(-size * 0.052, -r + size * 0.018, size * 0.104, size * 0.125);
-        c.restore();
+    function drawClassicChipTop(c, size, { primary, accent, label, solid, ink, edge, rim }) {
+      const mid = size / 2;
+      // Solid color and one big number, so a bet reads at a glance
+      c.fillStyle = solid || primary;
+      c.fillRect(0, 0, size, size);
+      c.strokeStyle = edge || accent;
+      c.lineWidth = size * 0.13;
+      if (rim) {
+        // Unbroken light edge, so the green chip stands off the green felt
+        c.beginPath();
+        c.arc(mid, mid, size * 0.435, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = primary;
+        c.lineWidth = size * 0.07;
       }
-      const inlay = c.createRadialGradient(cx - size * 0.06, cy - size * 0.08, size * 0.04, cx, cy, r * 0.44);
-      inlay.addColorStop(0, '#fffdf8');
-      inlay.addColorStop(1, '#f5edd9');
-      c.fillStyle = inlay;
+      c.setLineDash([size * 0.17, size * 0.17]);
       c.beginPath();
-      c.arc(cx, cy, r * 0.44, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = primary;
-      c.lineWidth = Math.max(2, size * 0.016);
-      c.beginPath();
-      c.arc(cx, cy, r * 0.44, 0, Math.PI * 2);
+      c.arc(mid, mid, size * (rim ? 0.415 : 0.435), 0, Math.PI * 2);
       c.stroke();
-      c.fillStyle = primary;
+      c.strokeStyle = edge || accent;
+      c.setLineDash([]);
+      c.lineWidth = size * 0.014;
+      c.beginPath();
+      c.arc(mid, mid, size * 0.335, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = ink || '#fff8e6';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.font = `700 ${label.length > 3 ? size * 0.155 : size * 0.21}px General Sans`;
-      c.fillText(label, cx, cy + size * 0.008);
+      c.font = `800 ${label.length > 4 ? size * 0.25 : label.length > 3 ? size * 0.3 : size * 0.4}px "General Sans", sans-serif`;
+      c.fillText(label.slice(1), mid, mid + size * 0.02);
     }
 
     function drawClassicChipSide(c, width, height, primary, accent) {
@@ -1254,16 +1299,17 @@
       }
     }
 
-    function getClassicChipMaterials(amount) {
+    function getClassicChipMaterials(amount, total = 0) {
       if (!chipMaterialCache) chipMaterialCache = new Map();
       const style = getChipStyle(amount);
+      if (total) style.label = `$${total < 1000 ? total : `${Math.floor(total / 100) / 10}k`}`;
       const key = `${style.primary}-${style.label}`;
       if (chipMaterialCache.has(key)) return chipMaterialCache.get(key);
       const texSize = 192;
       const topCanvas = document.createElement('canvas');
       topCanvas.width = texSize;
       topCanvas.height = texSize;
-      drawClassicChipTop(topCanvas.getContext('2d'), texSize, style.primary, style.accent, style.label);
+      drawClassicChipTop(topCanvas.getContext('2d'), texSize, style);
       const topTex = new THREE.CanvasTexture(topCanvas);
       topTex.colorSpace = THREE.SRGBColorSpace;
       const sideCanvas = document.createElement('canvas');
@@ -1385,56 +1431,55 @@
       });
     }
 
-    function createChipMesh(key, stackIndex, chipAmount) {
+    function createChipMesh(key, stackIndex, chipAmount, total = 0) {
       const target = targetMap.get(key);
       if (!target) return null;
-      const center = targetCenter(target);
+      const center = chipSpot(target);
       const hash = hashChipOffset(key, stackIndex);
       const offsetX = ((hash % 100) / 100 - 0.5) * CHIP.scatter * 2;
       const offsetZ = (((hash >> 8) % 100) / 100 - 0.5) * CHIP.scatter * 2;
       const y = FELT_Y + CHIP.height / 2 + stackIndex * CHIP.stackPitch;
-      const chip = new THREE.Mesh(getChipGeometry(), getClassicChipMaterials(chipAmount));
+      const chip = new THREE.Mesh(getChipGeometry(), getClassicChipMaterials(chipAmount, total));
       chip.position.set(center.x + offsetX, y, center.z + offsetZ);
-      chip.rotation.y = ((hash >> 16) % 360) * (Math.PI / 180);
+      chip.rotation.y = Math.PI / 2;
+      chip.castShadow = chip.receiveShadow = true;
       chip.userData.betKey = key;
       return chip;
     }
 
+    /** The top chip carries the whole bet, so nobody has to count a stack. */
+    function topLabel(last, stake) {
+      return last ? stake : 0;
+    }
+
     function renderChips(animateKey = null) {
       if (!chipGroup) return;
-      if (animateKey != null) {
-        const amounts = chipAmountsForStake(state.bets[animateKey] || 0);
-        if (!amounts.length) return;
-        const i = amounts.length - 1;
-        const mesh = createChipMesh(animateKey, i, amounts[i]);
-        if (!mesh) return;
-        chipGroup.add(mesh);
-        queueChipDrop(mesh);
-        return;
-      }
       while (chipGroup.children.length) chipGroup.remove(chipGroup.children[0]);
       for (const key of Object.keys(state.bets)) {
         const amounts = chipAmountsForStake(state.bets[key]);
         amounts.forEach((amt, i) => {
-          const mesh = createChipMesh(key, i, amt);
-          if (mesh) chipGroup.add(mesh);
+          const last = i === amounts.length - 1;
+          const mesh = createChipMesh(key, i, amt, topLabel(last, state.bets[key]));
+          if (!mesh) return;
+          chipGroup.add(mesh);
+          if (last && key === animateKey) queueChipDrop(mesh);
         });
       }
       // Come / don't-come parked on numbers
       for (const n of PLACE_NUMS) {
         const cAmt = chipAmountsForStake(state.comePoints[n]);
         cAmt.forEach((amt, i) => {
-          const mesh = createChipMesh(`place${n}`, 20 + i, amt);
+          const mesh = createChipMesh(`place${n}`, 20 + i, amt, topLabel(i === cAmt.length - 1, state.comePoints[n]));
           if (mesh) {
-            mesh.position.x += 10;
+            mesh.position.x += boardMode === 'wide' ? 24 : 30;
             chipGroup.add(mesh);
           }
         });
         const dAmt = chipAmountsForStake(state.dontComePoints[n]);
         dAmt.forEach((amt, i) => {
-          const mesh = createChipMesh(`place${n}`, 40 + i, amt);
+          const mesh = createChipMesh(`place${n}`, 40 + i, amt, topLabel(i === dAmt.length - 1, state.dontComePoints[n]));
           if (mesh) {
-            mesh.position.x -= 10;
+            mesh.position.x -= boardMode === 'wide' ? 24 : 30;
             chipGroup.add(mesh);
           }
         });
@@ -1449,12 +1494,13 @@
       c.height = size;
       const ctx = c.getContext('2d');
       const g = ctx.createLinearGradient(0, 0, size, size);
-      g.addColorStop(0, '#fffdf8');
-      g.addColorStop(1, '#e4d8bc');
+      g.addColorStop(0, '#4aa8ff');
+      g.addColorStop(0.5, '#1673f0');
+      g.addColorStop(1, '#0b4bc8');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = 'rgba(40,30,18,.35)';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(214,238,255,.75)';
+      ctx.lineWidth = 7;
       ctx.strokeRect(4, 4, size - 8, size - 8);
       const pip = {
         1: [[0.5, 0.5]],
@@ -1464,10 +1510,10 @@
         5: [[0.28, 0.28], [0.72, 0.28], [0.5, 0.5], [0.28, 0.72], [0.72, 0.72]],
         6: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.5], [0.72, 0.5], [0.28, 0.72], [0.72, 0.72]]
       };
-      ctx.fillStyle = '#1a1307';
+      ctx.fillStyle = '#ffffff';
       for (const [px, py] of pip[value]) {
         ctx.beginPath();
-        ctx.arc(px * size, py * size, size * 0.095, 0, Math.PI * 2);
+        ctx.arc(px * size, py * size, size * 0.115, 0, Math.PI * 2);
         ctx.fill();
       }
       const tex = new THREE.CanvasTexture(c);
@@ -1480,11 +1526,28 @@
       const faces = [3, 4, 1, 6, 2, 5];
       const mats = faces.map((v) => new THREE.MeshStandardMaterial({
         map: makeDieFaceTexture(v),
-        roughness: 0.42,
-        metalness: 0.04
+        roughness: 0.14,
+        metalness: 0,
+        emissive: 0x0a4fd0,
+        emissiveIntensity: 0.35,
+        envMapIntensity: 0.7
       }));
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE), mats);
-      mesh.castShadow = false;
+      const geo = new THREE.BoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE, 6, 6, 6);
+      const soft = DIE_SIZE * 0.13;
+      const core = DIE_SIZE / 2 - soft;
+      const pos = geo.attributes.position;
+      const at = new THREE.Vector3();
+      const inner = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        at.fromBufferAttribute(pos, i);
+        inner.copy(at).clampScalar(-core, core);
+        at.sub(inner).normalize();
+        geo.attributes.normal.setXYZ(i, at.x, at.y, at.z);
+        at.multiplyScalar(soft).add(inner);
+        pos.setXYZ(i, at.x, at.y, at.z);
+      }
+      const mesh = new THREE.Mesh(geo, mats);
+      mesh.castShadow = true;
       return mesh;
     }
 
@@ -1558,11 +1621,19 @@
       return { hx: b.hx, hz: b.hz, floorY: b.floorY, corner: b.corner };
     }
 
+    /** Where the shooter holds the dice: the odds box on a phone table, clear of the other bets. */
+    function throwSpot() {
+      const odds = boardMode === 'wide' ? null : targetMap.get('passOdds');
+      return odds ? targetCenter(odds) : { x: 0, z: BOARD_H / 2 - 120 };
+    }
+
     function throwOrigin(i, jitter = true) {
+      const spot = throwSpot();
+      const gap = DIE_SIZE * 0.73;
       return new THREE.Vector3(
-        (i === 0 ? -16 : 16) + (jitter ? (Math.random() - 0.5) * 5 : 0),
+        spot.x + (i === 0 ? -gap : gap) + (jitter ? (Math.random() - 0.5) * 5 : 0),
         FELT_Y + DIE_SIZE * 0.7 + 18,
-        BOARD_H / 2 - 120
+        spot.z
       );
     }
 
@@ -1581,7 +1652,7 @@
       const dirX = Math.sin(yaw);
       const dirZ = -Math.cos(yaw);
       // Distance along aim ray to the far wall (z = -hz)
-      const range = THREE.MathUtils.clamp((origin.z + hz) / Math.max(0.2, -dirZ), 380, 820);
+      const range = THREE.MathUtils.clamp((origin.z + hz) / Math.max(0.2, -dirZ), 380, boardMode === 'tall' ? 1700 : 820);
 
       // Hang time long enough for a visible mid-table peak, short enough to feel thrown
       const flightT = THREE.MathUtils.lerp(0.78, 0.52, punch) * THREE.MathUtils.lerp(1.22, 0.95, loft01);
@@ -1682,7 +1753,7 @@
       const { hx, hz, floorY, corner } = tableHalfExtents();
       const ud = aimArrow.userData;
       const origin = throwOrigin(0, false);
-      origin.x = 0;
+      origin.x = throwSpot().x;
       const power = throwCtrl.charging ? currentChargePower() : 0.42;
       solveThrowVelocity(origin, throwCtrl.aimYaw, power, throwCtrl.loft, ud.tmpVel);
 
@@ -1732,7 +1803,7 @@
         const dot = ud.dots[i];
         dot.visible = count > 3;
         dot.position.set(pos[idx * 3], pos[idx * 3 + 1], pos[idx * 3 + 2]);
-        dot.scale.setScalar(0.75 + power * 0.55);
+        dot.scale.setScalar((0.75 + power * 0.55) * (boardMode === 'wide' ? 1 : 3.4));
       }
 
       const hi = Math.max(0, count - 1);
@@ -1744,6 +1815,7 @@
       const dy = ey - pos[hj * 3 + 1];
       const dz = ez - pos[hj * 3 + 2];
       ud.head.visible = count > 4;
+      ud.head.scale.setScalar(boardMode === 'wide' ? 1 : 2.6);
       ud.head.position.set(ex, ey, ez);
       ud.head.lookAt(ex + dx, ey + dy, ez + dz);
       ud.head.rotateX(Math.PI / 2);
@@ -1802,7 +1874,7 @@
     function beginCharge() {
       if (state.rolling || throwCtrl.charging) return;
       if (!canThrow()) {
-        showToast('Need a line bet on the come-out');
+        showToast('Place a bet first');
         return;
       }
       throwCtrl.charging = true;
@@ -1956,9 +2028,9 @@
       addBoxWall('rubber-side', straightX + cs, wallH, wallHalfThick,
         0, feltTopY, hzs + wallHalfThick);
       addBoxWall('rubber-side', wallHalfThick, wallH, straightZ + cs,
-        hxs + wallHalfThick, feltTopY, 0, 0, Math.PI / 2);
+        hxs + wallHalfThick, feltTopY, 0);
       addBoxWall('rubber-side', wallHalfThick, wallH, straightZ + cs,
-        -hxs - wallHalfThick, feltTopY, 0, 0, Math.PI / 2);
+        -hxs - wallHalfThick, feltTopY, 0);
 
       // Rounded corners — chain of boxes hugging the arc so dice can't slip through
       const segN = 9;
@@ -2073,6 +2145,7 @@
     function launchDice(power) {
       ensurePhysics();
       state.rolling = true;
+      saveTable();
       updateUI();
       updateAimArrow();
       throwDoneCb = null;
@@ -2137,6 +2210,7 @@
         dieMeshes.forEach((m) => m.scale.set(1, 1, 1));
         state.rolling = false;
         resolveRoll(d1, d2);
+        if (wantedBoardMode() !== boardMode) buildTable();
         updateAimArrow();
         updateThrowMeter();
       };
@@ -2216,8 +2290,8 @@
     function updateThrowAim(dt) {
       const turn = 1.9 * dt;
       const loftStep = 1.1 * dt;
-      if (throwCtrl.keys.left) throwCtrl.aimYaw = Math.min(THROW.aimMax, throwCtrl.aimYaw + turn);
-      if (throwCtrl.keys.right) throwCtrl.aimYaw = Math.max(-THROW.aimMax, throwCtrl.aimYaw - turn);
+      if (throwCtrl.keys.left) throwCtrl.aimYaw = Math.max(-THROW.aimMax, throwCtrl.aimYaw - turn);
+      if (throwCtrl.keys.right) throwCtrl.aimYaw = Math.min(THROW.aimMax, throwCtrl.aimYaw + turn);
       if (throwCtrl.keys.up) throwCtrl.loft = Math.min(THROW.loftMax, throwCtrl.loft + loftStep);
       if (throwCtrl.keys.down) throwCtrl.loft = Math.max(THROW.loftMin, throwCtrl.loft - loftStep);
       updateAimArrow();
@@ -2258,210 +2332,161 @@
       return shape;
     }
 
-    function makeRoundedRectRing(outerW, outerH, outerR, innerW, innerH, innerR) {
-      const shape = new THREE.Shape();
-      drawRoundedRect(shape, outerW, outerH, outerR, true);
-      const hole = new THREE.Path();
-      drawRoundedRect(hole, innerW, innerH, innerR, false);
-      shape.holes.push(hole);
-      return shape;
+    /** Points around a rounded rectangle with their outward direction and distance travelled. */
+    function edgePath(w, h, radius) {
+      const path = [];
+      const turn = 14;
+      const add = (x, z, nx, nz) => {
+        const last = path[path.length - 1];
+        path.push({ x, z, nx, nz, len: last ? last.len + Math.hypot(x - last.x, z - last.z) : 0 });
+      };
+      const corners = [[1, -1, -Math.PI / 2], [1, 1, 0], [-1, 1, Math.PI / 2], [-1, -1, Math.PI]];
+      for (const [sx, sz, from] of corners) {
+        for (let i = 0; i <= turn; i++) {
+          const a = from + (i / turn) * Math.PI / 2;
+          const nx = Math.cos(a);
+          const nz = Math.sin(a);
+          add(sx * (w / 2 - radius) + nx * radius, sz * (h / 2 - radius) + nz * radius, nx, nz);
+        }
+      }
+      const first = path[0];
+      add(first.x, first.z, first.nx, first.nz);
+      return path;
     }
 
-    function extrudeUp(shape, depth) {
-      const geo = new THREE.ExtrudeGeometry(shape, {
-        depth,
-        bevelEnabled: false,
-        curveSegments: 32,
-        steps: 1
-      });
-      // Extrude +Z → rotate so depth becomes +Y
-      geo.rotateX(-Math.PI / 2);
+    /** Carry a cross-section of [outward, height] points around the table edge. */
+    function sweep(path, profile, grain) {
+      const pos = [];
+      const uv = [];
+      const index = [];
+      const across = [0];
+      for (let j = 1; j < profile.length; j++) {
+        across.push(across[j - 1] + Math.hypot(profile[j][0] - profile[j - 1][0], profile[j][1] - profile[j - 1][1]));
+      }
+      for (const p of path) {
+        profile.forEach(([out, y], j) => {
+          pos.push(p.x + p.nx * out, y, p.z + p.nz * out);
+          uv.push(p.len / grain, across[j] / (grain * 0.25));
+        });
+      }
+      const n = profile.length;
+      for (let i = 0; i < path.length - 1; i++) {
+        for (let j = 0; j < n - 1; j++) {
+          const a = i * n + j;
+          index.push(a, a + 1, a + n, a + 1, a + n + 1, a + n);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(index);
+      geo.computeVertexNormals();
       return geo;
     }
 
-    function makeFoamWallTexture() {
-      const size = 512;
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const ctx = c.getContext('2d');
-
-      const base = ctx.createLinearGradient(0, 0, 0, size);
-      base.addColorStop(0, '#454b48');
-      base.addColorStop(0.42, '#343937');
-      base.addColorStop(1, '#232826');
-      ctx.fillStyle = base;
-      ctx.fillRect(0, 0, size, size);
-
-      for (let i = 0; i < 12000; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
-        const a = Math.random() * 0.07;
-        ctx.fillStyle = Math.random() > 0.48
-          ? `rgba(255,255,255,${a})`
-          : `rgba(0,0,0,${a * 1.15})`;
-        ctx.fillRect(x, y, 1, 1);
+    /** The studded rubber that knocks the dice around: rows of little pyramids, points inward. */
+    function pyramidWall(path, bottom, height, size) {
+      const total = path[path.length - 1].len;
+      const cols = Math.round(total / size);
+      const rows = Math.max(2, Math.round(height / size));
+      const cellH = height / rows;
+      const ring = [];
+      let k = 0;
+      for (let i = 0; i <= cols * 2; i++) {
+        const len = (i / (cols * 2)) * total;
+        while (k < path.length - 2 && path[k + 1].len < len) k++;
+        const a = path[k];
+        const b = path[k + 1];
+        const t = b.len > a.len ? (len - a.len) / (b.len - a.len) : 0;
+        ring.push([a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, a.nx + (b.nx - a.nx) * t, a.nz + (b.nz - a.nz) * t]);
       }
-
-      const step = 13;
-      for (let y = -step; y < size + step; y += step) {
-        for (let x = -step; x < size + step; x += step) {
-          const ox = (Math.floor(y / step) % 2) * (step / 2);
-          const cx = x + ox + step / 2;
-          const cy = y + step / 2;
-          ctx.beginPath();
-          ctx.moveTo(x + ox, y + step / 2);
-          ctx.lineTo(x + ox + step / 2, y);
-          ctx.lineTo(x + ox + step, y + step / 2);
-          ctx.lineTo(x + ox + step / 2, y + step);
-          ctx.closePath();
-          const dome = ctx.createRadialGradient(cx, cy - 1, 0, cx, cy, step * 0.62);
-          dome.addColorStop(0, 'rgba(210,218,212,.14)');
-          dome.addColorStop(0.45, 'rgba(70,78,74,.42)');
-          dome.addColorStop(1, 'rgba(8,10,9,.38)');
-          ctx.fillStyle = dome;
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(0,0,0,.16)';
-          ctx.lineWidth = 0.6;
-          ctx.stroke();
+      const pos = [];
+      const depth = size * 0.5;
+      for (let c = 0; c < cols; c++) {
+        const [lx, lz] = ring[c * 2];
+        const [mx, mz, nx, nz] = ring[c * 2 + 1];
+        const [rx, rz] = ring[c * 2 + 2];
+        for (let q = 0; q < rows; q++) {
+          const y0 = bottom + q * cellH;
+          const y1 = y0 + cellH;
+          const tip = [mx - nx * depth, (y0 + y1) / 2, mz - nz * depth];
+          const box = [[lx, y0, lz], [rx, y0, rz], [rx, y1, rz], [lx, y1, lz]];
+          for (let e = 0; e < 4; e++) pos.push(...box[e], ...tip, ...box[(e + 1) % 4]);
         }
       }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.computeVertexNormals();
+      return geo;
+    }
 
-      const soft = ctx.createLinearGradient(0, 0, size, size);
-      soft.addColorStop(0, 'rgba(255,255,255,.06)');
-      soft.addColorStop(0.55, 'rgba(0,0,0,0)');
-      soft.addColorStop(1, 'rgba(0,0,0,.14)');
-      ctx.fillStyle = soft;
-      ctx.fillRect(0, 0, size, size);
-
+    /** Mahogany with the grain running along the rail and a joint at each repeat. */
+    function makeWoodTexture() {
+      const w = 1024;
+      const h = 256;
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      const base = ctx.createLinearGradient(0, 0, 0, h);
+      base.addColorStop(0, '#6a2613');
+      base.addColorStop(0.5, '#80331a');
+      base.addColorStop(1, '#5a2010');
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 190; i++) {
+        const y = Math.random() * h;
+        const sway = (Math.random() - 0.5) * 16;
+        ctx.strokeStyle = i % 3 ? `rgba(38,10,3,${0.08 + Math.random() * 0.24})` : `rgba(206,112,58,${0.06 + Math.random() * 0.16})`;
+        ctx.lineWidth = 0.6 + Math.random() * 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-5, y);
+        ctx.bezierCurveTo(w * 0.3, y + sway, w * 0.65, y - sway, w + 5, y + sway * 0.3);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(20,5,1,.75)';
+      ctx.fillRect(0, 0, 4, h);
+      ctx.fillStyle = 'rgba(255,190,130,.28)';
+      ctx.fillRect(4, 0, 2, h);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(11, 4.2);
+      tex.anisotropy = 8;
       return tex;
     }
 
-    function makeWoodRailTexture() {
-      const size = 1024;
+    /** A dim room with a few warm lamps, so the varnish and the dice have something to reflect. */
+    function makeRoomLight() {
+      const room = new THREE.Scene();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(20, 12, 20), new THREE.MeshBasicMaterial({ color: 0x1a1210, side: THREE.BackSide }));
+      room.add(box);
+      const lamp = (x, y, z, w, d, power) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.2, d), new THREE.MeshBasicMaterial());
+        mesh.material.color.setRGB(power, power * 0.86, power * 0.66);
+        mesh.position.set(x, y, z);
+        room.add(mesh);
+      };
+      lamp(0, 5.6, -2, 9, 1.4, 6);
+      lamp(-6, 5.6, 5, 3, 3, 3);
+      lamp(6, 5.6, 5, 3, 3, 3);
+      const maker = new THREE.PMREMGenerator(renderer);
+      const light = maker.fromScene(room, 0.03).texture;
+      maker.dispose();
+      return light;
+    }
+
+    function makeRoomBackdrop() {
       const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
+      c.width = c.height = 256;
       const ctx = c.getContext('2d');
-
-      const base = ctx.createLinearGradient(0, 0, 0, size);
-      base.addColorStop(0, '#7a4a32');
-      base.addColorStop(0.35, '#9a6040');
-      base.addColorStop(0.72, '#6b4028');
-      base.addColorStop(1, '#52301e');
-      ctx.fillStyle = base;
-      ctx.fillRect(0, 0, size, size);
-
-      const plankW = 72;
-      for (let px = 0; px < size + plankW; px += plankW) {
-        const tone = 0.88 + ((px * 13) % 97) / 320;
-        const plank = ctx.createLinearGradient(px, 0, px + plankW, 0);
-        plank.addColorStop(0, 'rgba(12,5,2,.32)');
-        plank.addColorStop(0.04, `rgba(255,228,190,${0.05 * tone})`);
-        plank.addColorStop(0.22, `rgba(160,95,58,${0.1 * tone})`);
-        plank.addColorStop(0.5, `rgba(120,68,42,${0.06 * tone})`);
-        plank.addColorStop(0.78, `rgba(200,140,90,${0.07 * tone})`);
-        plank.addColorStop(0.96, `rgba(255,228,190,${0.04 * tone})`);
-        plank.addColorStop(1, 'rgba(8,4,2,.36)');
-        ctx.fillStyle = plank;
-        ctx.fillRect(px, 0, plankW, size);
-
-        const seed = px * 19 + 7;
-        for (let g = 0; g < 34; g++) {
-          const y = ((seed + g * 41) % 991) / 991 * size;
-          const dark = g % 4 !== 1;
-          const a = 0.035 + (g % 6) * 0.014;
-          ctx.strokeStyle = dark
-            ? `rgba(38,16,8,${a})`
-            : `rgba(220,175,120,${a * 0.42})`;
-          ctx.lineWidth = 0.55 + (g % 5) * 0.28;
-          ctx.beginPath();
-          ctx.moveTo(px + 3, y);
-          ctx.bezierCurveTo(
-            px + plankW * 0.28, y + 2 + (g % 8),
-            px + plankW * 0.62, y - 1 - (g % 6),
-            px + plankW - 4, y + (g % 4) - 1
-          );
-          ctx.stroke();
-        }
-
-        for (let k = 0; k < 3; k++) {
-          const ky = ((seed + k * 173) % 887) / 887 * size;
-          ctx.strokeStyle = `rgba(24,10,5,${0.08 + k * 0.04})`;
-          ctx.lineWidth = 2.2 + k * 1.6;
-          ctx.beginPath();
-          ctx.moveTo(px + 6, ky);
-          ctx.bezierCurveTo(px + plankW * 0.5, ky + 10, px + plankW * 0.5, ky - 10, px + plankW - 6, ky);
-          ctx.stroke();
-        }
-      }
-
-      for (let i = 0; i < 6000; i++) {
-        const x = Math.random() * size;
-        const y = Math.random() * size;
-        const a = Math.random() * 0.045;
-        ctx.fillStyle = Math.random() > 0.5
-          ? `rgba(255,235,200,${a})`
-          : `rgba(30,12,6,${a * 1.1})`;
-        ctx.fillRect(x, y, 1, 1);
-      }
-
-      const lacquer = ctx.createLinearGradient(0, 0, 0, size);
-      lacquer.addColorStop(0, 'rgba(255,245,220,.28)');
-      lacquer.addColorStop(0.18, 'rgba(255,245,220,.1)');
-      lacquer.addColorStop(0.55, 'rgba(0,0,0,.02)');
-      lacquer.addColorStop(1, 'rgba(0,0,0,.22)');
-      ctx.fillStyle = lacquer;
-      ctx.fillRect(0, 0, size, size);
-
-      const edge = ctx.createLinearGradient(0, 0, size, 0);
-      edge.addColorStop(0, 'rgba(0,0,0,.12)');
-      edge.addColorStop(0.5, 'rgba(255,255,255,0)');
-      edge.addColorStop(1, 'rgba(0,0,0,.12)');
-      ctx.fillStyle = edge;
-      ctx.fillRect(0, 0, size, size);
-
+      const g = ctx.createRadialGradient(128, 118, 20, 128, 128, 180);
+      g.addColorStop(0, '#33231d');
+      g.addColorStop(0.6, '#1a1412');
+      g.addColorStop(1, '#0b0a0a');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(5.5, 1.35);
-      return tex;
-    }
-
-    function makeWoodRailBumpTexture() {
-      const size = 512;
-      const c = document.createElement('canvas');
-      c.width = size;
-      c.height = size;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#808080';
-      ctx.fillRect(0, 0, size, size);
-
-      const plankW = 36;
-      for (let px = 0; px < size + plankW; px += plankW) {
-        ctx.fillStyle = 'rgba(0,0,0,.18)';
-        ctx.fillRect(px, 0, 2, size);
-        ctx.fillStyle = 'rgba(255,255,255,.1)';
-        ctx.fillRect(px + plankW - 3, 0, 2, size);
-        const seed = px * 11;
-        for (let g = 0; g < 20; g++) {
-          const y = ((seed + g * 37) % 503) / 503 * size;
-          ctx.strokeStyle = g % 2 ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.1)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(px + 2, y);
-          ctx.lineTo(px + plankW - 2, y + (g % 5) - 2);
-          ctx.stroke();
-        }
-      }
-
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(5.5, 1.35);
       return tex;
     }
 
@@ -2477,59 +2502,39 @@
     }
 
     function buildTableShell(group) {
-      const orangeMat = new THREE.MeshStandardMaterial({ color: 0xe86a12, roughness: 0.52, metalness: 0.1 });
-      const legMat = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.62, metalness: 0.08 });
-      const foamMat = new THREE.MeshStandardMaterial({
-        map: makeFoamWallTexture(),
-        roughness: 0.86,
-        metalness: 0,
-        side: THREE.DoubleSide
-      });
-      const woodMat = new THREE.MeshStandardMaterial({
-        map: makeWoodRailTexture(),
-        bumpMap: makeWoodRailBumpTexture(),
-        bumpScale: 0.35,
-        roughness: 0.28,
-        metalness: 0.06,
-        envMapIntensity: 0.45,
-        side: THREE.DoubleSide
-      });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x120c0a, roughness: 0.62, metalness: 0.08 });
+      const rubberMat = new THREE.MeshStandardMaterial({ color: 0x176b56, roughness: 0.5, metalness: 0, envMapIntensity: 0.5, side: THREE.DoubleSide });
+      const wood = makeWoodTexture();
+      const railMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.27, metalness: 0, envMapIntensity: 0.6, side: THREE.DoubleSide });
+      const bodyMat = new THREE.MeshStandardMaterial({ map: wood, color: 0xb09a92, roughness: 0.4, metalness: 0, envMapIntensity: 0.4, side: THREE.DoubleSide });
 
-      // Orange apron — kept entirely below the felt
-      const body = new THREE.Mesh(
-        extrudeUp(makeRoundedRectShape(BOARD_W + 88, BOARD_H + 88, TABLE_CORNER + 20), 28),
-        orangeMat
-      );
-      body.position.y = FELT_Y - 30;
-      group.add(body);
+      const path = edgePath(BOARD_W - WALL_THICK, BOARD_H - WALL_THICK, TABLE_CORNER - 8);
+      const out = RAIL_THICK + WALL_THICK / 2;
+      const top = FELT_Y + wallShown;
+      const add = (geo, mat, casts = false) => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.castShadow = casts;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      };
 
-      // Padded foam wall ring (outer − inner hole)
-      const walls = new THREE.Mesh(
-        extrudeUp(
-          makeRoundedRectRing(
-            BOARD_W + WALL_THICK, BOARD_H + WALL_THICK, TABLE_CORNER + 6,
-            BOARD_W - WALL_THICK, BOARD_H - WALL_THICK, TABLE_CORNER - 8
-          ),
-          WALL_HEIGHT
-        ),
-        foamMat
-      );
-      walls.position.y = FELT_Y;
-      group.add(walls);
+      // Studded rubber, with a smooth band above it as on a real table
+      const studs = wallShown * 0.76;
+      add(pyramidWall(path, FELT_Y, studs, boardMode === 'wide' ? 14 : 11), rubberMat);
+      add(sweep(path, [[0, FELT_Y + studs], [-3, FELT_Y + studs + 2], [-3, top]], 200), rubberMat);
 
-      // Wooden rail ring on top of the walls
-      const rail = new THREE.Mesh(
-        extrudeUp(
-          makeRoundedRectRing(
-            BOARD_W + RAIL_THICK * 2, BOARD_H + RAIL_THICK * 2, TABLE_CORNER + 18,
-            BOARD_W - 4, BOARD_H - 4, TABLE_CORNER - 2
-          ),
-          RAIL_HEIGHT
-        ),
-        woodMat
-      );
-      rail.position.y = FELT_Y + WALL_HEIGHT - 1;
-      group.add(rail);
+      // Rounded, varnished rail. The full table has a groove for chips.
+      const crown = RAIL_HEIGHT;
+      const profile = boardMode === 'wide'
+        ? [[-3, top - 3], [-7, top + 4], [-6, top + 12], [-1, top + 18], [7, top + crown], [17, top + crown],
+          [23, top + crown - 3], [27, top + 10], [34, top + 8], [40, top + 11], [43, top + crown - 3],
+          [48, top + crown - 1], [out - 1, top + 14], [out + 2, top + 5], [out, top - 8], [out - 8, top - 14]]
+        : [[-3, top - 3], [-5, top + 4], [-3, top + 12], [3, top + 18], [11, top + crown], [18, top + 18],
+          [out - 1, top + 11], [out + 1, top + 2], [out - 1, top - 8], [out - 6, top - 12]];
+      add(sweep(path, profile, 460), railMat, true);
+
+      // Paneled body under the rail
+      add(sweep(path, [[out - 8, top - 12], [out - 10, FELT_Y - 34], [out - 26, FELT_Y - 44]], 460), bodyMat);
 
       // Legs
       const legGeo = new THREE.CylinderGeometry(11, 13, 78, 14);
@@ -2556,12 +2561,13 @@
         geo,
         new THREE.MeshStandardMaterial({
           map: texture,
-          roughness: 0.94,
+          roughness: 0.96,
           metalness: 0,
-          envMapIntensity: 0.12
+          envMapIntensity: 0.25
         })
       );
       mesh.position.y = FELT_Y + 0.4;
+      mesh.receiveShadow = true;
       mesh.renderOrder = 2;
       return mesh;
     }
@@ -2578,7 +2584,12 @@
         return;
       }
       const c = targetCenter(t);
-      pointPuck.position.set(c.x, FELT_Y + 2.2, c.z - t.height * 0.28);
+      if (boardMode === 'wide') pointPuck.position.set(c.x, FELT_Y + 2.2, c.z - t.height * 0.28);
+      else {
+        const corner = boardToWorld(t.x + 24, t.y + 24);
+        pointPuck.position.set(corner.x, FELT_Y + 2.2, corner.z);
+      }
+      pointPuck.scale.setScalar(boardMode === 'wide' ? 1 : 1.35);
       pointPuck.visible = true;
     }
 
@@ -2644,7 +2655,9 @@
       } else {
         impactShake = 0;
       }
-      camera.lookAt(lookPointFromRig(cameraRig.position, cameraRig.baseLookAt, cameraRig.yaw, cameraRig.pitch));
+      // Shift the aim with the shake, or an overhead view would twist instead of jolt
+      camera.lookAt(lookPointFromRig(cameraRig.position, cameraRig.baseLookAt, cameraRig.yaw, cameraRig.pitch)
+        .add(camera.position).sub(cameraRig.position));
       const prevFov = camera.fov;
       camera.fov = cameraRig.fov;
       if (force || Math.abs(prevFov - cameraRig.fov) > 0.01) {
@@ -2700,22 +2713,99 @@
       const w = els.board3d.clientWidth;
       const h = els.board3d.clientHeight;
       if (w < 2 || h < 2) return;
-      const dprCap = window.matchMedia('(hover: none), (pointer: coarse)').matches ? 1.25 : 2;
+      const dprCap = touchScreen.matches && boardMode === 'wide' ? 1.25 : 2;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      // A tall phone view backs up until both ends of the table fit, and looks
-      // from higher up so the bet boxes stay deep enough to tap.
-      const back = Math.max(1, (camera.aspect < 1 ? 1.75 : 2.25) / camera.aspect);
-      const tall = THREE.MathUtils.clamp((back - 1) / 1.5, 0, 1);
-      const home = CAMERA_HOME.clone().sub(cameraRig.baseLookAt);
-      const reach = home.length() * back;
-      const lift = THREE.MathUtils.lerp(Math.atan2(home.y, home.z), THREE.MathUtils.degToRad(76), tall);
-      cameraRig.position.set(0, Math.sin(lift) * reach, Math.cos(lift) * reach).add(cameraRig.baseLookAt);
-      camera.updateProjectionMatrix();
+      fitCamera();
+    }
+
+    /** As close as the whole table allows: from the rail on a big screen, almost overhead on a phone. */
+    function fitCamera() {
+      const lift = THREE.MathUtils.degToRad(boardMode === 'wide' ? 56 : 82);
+      const x = BOARD_W / 2 + RAIL_THICK + 4;
+      const z = BOARD_H / 2 + RAIL_THICK + 4;
+      const top = FELT_Y + wallShown + RAIL_HEIGHT;
+      const corners = [[-x, -z], [x, -z], [-x, z], [x, z]].flatMap(([cx, cz]) => [
+        new THREE.Vector3(cx, top, cz), new THREE.Vector3(cx, FELT_Y - 30, cz)
+      ]);
+      const v = new THREE.Vector3();
+      camera.fov = cameraRig.fov = cameraRig.targetFov = 36;
+      const look = cameraRig.baseLookAt.set(0, 0, 0);
+      const measure = (reach) => {
+        camera.position.set(0, Math.sin(lift) * reach, Math.cos(lift) * reach).add(look);
+        camera.lookAt(look);
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld(true);
+        let wide = 0;
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const corner of corners) {
+          v.copy(corner).project(camera);
+          wide = Math.max(wide, Math.abs(v.x));
+          lo = Math.min(lo, v.y);
+          hi = Math.max(hi, v.y);
+        }
+        return { size: Math.max(wide, (hi - lo) / 2), middle: (hi + lo) / 2 };
+      };
+      let near = 300;
+      let far = 8000;
+      for (let i = 0; i < 28; i++) {
+        const reach = (near + far) / 2;
+        if (measure(reach).size > (boardMode === 'wide' ? 0.95 : 0.985)) near = reach;
+        else far = reach;
+      }
+      for (let i = 0; i < 6; i++) {
+        look.z -= measure(far).middle * far * Math.tan(THREE.MathUtils.degToRad(18));
+      }
+      measure(far);
+      cameraRig.position.copy(camera.position);
     }
 
     // ——— game logic ———
+    // Chips on the felt have already left the purse, so the table is saved with every
+    // change. Leaving mid-hand and coming back finds the same bets and the same point.
+    const TABLE_KEY = 'craps-table';
+
+    function saveTable() {
+      const { point, bets, comePoints, dontComePoints, lastDice, rolling } = state;
+      try {
+        localStorage.setItem(TABLE_KEY, JSON.stringify({ point, bets, comePoints, dontComePoints, lastDice, rolling }));
+      } catch (_) { /* private browsing */ }
+    }
+
+    /** Returns true if the dice were in the air when the player left. */
+    function loadTable() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(TABLE_KEY)); } catch (_) { /* start clean */ }
+      if (!saved || typeof saved !== 'object') return false;
+      for (const group of ['bets', 'comePoints', 'dontComePoints']) {
+        for (const key of Object.keys(state[group])) {
+          const amount = Math.floor(Number(saved[group] && saved[group][key]));
+          state[group][key] = amount > 0 && Number.isFinite(amount) ? amount : 0;
+        }
+      }
+      state.point = PLACE_NUMS.includes(saved.point) ? saved.point : null;
+      const isDie = (n) => Number.isInteger(n) && n >= 1 && n <= 6;
+      state.lastDice = Array.isArray(saved.lastDice) && saved.lastDice.length === 2 && saved.lastDice.every(isDie) ? saved.lastDice : null;
+      return Boolean(saved.rolling);
+    }
+
+    /** Smallest bet that this box can pay to the dollar: 7 to 6 needs sixes, 9 to 5 needs fives. */
+    function betUnit(key) {
+      if (key === 'place6' || key === 'place8') return 6;
+      if (key.startsWith('place')) return 5;
+      if (key === 'passOdds') return state.point === 6 || state.point === 8 ? 5 : state.point === 5 || state.point === 9 ? 2 : 1;
+      return 1;
+    }
+
+    function betSize(key) {
+      const unit = betUnit(key);
+      // A $5, $25 or $100 chip on the 6 or 8 goes down as $6, $30 or $120.
+      if (unit === 6) return Math.max(6, state.chip / 5 * 6);
+      return Math.ceil(state.chip / unit) * unit;
+    }
+
     function totalAtRisk() {
       let n = 0;
       for (const v of Object.values(state.bets)) n += v;
@@ -3059,13 +3149,17 @@
       els.phaseLabel.textContent = comeOut ? 'Come-out' : `Point ${state.point}`;
       els.purseEl.textContent = purseFmt.format(state.purse);
       els.atRiskEl.textContent = `At risk ${purseFmt.format(totalAtRisk())}`;
-      els.lastRollLabel.innerHTML = `Last: <strong>${state.lastDice[0] + state.lastDice[1]}</strong> (${state.lastDice[0]}+${state.lastDice[1]})`;
+      els.lastRollLabel.innerHTML = state.lastDice
+        ? `Last: <strong>${state.lastDice[0] + state.lastDice[1]}</strong> (${state.lastDice[0]}+${state.lastDice[1]})`
+        : '';
       els.rollBtn.disabled = state.rolling || (!throwCtrl.charging && !canThrow());
       els.clearBtn.disabled = state.rolling || throwCtrl.charging;
       if (comeOut) {
         els.statusMsg.textContent = state.bets.pass || state.bets.dontPass
-          ? 'Come-out roll. Aim with arrows, hold Space to charge, release to throw.'
-          : 'Tap the felt to place a Pass or Don\'t Pass bet, then throw.';
+          ? (touchScreen.matches
+            ? 'Swipe the felt to aim. Hold the button, then let go to throw.'
+            : 'Come-out roll. Aim with arrows, hold Space to charge, release to throw.')
+          : 'Tap Pass or Don\'t Pass to bet, then throw.';
       } else {
         els.statusMsg.textContent = `Point is ${state.point}. Odds and Come are open. Hit the point before 7.`;
       }
@@ -3073,6 +3167,7 @@
       updateStats();
       updateThrowMeter();
       updateAimArrow();
+      saveTable();
     }
 
     function canPlace(key) {
@@ -3081,7 +3176,7 @@
       if (key === 'passOdds') return !comeOut && state.bets.pass > 0;
       if (key === 'come' || key === 'dontCome') return !comeOut;
       if (key === 'pass') return comeOut || state.bets.pass === 0;
-      if (key === 'dontPass') return comeOut || state.bets.dontPass === 0;
+      if (key === 'dontPass') return comeOut;
       return true;
     }
 
@@ -3089,10 +3184,12 @@
       if (!canPlace(key)) {
         if (key === 'passOdds') showToast('Odds open after a Pass point is set');
         else if (key === 'come' || key === 'dontCome') showToast('Come bets open after the point');
-        else if (key === 'pass' || key === 'dontPass') showToast('Line bet is locked for this point');
+        else if (key === 'dontPass') showToast("Don't Pass opens on the next come-out");
+        else if (key === 'pass') showToast('Pass is locked until this point is settled');
         return;
       }
-      if (Wallet.cash() < state.chip) {
+      const size = betSize(key);
+      if (key !== 'passOdds' && Wallet.cash() < size) {
         showToast('Not enough in your purse', 'lose');
         return;
       }
@@ -3102,7 +3199,12 @@
           showToast(`Odds maxed at ${purseFmt.format(maxPassOdds())}`);
           return;
         }
-        const add = Math.min(state.chip, room, Wallet.cash());
+        const unit = betUnit(key);
+        const add = Math.floor(Math.min(size, room, Wallet.cash()) / unit) * unit;
+        if (add <= 0) {
+          showToast('Not enough in your purse', 'lose');
+          return;
+        }
         Wallet.takeCash(add);
         state.bets.passOdds += add;
         renderChips(key);
@@ -3119,8 +3221,9 @@
           return;
         }
       }
-      Wallet.takeCash(state.chip);
-      state.bets[key] += state.chip;
+      Wallet.takeCash(size);
+      state.bets[key] += size;
+      if (size !== state.chip) showToast(`${purseFmt.format(size)} on the ${key.slice(5)}, so it pays in full`);
       renderChips(key);
       updateUI();
     }
@@ -3496,6 +3599,19 @@
     }
 
     function onPointerMove(event) {
+      if (leftPointer.active && event.pointerType === 'touch') {
+        const dx = event.clientX - leftPointer.x;
+        const dy = event.clientY - leftPointer.y;
+        if (!leftPointer.moved && Math.hypot(dx, dy) < 10) return;
+        leftPointer.moved = true;
+        leftPointer.x = event.clientX;
+        leftPointer.y = event.clientY;
+        throwCtrl.aimYaw = THREE.MathUtils.clamp(throwCtrl.aimYaw + dx * THROW.aimMax / 160, -THROW.aimMax, THROW.aimMax);
+        throwCtrl.loft = THREE.MathUtils.clamp(throwCtrl.loft - dy * 0.002, THROW.loftMin, THROW.loftMax);
+        updateAimArrow();
+        event.preventDefault();
+        return;
+      }
       if (cameraDrag) {
         moveCameraDrag(event);
         event.preventDefault();
@@ -3525,7 +3641,13 @@
       if (!shouldPlace) return;
       setPointerFromEvent(event);
       const target = raycastTarget();
-      if (target) placeChip(target.key);
+      if (!target) return;
+      // The full table takes each bet at both ends. Chips go to the end that was tapped.
+      if (targetMap.get(target.key) !== target) {
+        targetMap.set(target.key, target);
+        renderChips();
+      }
+      placeChip(target.key);
     }
 
     // ——— init three ———
@@ -3536,7 +3658,7 @@
       planeHit = new THREE.Vector3();
 
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0b3d28);
+      scene.background = makeRoomBackdrop();
 
       camera = new THREE.PerspectiveCamera(32, 1, 10, 9000);
 
@@ -3545,20 +3667,81 @@
         alpha: false,
         powerPreference: 'high-performance'
       });
-      renderer.setClearColor(0x0b3d28, 1);
+      renderer.setClearColor(0x14100f, 1);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.05;
+      renderer.toneMappingExposure = 1.08;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       els.board3d.appendChild(renderer.domElement);
 
-      scene.add(new THREE.HemisphereLight(0xdde8e0, 0x1a1008, 0.5));
-      scene.add(new THREE.AmbientLight(0xfff0d0, 0.24));
-      const key = new THREE.DirectionalLight(0xfff0d4, 1.15);
-      key.position.set(160, 640, 240);
+      scene.environment = makeRoomLight();
+      scene.add(new THREE.HemisphereLight(0xe8eeff, 0x2a1810, 0.42));
+      const key = new THREE.DirectionalLight(0xfff1dc, 1.75);
+      key.position.set(-260, 1100, -160);
+      key.castShadow = true;
+      key.shadow.mapSize.set(2048, 2048);
+      key.shadow.radius = 5;
+      key.shadow.bias = -0.0006;
+      key.shadow.normalBias = 1.5;
+      const reach = 980;
+      Object.assign(key.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 200, far: 2200 });
       scene.add(key);
-      const fill = new THREE.DirectionalLight(0xa8c4b0, 0.4);
-      fill.position.set(-240, 360, -140);
+      const fill = new THREE.DirectionalLight(0xbfd4ff, 0.4);
+      fill.position.set(320, 420, 520);
       scene.add(fill);
+
+      buildTable();
+      new ResizeObserver(syncViewport).observe(els.board3d);
+      const onResize = () => {
+        // Turning a phone swaps the table. Dice in the air land first.
+        if (!state.rolling && wantedBoardMode() !== boardMode) buildTable();
+        else syncViewport();
+      };
+      window.addEventListener('resize', onResize, { passive: true });
+
+      renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+      renderer.domElement.addEventListener('pointerdown', onPointerDown);
+      renderer.domElement.addEventListener('pointermove', onPointerMove);
+      renderer.domElement.addEventListener('pointerup', onPointerUp);
+      renderer.domElement.addEventListener('pointercancel', onPointerUp);
+      els.board3d.style.cursor = 'grab';
+      renderer.domElement.addEventListener('pointerleave', (e) => {
+        endCameraDrag(e);
+        leftPointer.active = false;
+      });
+      renderer.domElement.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        cameraRig.targetFov = THREE.MathUtils.clamp(
+          cameraRig.targetFov + e.deltaY * 0.02,
+          CAMERA_LIMITS.minFov,
+          CAMERA_LIMITS.maxFov
+        );
+      }, { passive: false });
+
+      animate();
+    }
+
+    /** Build the table, felt, dice and chips for the current screen shape. */
+    function buildTable() {
+      if (tableGroup) {
+        scene.remove(tableGroup);
+        tableGroup.traverse((node) => {
+          if (node.geometry) node.geometry.dispose();
+          for (const mat of [].concat(node.material || [])) {
+            mat.map?.dispose();
+            mat.dispose();
+          }
+        });
+      }
+      chipGeometryCache = null;
+      chipMaterialCache = null;
+      chipDropAnims = [];
+      physWorld = null;
+      physDiceBodies = null;
+      diceBodies = [];
+      throwCtrl.aimYaw = 0;
+      setBoardMode(wantedBoardMode());
 
       tableGroup = new THREE.Group();
       scene.add(tableGroup);
@@ -3588,7 +3771,7 @@
       tableGroup.add(aimArrow);
       updateAimArrow();
 
-      const puckMat = new THREE.MeshStandardMaterial({ color: 0xd0a23a, roughness: 0.35, metalness: 0.25 });
+      const puckMat = new THREE.MeshStandardMaterial({ color: 0xf6f3ea, roughness: 0.35, metalness: 0 });
       pointPuck = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 4, 28), puckMat);
       const puckLabel = makeOnPuckTexture();
       const puckTop = new THREE.Mesh(
@@ -3601,31 +3784,11 @@
       pointPuck.visible = false;
       tableGroup.add(pointPuck);
 
-      applyCameraRig(true);
+      cameraRig.targetYaw = cameraRig.targetPitch = 0;
       syncViewport();
-      new ResizeObserver(syncViewport).observe(els.board3d);
-      window.addEventListener('resize', syncViewport, { passive: true });
-
-      renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
-      renderer.domElement.addEventListener('pointerdown', onPointerDown);
-      renderer.domElement.addEventListener('pointermove', onPointerMove);
-      renderer.domElement.addEventListener('pointerup', onPointerUp);
-      renderer.domElement.addEventListener('pointercancel', onPointerUp);
-      els.board3d.style.cursor = 'grab';
-      renderer.domElement.addEventListener('pointerleave', (e) => {
-        endCameraDrag(e);
-        leftPointer.active = false;
-      });
-      renderer.domElement.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        cameraRig.targetFov = THREE.MathUtils.clamp(
-          cameraRig.targetFov + e.deltaY * 0.02,
-          CAMERA_LIMITS.minFov,
-          CAMERA_LIMITS.maxFov
-        );
-      }, { passive: false });
-
-      animate();
+      applyCameraRig(true);
+      renderChips();
+      updatePointPuck();
     }
 
     function makeOnPuckTexture() {
@@ -3633,12 +3796,12 @@
       c.width = 128;
       c.height = 128;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#d0a23a';
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(64, 64, 60, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#1a1307';
-      ctx.font = '900 42px "General Sans", sans-serif';
+      ctx.font = '900 54px "General Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('ON', 64, 66);
@@ -3687,6 +3850,8 @@
 
     els.clearBtn.addEventListener('click', clearBets);
     els.statsToggle.addEventListener('click', () => setStatsOpen(!statsOpen));
+    document.getElementById('statsClose').addEventListener('click', () => setStatsOpen(false));
+    els.rollBtn.addEventListener('contextmenu', (e) => e.preventDefault());
     els.helpBtn.addEventListener('click', () => { els.helpPanel.hidden = false; });
     els.helpClose.addEventListener('click', () => { els.helpPanel.hidden = true; });
     els.helpPanel.addEventListener('click', (e) => {
@@ -3734,9 +3899,20 @@
       if (throwCtrl.charging) releaseThrow();
     });
 
+    const leftMidThrow = loadTable();
     initThree();
     ensureChart();
-    updateUI();
+    if (leftMidThrow) {
+      // The bets were already riding on that throw, so it still counts.
+      const roll = () => 1 + Math.floor(Math.random() * 6);
+      resolveRoll(roll(), roll());
+    } else {
+      updateUI();
+    }
+    document.fonts?.ready.then(() => {
+      if (!state.rolling) buildTable();
+      updateUI();
+    });
   </script>
 </body>
 </html>
