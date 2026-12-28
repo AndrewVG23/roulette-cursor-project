@@ -26,6 +26,13 @@
   <meta name="twitter:description" content="A free browser car game. Steer the lake road at night, get paid for a clean minute, and go again." />
   <meta name="twitter:image" content="https://cashforcopper.us/assets/night-drive-preview.jpg" />
   <meta name="twitter:image:alt" content="Night drive along the lake, traffic ahead and the speedometer at the wheel." />
+  <script>
+  // Old ?enter= links used to open the street crossing. Send them straight to the game.
+  (function () {
+    var to = { grill: '/burger', casino: '/roulette', craps: '/craps', sheepshead: '/sheepshead', liquor: '/liquor' }[new URLSearchParams(location.search).get('enter')];
+    if (to) location.replace(to);
+  })();
+  </script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -5557,12 +5564,9 @@
   };
 
   const params = new URLSearchParams(location.search);
-  const ENTER_IDS = ['grill', 'casino', 'craps', 'sheepshead', 'liquor'];
-  const ENTER_PARAM = params.get('enter');
-  const ENTER_ID = ENTER_IDS.includes(ENTER_PARAM) ? ENTER_PARAM : null;
   const RESUME_DRIVE = params.get('resumeDrive') === '1';
   const RESUME_CROSS = params.get('resumeCross') === '1';
-  const SCENARIO = ENTER_ID ? 'enter' : (params.get('from') === 'grill' ? 'grill' : 'midtown');
+  const SCENARIO = params.get('from') === 'grill' ? 'grill' : 'midtown';
 
   // Your car sits in one bay; other bays are pillars / strangers' cars.
   // Bays, doors and the parked car all hang off board centre so they stay
@@ -5597,7 +5601,7 @@
     high: Number(localStorage.getItem(SCENARIO === 'grill' ? 'grillLeaveHigh' : 'returnToCarHigh') || 0),
     level: 1,
     lives: 3,
-    frog: { col: centerCol(), row: ENTER_ID ? ENTRY.START : (SCENARIO === 'grill' ? GRILL.START : ROW.START), onFerry: null },
+    frog: { col: centerCol(), row: SCENARIO === 'grill' ? GRILL.START : ROW.START, onFerry: null },
     lanes: [],
     time: 45,
     maxTime: 45,
@@ -5615,9 +5619,9 @@
     floatText: [],
     muted: false,
     lastTs: 0,
-    reachedRows: new Set([ENTER_ID ? ENTRY.START : (SCENARIO === 'grill' ? GRILL.START : ROW.START)]),
+    reachedRows: new Set([SCENARIO === 'grill' ? GRILL.START : ROW.START]),
     destination: DESTINATIONS[0],
-    entryDest: ENTER_ID ? ESTABLISHMENTS[ENTER_ID] : null,
+    entryDest: null,
     drive: null,
     keys: { left: false, right: false, up: false, down: false },
     replay: {
@@ -7457,7 +7461,8 @@
       sessionStorage.setItem('cross-checkpoint', JSON.stringify({
         returnTo: `${location.pathname}${location.search}`,
         level: state.level,
-        score: state.score
+        score: state.score,
+        enterId: state.entryDest?.id || null
       }));
     } catch (_) { /* ignore quota errors */ }
     if (state.score > state.high) {
@@ -7573,9 +7578,6 @@
     beep(523, 0.06);
     beep(659, 0.08);
     beep(784, 0.1);
-    try {
-      sessionStorage.setItem(`passed-entry-${dest.id}`, '1');
-    } catch (_) { /* ignore */ }
     window.location.href = dest.href;
   }
 
@@ -7900,24 +7902,14 @@
     } catch (_) {
       return false;
     }
-    if (!data) return false;
+    // Only a street you drove to gets crossed: go back to that same door.
+    const dest = data && ESTABLISHMENTS[data.enterId];
+    if (!dest) return false;
 
-    state.phase = 'cross';
-    state.mode = 'play';
-    state.level = data.level ?? 1;
     state.score = data.score ?? 0;
-    state.lives = 3;
-    state.invuln = 0;
     state.flash = 0;
     state.particles = [];
-    startCrossingLevel(state.level);
-    overlay.hidden = true;
-    syncPauseBtn(false, 'Pause');
-    setPhaseUI();
-    updateHUD();
-    beep(440, 0.08);
-    beep(554, 0.1);
-    beep(659, 0.12);
+    startEntryCross(dest);
     return true;
   }
 
@@ -16649,17 +16641,10 @@
       if (state.phase === 'drive' && state.mode === 'drive') flashNowPlaying(title);
     });
   }
-  if (RESUME_DRIVE) {
-    if (!resumeSavedDrive()) {
-      // No checkpoint (cold link / cleared storage) → start the night drive,
-      // not the sidewalk "Return to Your Car" crossing.
-      beginDrive();
-    }
-  } else if (RESUME_CROSS && resumeSavedCross()) {
+  // The street crossing only follows a drive (see takeExit), or a trip to the ER from one.
+  if (RESUME_CROSS && resumeSavedCross()) {
     // back from the ER after getting squished crossing the street
-  } else if (ENTER_ID && ESTABLISHMENTS[ENTER_ID]) {
-    startEntryCross(ESTABLISHMENTS[ENTER_ID]);
-  } else {
+  } else if (!RESUME_DRIVE || !resumeSavedDrive()) {
     beginDrive();
   }
   requestAnimationFrame(frame);

@@ -494,18 +494,6 @@
   </div>
 </details>
 
-  <script>
-  (function () {
-    var id = 'craps';
-    try {
-      if (sessionStorage.getItem('passed-entry-' + id)) {
-        sessionStorage.removeItem('passed-entry-' + id);
-        return;
-      }
-    } catch (e) {}
-    location.replace('/?enter=' + id);
-  })();
-  </script>
   <div class="app">
     <div class="controls" aria-label="Craps controls">
       <button class="btn warning" id="clearBtn" type="button">Clear</button>

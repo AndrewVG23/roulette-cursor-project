@@ -369,18 +369,6 @@
   </div>
 </details>
 
-  <script>
-  (function () {
-    var id = 'grill';
-    try {
-      if (sessionStorage.getItem('passed-entry-' + id)) {
-        sessionStorage.removeItem('passed-entry-' + id);
-        return;
-      }
-    } catch (e) {}
-    location.replace('/?enter=' + id);
-  })();
-  </script>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="app">
     <main id="main" class="panel">

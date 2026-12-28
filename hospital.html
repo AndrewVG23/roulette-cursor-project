@@ -989,7 +989,8 @@
         const cp = JSON.parse(cpRaw);
         sessionStorage.setItem('cross-resume', JSON.stringify({
           level: cp.level ?? 1,
-          score: cp.score ?? 0
+          score: cp.score ?? 0,
+          enterId: cp.enterId ?? null
         }));
         const base = cp.returnTo || '/';
         const join = base.includes('?') ? '&' : '?';
@@ -1010,7 +1011,6 @@
       return;
     }
     try {
-      sessionStorage.setItem('passed-entry-grill', '1');
       sessionStorage.setItem('grill-resume', JSON.stringify({ health: state.patientHp }));
     } catch (e) {}
     location.href = '/burger';
