@@ -1,0 +1,24 @@
+# Cash 4 Copper
+
+> Ten free browser games at cashforcopper.us that share one play-money purse. They run on phones and computers with no download and no account. Nothing can be bought or cashed out. The site does not buy scrap copper.
+
+## Guides
+
+- [All games](https://cashforcopper.us/games): what each game is, how to control it, and how the shared purse works
+- [Sheepshead rules](https://cashforcopper.us/sheepshead-rules): five-handed called-ace rules, trump order, payouts, and picking win rates from 1,000,000 dealt hands
+- [Craps rules](https://cashforcopper.us/craps-rules): how a round works, with the payout and exact house edge of every bet
+- [Roulette odds](https://cashforcopper.us/roulette-odds): American roulette payouts and the chance of winning each bet
+
+## Games
+
+- [Night Drive](https://cashforcopper.us/): car game on a lake road at night
+- [Sheepshead](https://cashforcopper.us/sheepshead): play the computer, or text friends a link to your table
+- [Daily sheepshead](https://cashforcopper.us/sheepshead/daily): one hand a day, the same cards for everyone
+- [Craps](https://cashforcopper.us/craps): 3D table with live odds
+- [American Roulette](https://cashforcopper.us/roulette): 3D table with 0 and 00 and live odds
+- [Quik-Fill 64](https://cashforcopper.us/gas): 3D platform game set in a gas station
+- [Bottle Run](https://cashforcopper.us/liquor): side-scrolling platform game with three levels
+- [Night Shift Grill](https://cashforcopper.us/burger): burger stacking game
+- [Medication Time](https://cashforcopper.us/hospital): one-on-one pill soccer
+- [Bullion Desk](https://cashforcopper.us/coins): spend winnings on gold coins
+- [Teller Window](https://cashforcopper.us/bank): pay down your $10,000 starting debt

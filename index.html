@@ -16,7 +16,7 @@
   <meta property="og:title" content="Night Drive – Free Car Game" />
   <meta property="og:description" content="A free browser car game. Steer the lake road at night, get paid for a clean minute, and go again." />
   <meta property="og:url" content="https://cashforcopper.us/" />
-  <meta property="og:image" content="https://cashforcopper.us/assets/night-drive-preview.jpg" />
+  <meta property="og:image" content="https://cashforcopper.us/assets/night-drive-preview.jpg?v=2" />
   <meta property="og:image:type" content="image/jpeg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -24,7 +24,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Night Drive – Free Car Game | Cash 4 Copper" />
   <meta name="twitter:description" content="A free browser car game. Steer the lake road at night, get paid for a clean minute, and go again." />
-  <meta name="twitter:image" content="https://cashforcopper.us/assets/night-drive-preview.jpg" />
+  <meta name="twitter:image" content="https://cashforcopper.us/assets/night-drive-preview.jpg?v=2" />
   <meta name="twitter:image:alt" content="Night drive along the lake, traffic ahead and the speedometer at the wheel." />
   <script>
   // Old ?enter= links used to open the street crossing. Send them straight to the game.
@@ -41,13 +41,13 @@
         "@type": "WebSite",
         "name": "Cash 4 Copper",
         "url": "https://cashforcopper.us/",
-        "description": "A free browser game world: cross the street, drive the city, and stop in at the tables, grill, and shops."
+        "description": "Ten free browser games that share one purse: a night drive, sheepshead, craps, roulette, a 3D platform game and more."
       },
       {
         "@type": "VideoGame",
         "name": "Night Drive",
         "url": "https://cashforcopper.us/",
-        "image": "https://cashforcopper.us/assets/night-drive-preview.jpg",
+        "image": "https://cashforcopper.us/assets/night-drive-preview.jpg?v=2",
         "description": "A free browser car game. Steer through night traffic on a lake road, get paid for a clean minute, and try again right away.",
         "genre": ["Car game", "Driving", "Arcade"],
         "playMode": "SinglePlayer",
@@ -79,10 +79,11 @@
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700,900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="wallet.css?v=20261228">
   <script src="fresh.js?v=20261230"></script>
-  <script src="wallet.js?v=20261231"></script>
+  <script src="wallet.js?v=20270101"></script>
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
+  <script src="phone.js?v=20270101"></script>
   <style>
     :root, [data-theme="light"] {
       --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
@@ -265,8 +266,6 @@
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
-      image-rendering: pixelated;
-      image-rendering: crisp-edges;
       touch-action: none;
     }
     .overlay {
@@ -695,6 +694,20 @@
       pointer-events: none;
       z-index: 2; /* above the hit-target button so the icon stays visible */
     }
+    /* The 3D phone (phone.js). Wider than its slot, so it has room to turn. */
+    canvas.phone-gl {
+      display: none;
+      left: 50%;
+      top: 50%;
+      width: 156%;
+      height: 122%;
+      max-width: none;
+      max-height: none;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .phone-scene.is-solid .phone-gl { display: block; }
+    .phone-scene.is-solid .phone-3d { display: none; }
     .phone-3d {
       position: relative;
       width: 100%;
@@ -1744,6 +1757,7 @@
               <a href="/hospital">Medication Time</a>
               <a href="/coins">Bullion Desk</a>
               <a href="/bank">Teller Window</a>
+              <a href="/games">All games</a>
             </nav>
           </div>
         </details>
@@ -1782,6 +1796,7 @@
             <button class="phone-action phone-action--share" id="shareReplayBtn" type="button" hidden aria-hidden="true" tabindex="-1">Share</button>
           </div>
           <div class="phone-scene" aria-hidden="true">
+            <canvas class="phone-gl" id="phoneGl"></canvas>
             <div class="phone-3d">
               <div class="phone-face phone-face--front">
                 <div class="phone-face--front-screen">
@@ -1795,7 +1810,7 @@
                 </div>
               </div>
               <div class="phone-face phone-face--back">
-                <img src="assets/iphone16-back.png" alt="" width="540" height="1024" draggable="false">
+                <img id="phoneBack" src="assets/iphone16-back.webp" alt="" width="512" height="1056" draggable="false">
               </div>
               <div class="phone-edge phone-edge--left"></div>
               <div class="phone-edge phone-edge--right"></div>
@@ -3073,7 +3088,10 @@
   const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
   const liteFx = window.matchMedia('(hover: none), (pointer: coarse)').matches;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  ctx.imageSmoothingEnabled = !liteFx;
+  // Real pixels drawn per game pixel. The board is 560 tall, so a phone or a
+  // retina screen would otherwise stretch it soft. Slow machines step down.
+  let renderK = 1;
+  let renderCap = 2;
   // Player ride — pixel copper/patina BMW X5 (transparent cutout)
   const PLAYER_CAR_IMG = new Image();
   PLAYER_CAR_IMG.src = 'copper_car.png';
@@ -3089,19 +3107,24 @@
   POLICE_CAR_IMG.src = 'police_car.png';
   const POLICE_CAR_SRC = { x: 123, y: 18, w: 791, h: 643 };
   const POLICE_CAR_BASE_W = 55;
-  // Two rear photos of the same WRX, aligned on the bumper. The nearer
-  // shot has a taller wing, so crossfading them reads as perspective.
-  const WRX_FAR_IMG = new Image();
-  WRX_FAR_IMG.src = 'assets/wrx-far.png';
-  const WRX_NEAR_IMG = new Image();
-  WRX_NEAR_IMG.src = 'assets/wrx-near.png';
-  const WRX_BASE_W = 62;
-  // Bumper lip sits on the road. Tires are inset so the body covers them.
-  const WRX_GROUND = 0.96;
-  const WRX_WHEEL_X = 0.26;
-  const WRX_WHEEL_R = 0.095;
-  // Single pipe, left of the plate, on the shared bumper anchor.
-  const WRX_TIPS = [{ fx: 0.36, fy: 0.975, spread: 0 }];
+  // The WRX, cut from two photos of the real car: one from back and above, one
+  // from close behind. Each cell is 520x480 with the bumpers lined up. The third
+  // cell is what sits under the car. The map holds, per pixel, how much is lamp
+  // (red), how much shines (green) and how much takes paint (blue).
+  const WRX_ATLAS_IMG = new Image();
+  WRX_ATLAS_IMG.src = 'assets/wrx-night.webp';
+  const WRX_MAP_IMG = new Image();
+  WRX_MAP_IMG.src = 'assets/wrx-night-map.webp';
+  const WRX_W = 520;
+  const WRX_H = 480;
+  const WRX_ASPECT = WRX_H / WRX_W;
+  const WRX_BASE_W = 60;
+  const WRX_GROUND = 474 / WRX_H;      // where the tires meet the road
+  const WRX_WING_Y = 107;              // above this only the roof differs
+  const WRX_ROOF_FAR = 18;
+  const WRX_ROOF_NEAR = 86;
+  // The one big pipe, left of the plate.
+  const WRX_TIPS = [{ fx: 139 / WRX_W, fy: 441 / WRX_H, spread: 0 }];
   // Where each add-on sits on the photo, as fractions of the sprite box
   // (fx across, fy down from the image top). Measured off the pixels so the
   // glow lands on the lamp, the plate on the plate, the rack on the roof.
@@ -3115,27 +3138,25 @@
     tubes: { fy: 0.975 },
     pool: { fy: 0.97 }
   };
-  // The two WRX plates share a bumper, but the lamps, spoiler, and roof sit
-  // at different heights, so the anchors crossfade with the pictures.
   const WRX_ANCHORS_FAR = {
     tips: WRX_TIPS,
-    lamps: [{ fx: 0.207, fy: 0.653, w: 0.115, h: 0.095 }, { fx: 0.792, fy: 0.657, w: 0.115, h: 0.095 }],
-    brake: { fx: 0.492, fy: 0.465, w: 0.178 },
-    plate: { fx: 0.488, fy: 0.933, w: 0.2, h: 0.128 },
-    rack: { fx: 0.49, fy: 0.045, w: 0.3 },
-    hitch: { fx: 0.49, fy: 0.99 },
-    tubes: { fy: 1.0 },
-    pool: { fy: 1.09 }
+    lamps: [{ fx: 0.213, fy: 0.594, w: 0.12, h: 0.05 }, { fx: 0.784, fy: 0.596, w: 0.12, h: 0.05 }],
+    brake: { fx: 0.498, fy: 0.427, w: 0.178 },
+    plate: { fx: 0.496, fy: 0.837, w: 0.194, h: 0.108 },
+    rack: { fx: 0.506, fy: 0.04, w: 0.36 },
+    hitch: { fx: 0.505, fy: 0.905 },
+    tubes: { fy: 0.93 },
+    pool: { fy: 0.99 }
   };
   const WRX_ANCHORS_NEAR = {
     tips: WRX_TIPS,
-    lamps: [{ fx: 0.207, fy: 0.64, w: 0.11, h: 0.097 }, { fx: 0.785, fy: 0.648, w: 0.11, h: 0.097 }],
-    brake: { fx: 0.484, fy: 0.451, w: 0.18 },
-    plate: { fx: 0.482, fy: 0.926, w: 0.2, h: 0.135 },
-    rack: { fx: 0.5, fy: 0.19, w: 0.58 },
-    hitch: { fx: 0.48, fy: 0.99 },
-    tubes: { fy: 1.0 },
-    pool: { fy: 1.09 }
+    lamps: [{ fx: 0.212, fy: 0.592, w: 0.12, h: 0.05 }, { fx: 0.783, fy: 0.59, w: 0.12, h: 0.05 }],
+    brake: { fx: 0.497, fy: 0.427, w: 0.178 },
+    plate: { fx: 0.496, fy: 0.839, w: 0.194, h: 0.11 },
+    rack: { fx: 0.505, fy: 0.185, w: 0.4 },
+    hitch: { fx: 0.5, fy: 0.905 },
+    tubes: { fy: 0.93 },
+    pool: { fy: 0.99 }
   };
   const overlay = document.getElementById('overlay');
   const overlayTitle = document.getElementById('overlayTitle');
@@ -3162,6 +3183,18 @@
   const nowPlayingTitle = document.getElementById('nowPlayingTitle');
   let nowPlayingTimer = null;
   const phone3dEl = document.querySelector('.phone-3d');
+  // The solid 3D phone, or null where WebGL is missing and the CSS one shows.
+  const phoneSceneEl = document.querySelector('.phone-scene');
+  if (window.NightPhone) phoneSceneEl.classList.add('is-solid');
+  let solidPhone = window.NightPhone
+    ? window.NightPhone.create(document.getElementById('phoneGl'), document.getElementById('phoneBack'))
+    : null;
+  const useFlatPhone = () => {
+    solidPhone = null;
+    phoneSceneEl.classList.remove('is-solid');
+  };
+  if (solidPhone) solidPhone.onLost = useFlatPhone;
+  else useFlatPhone();
   const phoneRhymeEls = Array.from(document.querySelectorAll('#phoneRhyme .phone-rhyme-word'));
   const phoneRhymeTitleEl = document.getElementById('phoneRhymeTitle');
   const freestylePanel = document.getElementById('freestylePanel');
@@ -4687,6 +4720,7 @@
       phoneRhymeEls[i].textContent = words[i] || '';
     }
     fillTitleEl(phoneRhymeTitleEl, title);
+    if (solidPhone) solidPhone.setWords(words, title);
   }
 
   function pickPhoneTitle(exclude) {
@@ -5163,6 +5197,8 @@
       applyPhoneYaw();
     }
     syncPhoneRhyme();
+    // Street lamps slide across the glass at the speed you're driving.
+    if (solidPhone) solidPhone.draw(phoneYawRad(), phoneReduceMotion.matches ? 0.3 : (state.drive?.z || 0) / 150);
   }
 
   function startPhoneRhymeLoop() {
@@ -6745,7 +6781,7 @@
     });
     const videoSource = new CanvasSource(sourceCanvas, {
       codec: 'avc',
-      bitrate: 4_500_000
+      bitrate: renderK > 1 ? 9_000_000 : 4_500_000
     });
     output.addVideoTrack(videoSource, { frameRate: 30 });
     await output.start();
@@ -7153,9 +7189,6 @@
           if (look.id === 'paint') {
             paintSheet = null;
             paintSheetKey = '';
-            wrxPaintFar = null;
-            wrxPaintNear = null;
-            wrxPaintKey = '';
           }
           saveLookColors();
           saveLooks();
@@ -10944,38 +10977,6 @@
     return g;
   }
 
-  // Rear chase view: the tire's axle runs across the car, so we see a tall slab of rubber.
-  function drawWrxRearTire(cx, cy, r, side) {
-    const drop = r * 1.15;
-    const h = r * 2 + drop;
-    const w = r * 2.35;
-    const x = cx - w / 2;
-    const y = cy - r;
-    const rad = w * 0.08;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x + rad, y);
-    ctx.lineTo(x + w - rad, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-    ctx.lineTo(x + w, y + h - rad);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-    ctx.lineTo(x + rad, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-    ctx.lineTo(x, y + rad);
-    ctx.quadraticCurveTo(x, y, x + rad, y);
-    ctx.closePath();
-    ctx.fillStyle = '#12141a';
-    ctx.fill();
-    ctx.clip();
-    const band = w * 0.28;
-    ctx.fillStyle = '#2a3038';
-    if (side < 0) ctx.fillRect(x, y, band, h);
-    else ctx.fillRect(x + w - band, y, band, h);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(x + w * 0.42, y, w * 0.16, h);
-    ctx.restore();
-  }
-
   function drawCarWheel(cx, cy, r, spin, crush) {
     const sq = 1 - crush * 0.35;
     const rx = r * 1.12 * sq;
@@ -11289,6 +11290,13 @@
       const pipeR = Math.max(1.1, 1.35 * s);
       ctx.save();
       ctx.translate(tx, ty);
+      if (playerUsesWrx()) {
+        // The pipe is in the photo; only its heat is drawn.
+        ctx.globalCompositeOperation = 'lighter';
+        softGlow(0, 0, drawW * 0.075, drawW * 0.07, flame, 0.25 + intensity * 0.6);
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = '#1a1a1e';
       ctx.beginPath();
       ctx.ellipse(0, 0, pipeR * 1.15, pipeR * 0.85, 0, 0, Math.PI * 2);
@@ -11378,7 +11386,8 @@
   }
 
   function wrxReady() {
-    return WRX_FAR_IMG.complete && WRX_FAR_IMG.naturalWidth > 0;
+    return WRX_ATLAS_IMG.complete && WRX_ATLAS_IMG.naturalWidth > 0
+      && WRX_MAP_IMG.complete && WRX_MAP_IMG.naturalWidth > 0;
   }
 
   function playerUsesWrx() {
@@ -11495,7 +11504,7 @@
       ctx.ellipse(rx, ry + 4 * s, drawW * 0.24, Math.max(4 * s, drawH * 0.07), 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Third brake light: the strip on the BMW's glass, or the WRX's wing.
+    // Third brake light: the strip on the glass.
     const [bx, by] = spritePoint(drawW, drawH, s, brake.fx, brake.fy);
     const barW = drawW * brake.w;
     const barH = Math.max(1.2, Math.min(2.2 * s, drawH * 0.02));
@@ -11628,24 +11637,11 @@
 
   function drawPlayerLookExtras(drawW, drawH, s, sway = 0) {
     if (lookOn('glow')) drawPlayerGlowTubes(drawW, drawH, s);
-    if (lookOn('taillights')) drawPlayerTaillights(drawW, drawH, s);
+    // The WRX lights its own lenses in the chosen colour; see drawWrxBody.
+    if (lookOn('taillights') && !playerUsesWrx()) drawPlayerTaillights(drawW, drawH, s);
     if (lookOn('rack')) drawPlayerRoofRack(drawW, drawH, s);
     if (lookOn('plate')) drawPlayerPlate(drawW, drawH, s);
     if (lookOn('hitch')) drawPlayerTowChain(drawW, drawH, s, sway);
-  }
-
-  // White WRX panels. Glass, lamps, badge, and the blue plate stay as drawn.
-  function isWrxBody(r, g, b, a) {
-    if (a < 110) return false;
-    const l = (r + g + b) / 3;
-    if (l < 78) return false;
-    const mx = Math.max(r, g, b);
-    const mn = Math.min(r, g, b);
-    if (mx - mn > 120) return false;
-    if (r > g + 48 && r > b + 30 && r > 80) return false;
-    if (b > r + 20 && b > 100 && b + 10 >= g) return false;
-    if (g > r + 12 && g > b + 8) return false;
-    return r + 8 >= b;
   }
 
   // Body metal only. Glass, lamps, badge, plate, and tires stay as drawn.
@@ -11680,10 +11676,6 @@
 
   let paintSheet = null;
   let paintSheetKey = '';
-  let wrxPaintFar = null;
-  let wrxPaintNear = null;
-  let wrxPaintKey = '';
-
   function rgbToHsl(r, g, b) {
     const rn = r / 255;
     const gn = g / 255;
@@ -11780,36 +11772,267 @@
     return sheet;
   }
 
-  function recolorWrx(img, tone) {
-    const sheet = document.createElement('canvas');
-    sheet.width = img.naturalWidth;
-    sheet.height = img.naturalHeight;
-    const g = sheet.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0);
-    const image = g.getImageData(0, 0, sheet.width, sheet.height);
-    const d = image.data;
-    for (let i = 0; i < d.length; i += 4) {
-      if (!isWrxBody(d[i], d[i + 1], d[i + 2], d[i + 3])) continue;
-      const [nr, ng, nb] = paintPixel(d[i], d[i + 1], d[i + 2], tone);
-      d[i] = nr;
-      d[i + 1] = ng;
-      d[i + 2] = nb;
-    }
-    g.putImageData(image, 0, 0);
-    return sheet;
+  function wrxSheet(w = WRX_W, h = WRX_H) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
   }
 
-  function wrxPaintPair() {
-    if (!carPaintOn()) return null;
-    if (!WRX_FAR_IMG.complete || !WRX_FAR_IMG.naturalWidth) return null;
-    const tone = paintTone();
-    const nearOk = WRX_NEAR_IMG.complete && WRX_NEAR_IMG.naturalWidth > 0;
-    const key = `${tone.h}|${tone.s}|${tone.pull}|${tone.metal ? 1 : 0}|${tone.target.join(',')}|${nearOk ? 1 : 0}`;
-    if (wrxPaintKey === key && wrxPaintFar) return { far: wrxPaintFar, near: wrxPaintNear };
-    wrxPaintFar = recolorWrx(WRX_FAR_IMG, tone);
-    wrxPaintNear = nearOk ? recolorWrx(WRX_NEAR_IMG, tone) : null;
-    wrxPaintKey = key;
-    return { far: wrxPaintFar, near: wrxPaintNear };
+  // Everything drawn from the two photos: body, shine and lamps for each view.
+  // Rebuilt only when the paint or lamp colour changes.
+  const wrxArt = { paintKey: null, lampKey: null, body: [], shine: [], lamps: [], src: null, map: null };
+  function wrxLayers() {
+    const art = wrxArt;
+    if (!art.src) {
+      const read = (img, i) => {
+        const g = wrxSheet().getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, i * WRX_W, 0, WRX_W, WRX_H, 0, 0, WRX_W, WRX_H);
+        return g.getImageData(0, 0, WRX_W, WRX_H);
+      };
+      art.src = [0, 1].map((i) => read(WRX_ATLAS_IMG, i));
+      art.map = [0, 1].map((i) => read(WRX_MAP_IMG, i));
+      art.shine = art.map.map((map) => {
+        const c = wrxSheet();
+        const out = new ImageData(WRX_W, WRX_H);
+        for (let i = 0; i < out.data.length; i += 4) {
+          out.data[i] = out.data[i + 1] = out.data[i + 2] = 255;
+          out.data[i + 3] = map.data[i + 1];
+        }
+        c.getContext('2d').putImageData(out, 0, 0);
+        return c;
+      });
+    }
+    const tone = carPaintOn() ? paintTone() : null;
+    const paintKey = tone ? `${tone.metal ? 1 : 0}|${tone.target.join(',')}` : 'white';
+    if (art.paintKey !== paintKey) {
+      art.paintKey = paintKey;
+      art.body = art.src.map((src, n) => {
+        const c = wrxSheet();
+        const out = new ImageData(new Uint8ClampedArray(src.data), WRX_W, WRX_H);
+        const d = out.data;
+        const map = art.map[n].data;
+        for (let i = 0; tone && i < d.length; i += 4) {
+          const k = map[i + 2] / 255;
+          if (k < 0.02) continue;
+          // The photo's light and shade carries the paint: full colour where the
+          // panel is evenly lit, darker in the folds, white at the hot spots.
+          const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+          const shade = Math.pow(l / 0.74, tone.metal ? 1.5 : 1.2);
+          const spec = Math.max(0, (l - 0.8) / 0.2) * (tone.metal ? 0.75 : 0.5);
+          for (let j = 0; j < 3; j++) {
+            const lit = Math.min(255, tone.target[j] * shade);
+            d[i + j] += (lit + (255 - lit) * spec - d[i + j]) * k;
+          }
+        }
+        c.getContext('2d').putImageData(out, 0, 0);
+        return c;
+      });
+    }
+    const lampRgb = lookOn('taillights') ? lookRgb('taillights') : [255, 34, 18];
+    const lampKey = lampRgb.join(',');
+    if (art.lampKey !== lampKey) {
+      art.lampKey = lampKey;
+      art.lamps = art.map.map((map) => {
+        const c = wrxSheet();
+        const out = new ImageData(WRX_W, WRX_H);
+        for (let i = 0; i < out.data.length; i += 4) {
+          const e = map.data[i] / 255;
+          const hot = e * e * 0.5;
+          for (let j = 0; j < 3; j++) out.data[i + j] = lampRgb[j] + (255 - lampRgb[j]) * hot;
+          out.data[i + 3] = map.data[i];
+        }
+        c.getContext('2d').putImageData(out, 0, 0);
+        return c;
+      });
+    }
+    art.lampRgb = lampRgb;
+    return art;
+  }
+
+  // Blend the two views. Below the wing they match. Above it only the roofline
+  // moves, so each picture's roof is stretched to the height in between.
+  function wrxBlend(g, pair, t) {
+    const roof = WRX_ROOF_FAR + (WRX_ROOF_NEAR - WRX_ROOF_FAR) * t;
+    const put = (img, roofY, alpha) => {
+      if (alpha <= 0) return;
+      const k = (WRX_WING_Y - roof) / (WRX_WING_Y - roofY);
+      const from = Math.max(0, roofY - 8);
+      const above = (WRX_WING_Y - from) * k;
+      g.globalAlpha = alpha;
+      g.drawImage(img, 0, from, WRX_W, WRX_WING_Y - from, 0, WRX_WING_Y - above, WRX_W, above);
+      g.drawImage(img, 0, WRX_WING_Y, WRX_W, WRX_H - WRX_WING_Y, 0, WRX_WING_Y, WRX_W, WRX_H - WRX_WING_Y);
+    };
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, WRX_W, WRX_H);
+    // Adding the two shares keeps the body solid all the way through.
+    g.globalCompositeOperation = 'lighter';
+    put(pair[0], WRX_ROOF_FAR, 1 - t);
+    put(pair[1], WRX_ROOF_NEAR, t);
+    g.globalAlpha = 1;
+  }
+
+  // Street lamps the car is passing, and the squad car behind it.
+  function wrxLightsAround(d) {
+    const lights = [];
+    if (!d || !d.route) return lights;
+    const len = d.route.length;
+    for (const pr of d.props || []) {
+      if (pr.kind !== 'light') continue;
+      const ahead = routeSignedDist(d.z + 14, pr.z, len);
+      if (ahead < -70 || ahead > 90) continue;
+      const near = 1 - Math.abs(ahead - 10) / 80;
+      lights.push({
+        x: WRX_W * (0.5 + pr.side * 0.3 - (d.playerX || 0) * 0.2),
+        // Slides from the roof down to the bumper as the lamp goes by overhead.
+        y: 40 + (90 - ahead) / 160 * 330,
+        rx: 300, ry: 78, rgb: '255,196,118', a: 0.95 * near * near
+      });
+    }
+    const cop = d.chaser;
+    if (cop && cop.z < d.z + 14) {
+      const close = Math.max(0, 1 - (d.z + 14 - cop.z) / 160);
+      const high = copAlertLevel(cop) === 'high';
+      const beat = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(performance.now() / (high ? 95 : 300));
+      const a = Math.min(1, close * (high ? 1.7 : 0.7));
+      lights.push({ x: 90, y: 230, rx: 250, ry: 230, rgb: '255,46,40', a: a * beat, wash: true });
+      lights.push({ x: 430, y: 230, rx: 250, ry: 230, rgb: '64,120,255', a: a * (1 - beat), wash: true });
+    }
+    return lights;
+  }
+
+  function paintLight(g, l, a) {
+    g.save();
+    g.translate(l.x, l.y);
+    g.scale(l.rx, l.ry);
+    const glow = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    glow.addColorStop(0, `rgba(${l.rgb},${a})`);
+    glow.addColorStop(0.4, `rgba(${l.rgb},${a * 0.5})`);
+    glow.addColorStop(1, `rgba(${l.rgb},0)`);
+    g.fillStyle = glow;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+  }
+
+  let wrxBody = null;
+  let wrxShine = null;
+  function drawWrxBody(drawW, drawH, s, turn) {
+    const art = wrxLayers();
+    const t = wrxNearBlend(s);
+    const top = -drawH * WRX_GROUND;
+    const px = drawW / WRX_W;
+    if (!wrxBody) {
+      wrxBody = wrxSheet().getContext('2d');
+      wrxShine = wrxSheet().getContext('2d');
+    }
+    const under = (sx, w) => ctx.drawImage(
+      WRX_ATLAS_IMG, WRX_W * 2 + sx, 396, w, WRX_H - 396,
+      -drawW / 2 + sx * px, top + 396 * px, w * px, (WRX_H - 396) * px
+    );
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    under(104, 312);
+    // The tires stay flat on the road while the body leans over them.
+    ctx.save();
+    ctx.rotate(-turn * 0.7);
+    under(0, 104);
+    under(416, 104);
+    ctx.restore();
+
+    wrxBlend(wrxBody, art.body, t);
+    const lights = wrxLightsAround(state.drive);
+    if (lights.length) {
+      wrxBlend(wrxShine, art.shine, t);
+      const g = wrxShine;
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, WRX_W, WRX_H);
+      g.globalCompositeOperation = 'source-atop';
+      // White paint has no room to get brighter, so flashing red and blue tint it.
+      wrxBody.globalCompositeOperation = 'source-atop';
+      for (const l of lights) paintLight(l.wash ? wrxBody : g, l, l.wash ? l.a * 0.6 : l.a);
+    }
+    ctx.drawImage(wrxBody.canvas, -drawW / 2, top, drawW, drawH);
+    ctx.save();
+    const alpha = ctx.globalAlpha;
+    ctx.globalCompositeOperation = 'lighter';
+    if (lights.length) ctx.drawImage(wrxShine.canvas, -drawW / 2, top, drawW, drawH);
+
+    // Lamps: dim while rolling, bright on the brakes.
+    const press = wrxBrake.level;
+    wrxBlend(wrxBody, art.lamps, t);
+    ctx.globalAlpha = alpha * (0.3 + 0.7 * press);
+    ctx.drawImage(wrxBody.canvas, -drawW / 2, top, drawW, drawH);
+    ctx.globalAlpha = alpha;
+    const anchors = playerAnchors(s);
+    for (const lamp of anchors.lamps) {
+      const [lx, ly] = spritePoint(drawW, drawH, s, lamp.fx, lamp.fy);
+      softGlow(lx, ly, drawW * (0.15 + 0.13 * press), drawW * (0.1 + 0.08 * press), art.lampRgb, 0.24 + 0.4 * press);
+    }
+    if (press > 0.02) {
+      const [bx, by] = spritePoint(drawW, drawH, s, anchors.brake.fx, anchors.brake.fy);
+      softGlow(bx, by, drawW * 0.17, drawW * 0.045, art.lampRgb, 0.55 * press);
+    }
+    ctx.restore();
+  }
+
+  function softGlow(x, y, rx, ry, rgb, a) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(rx, ry);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, rgbCss(rgb, a));
+    g.addColorStop(0.35, rgbCss(rgb, a * 0.42));
+    g.addColorStop(0.7, rgbCss(rgb, a * 0.1));
+    g.addColorStop(1, rgbCss(rgb, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+
+  // Eases on fast and off a little slower, like a real bulb.
+  const wrxBrake = { level: 0, at: 0 };
+  function updateWrxBrake() {
+    const d = state.drive;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - wrxBrake.at) / 1000);
+    wrxBrake.at = now;
+    const on = !!state.keys.down || (d && d.speed < 2) || (d && (d.accel || 0) < -18);
+    wrxBrake.level += ((on ? 1 : 0) - wrxBrake.level) * Math.min(1, dt * (on ? 16 : 9));
+  }
+
+  // Shadow under the car and the red its lamps throw on the road behind it.
+  function drawWrxGround(drawW, drawH) {
+    softGlow(0, -drawH * 0.01, drawW * 0.74, drawH * 0.2, [0, 0, 0], 1);
+    for (let i = 0; i < 2; i++) softGlow(0, -drawH * 0.03, drawW * 0.6, drawH * 0.1, [0, 0, 0], 1);
+    const rgb = lookOn('taillights') ? lookRgb('taillights') : [255, 34, 18];
+    const press = wrxBrake.level;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const side of [-0.29, 0.29]) {
+      softGlow(side * drawW, drawH * 0.13, drawW * 0.36, drawH * 0.2, rgb, 0.1 + 0.26 * press);
+      // Long smear, the way damp asphalt pulls a light toward you.
+      softGlow(side * drawW, drawH * 0.24, drawW * 0.07, drawH * 0.34, rgb, 0.12 + 0.24 * press);
+    }
+    ctx.restore();
+  }
+
+  // Low beams on the road ahead: soft pools that overlap, one pair per lamp.
+  function drawPlayerHeadlights(d) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [ahead, half, spread, a] of [[75, 0.5, 0.12, 0.16], [135, 0.62, 0.17, 0.15], [220, 0.75, 0.22, 0.12]]) {
+      const from = projectWorld(d.playerX, 0, d.z + ahead * 0.55, d);
+      const to = projectWorld(d.playerX, 0, d.z + ahead * 1.7, d);
+      const tall = Math.max(2, Math.abs(from.y - to.y) * 0.75);
+      for (const side of [-1, 1]) {
+        const p = projectWorld(d.playerX + side * spread, 0, d.z + ahead, d);
+        softGlow(p.x, p.y, half * 100 * p.scale, tall, [255, 234, 196], a);
+      }
+    }
+    ctx.restore();
   }
 
   // Player car — the photo WRX. The chase cam closes in as you slow down,
@@ -11822,7 +12045,7 @@
     const ride = playerUsesWrx();
     const drawW = (ride ? WRX_BASE_W : PLAYER_CAR_BASE_W) * s;
     const drawH = ride
-      ? drawW * (WRX_FAR_IMG.naturalHeight / WRX_FAR_IMG.naturalWidth)
+      ? drawW * WRX_ASPECT
       : drawW * (PLAYER_CAR_SRC.h / PLAYER_CAR_SRC.w);
     const ready = ride || (PLAYER_CAR_IMG.complete && PLAYER_CAR_IMG.naturalWidth > 0);
     const flames = Math.max(0, Math.min(1, opts.flames || 0));
@@ -11856,42 +12079,16 @@
     ctx.transform(1, pitch * 0.12, 0, 1, 0, 0);
     if (lookOn('glow')) drawPlayerGlow(drawW, drawH, s);
 
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, 3 * s, drawW * (ride ? 0.34 : 0.44), drawH * (ride ? 0.065 : 0.09), 0, 0, Math.PI * 2);
-    ctx.fill();
-
     if (ride) {
-      const wheelR = drawW * WRX_WHEEL_R;
-      const wheelX = drawW * WRX_WHEEL_X;
-      drawWrxRearTire(-wheelX, -wheelR, wheelR, -1);
-      drawWrxRearTire(wheelX, -wheelR, wheelR, 1);
-    }
-
-    if (ride) {
-      const painted = wrxPaintPair();
-      const farImg = painted ? painted.far : WRX_FAR_IMG;
-      const nearImg = painted && painted.near ? painted.near : WRX_NEAR_IMG;
-      const nearReady = nearImg === WRX_NEAR_IMG
-        ? WRX_NEAR_IMG.complete && WRX_NEAR_IMG.naturalWidth > 0
-        : true;
-      const t = nearReady ? wrxNearBlend(s) : 0;
-      const baseAlpha = ctx.globalAlpha;
-      ctx.imageSmoothingEnabled = true;
-      const top = -drawH * WRX_GROUND;
-      // Far stays fully opaque and the near photo fades in over it, so the
-      // two opacities add to 100% or more and the body never goes see-through.
-      if (t < 1) {
-        ctx.globalAlpha = baseAlpha;
-        ctx.drawImage(farImg, -drawW / 2, top, drawW, drawH);
-      }
-      if (t > 0) {
-        ctx.globalAlpha = baseAlpha * t;
-        ctx.drawImage(nearImg, -drawW / 2, top, drawW, drawH);
-      }
-      ctx.globalAlpha = baseAlpha;
+      updateWrxBrake();
+      drawWrxGround(drawW, drawH);
+      drawWrxBody(drawW, drawH, s, roll + yaw * 0.38);
     } else {
-      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(0, 3 * s, drawW * 0.44, drawH * 0.09, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.imageSmoothingEnabled = true;
       const sheet = carPaintOn() ? panelSheet() : null;
       if (sheet) {
         ctx.drawImage(sheet, -drawW / 2, -drawH + 2 * s, drawW, drawH);
@@ -11931,7 +12128,7 @@
     const ride = playerUsesWrx();
     const drawW = (ride ? WRX_BASE_W : PLAYER_CAR_BASE_W) * s;
     const drawH = ride
-      ? drawW * (WRX_FAR_IMG.naturalHeight / WRX_FAR_IMG.naturalWidth)
+      ? drawW * WRX_ASPECT
       : drawW * (PLAYER_CAR_SRC.h / PLAYER_CAR_SRC.w);
     const ang = (d.yaw || 0) * 0.38 + (d.roll || 0);
     const cos = Math.cos(ang);
@@ -12119,53 +12316,14 @@
     ctx.ellipse(0, 3 * s, drawW * 0.44, drawH * 0.09, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(
       POLICE_CAR_IMG,
       POLICE_CAR_SRC.x, POLICE_CAR_SRC.y, POLICE_CAR_SRC.w, POLICE_CAR_SRC.h,
       -drawW / 2, -drawH + 2 * s, drawW, drawH
     );
     drawCopLightBar(drawW, drawH, s, opts.alert || 'low');
-    ctx.restore();
-  }
-
-  // Photo WRX. Far and near plates share a bumper anchor, so the wing
-  // grows as the car fills the frame instead of only scaling one picture.
-  function drawWrxCar(x, y, scale, opts = {}) {
-    const yaw = opts.yaw || 0;
-    const pitch = opts.pitch || 0;
-    const roll = opts.roll || 0;
-    const farReady = WRX_FAR_IMG.complete && WRX_FAR_IMG.naturalWidth > 0;
-    const nearReady = WRX_NEAR_IMG.complete && WRX_NEAR_IMG.naturalWidth > 0;
-    if (opts.smashed || !farReady) {
-      drawLowPolyCar(x, y, Math.min(scale, 1.35), 'sports', opts);
-      return;
-    }
-    const s = Math.max(0.12, scale);
-    const drawW = WRX_BASE_W * s;
-    const drawH = drawW * (WRX_FAR_IMG.naturalHeight / WRX_FAR_IMG.naturalWidth);
-    const tRaw = (s - 0.35) / (1.15 - 0.35);
-    const tClamp = Math.max(0, Math.min(1, tRaw));
-    const t = nearReady ? tClamp * tClamp * (3 - 2 * tClamp) : 0;
-    const baseAlpha = ctx.globalAlpha;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(roll + yaw * 0.38);
-    ctx.transform(1, pitch * 0.12, 0, 1, 0, 0);
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.beginPath();
-    ctx.ellipse(0, 3 * s, drawW * 0.34, drawH * 0.065, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.imageSmoothingEnabled = true;
-    const top = -drawH * WRX_GROUND;
-    if (t < 1) {
-      ctx.globalAlpha = baseAlpha;
-      ctx.drawImage(WRX_FAR_IMG, -drawW / 2, top, drawW, drawH);
-    }
-    if (t > 0) {
-      ctx.globalAlpha = baseAlpha * t;
-      ctx.drawImage(WRX_NEAR_IMG, -drawW / 2, top, drawW, drawH);
-    }
     ctx.restore();
   }
 
@@ -14588,23 +14746,31 @@
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, (1100 - p.relZ) / 260)) * nearFade;
     if (pr.kind === 'light') {
-      const top = projectWorld(xWorld, 55, pr.z, d);
-      ctx.strokeStyle = '#2a2a30';
-      ctx.lineWidth = Math.max(1, 3 * p.scale);
+      // Tall pole, arm out over the lane, and the light it drops on the road.
+      const top = projectWorld(xWorld, 58, pr.z, d);
+      const armX = xWorld - pr.side * 0.42;
+      const head = projectWorld(armX, 61, pr.z, d);
+      const pool = projectWorld(armX, 0, pr.z, d);
+      const k = p.scale;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#23252b';
+      ctx.lineWidth = Math.max(1, 2.2 * k);
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(top.x, top.y);
+      ctx.quadraticCurveTo(top.x, head.y, head.x, head.y);
       ctx.stroke();
-      ctx.fillStyle = '#c9a227';
+      ctx.fillStyle = '#23252b';
+      ctx.fillRect(p.x - 2.4 * k, p.y - 7 * k, 4.8 * k, 7 * k);
       ctx.beginPath();
-      ctx.arc(top.x, top.y, 5 * p.scale, 0, Math.PI * 2);
+      ctx.ellipse(head.x, head.y, 7 * k, 2 * k, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = 'rgba(200,160,60,0.1)';
+      ctx.globalCompositeOperation = 'lighter';
+      softGlow(pool.x, pool.y, 74 * k, 15 * k, [255, 186, 104], 0.34);
+      softGlow(head.x, head.y + 1.5 * k, 24 * k, 20 * k, [255, 190, 110], 0.55);
+      ctx.fillStyle = '#ffe6b8';
       ctx.beginPath();
-      ctx.moveTo(top.x, top.y);
-      ctx.lineTo(p.x - 30 * p.scale, p.y);
-      ctx.lineTo(p.x + 30 * p.scale, p.y);
-      ctx.closePath();
+      ctx.ellipse(head.x, head.y + 1.6 * k, 4.6 * k, 1.3 * k, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (pr.kind === 'hydrant') {
       ctx.fillStyle = '#a03028';
@@ -15916,7 +16082,7 @@
 
   function drawCenterStripes(d, zNear, zFar, fogFar) {
     const FOG = [126, 120, 108];
-    const YELLOW = [214, 168, 46];
+    const YELLOW = [188, 146, 46];
     const stripes = [[-0.042, -0.020], [0.020, 0.042]];
     const span = zFar - zNear;
     const n = Math.max(2, Math.ceil(span / 5));
@@ -16081,6 +16247,7 @@
     const byRouteDist = (a, b) => routeSignedDist(d.z, b.z, pathLen) - routeSignedDist(d.z, a.z, pathLen);
     const ixs = [...(d.route.intersections || [])].sort(byRouteDist);
     for (const ix of ixs) drawIntersection(ix, d);
+    drawPlayerHeadlights(d);
 
     // City blocks and landmarks in one far → near pass so a tower set back
     // behind the lot line is occluded by the greystones in front of it.
@@ -16307,10 +16474,26 @@
     else drawCross();
   }
 
+  // Two slow seconds in a row while driving: draw fewer pixels.
+  const pace = { frames: 0, time: 0, slow: 0 };
+  function watchFrameRate(dt) {
+    if (state.mode !== 'drive' || state.replay.exporting || dt > 0.25 || renderK <= 1) return;
+    pace.frames++;
+    pace.time += dt;
+    if (pace.time < 1) return;
+    pace.slow = pace.frames / pace.time < 42 ? pace.slow + 1 : 0;
+    pace.frames = pace.time = 0;
+    if (pace.slow < 2) return;
+    pace.slow = 0;
+    renderCap = Math.max(1, renderK - 0.5);
+    fitCanvas();
+  }
+
   function frame(ts) {
     if (!state.lastTs) state.lastTs = ts;
     let dt = (ts - state.lastTs) / 1000;
     state.lastTs = ts;
+    watchFrameRate(dt);
     dt = Math.min(dt, 0.05);
     if (!Wallet.tillOpen() || state.replay.exporting) update(dt);
     draw();
@@ -16603,11 +16786,18 @@
     // Widen or narrow the board, then show it at that exact shape. Phones
     // keep their own frame and letterbox; a desktop window fills edge to edge.
     const next = aspectCols();
-    if (next !== COLS || canvas.width !== W || canvas.height !== H) {
+    const dpr = window.devicePixelRatio || 1;
+    const nextW = next * TILE;
+    const shown = Math.min((window.innerWidth || nextW) / nextW, (window.innerHeight || H) / H);
+    // Replay videos keep one size for the whole clip.
+    if (!state.replay.exporting) renderK = Math.max(1, Math.min(renderCap, Math.round(shown * dpr * 4) / 4));
+    if (next !== COLS || canvas.width !== Math.round(nextW * renderK) || canvas.height !== Math.round(H * renderK)) {
       COLS = next;
-      W = COLS * TILE;
-      canvas.width = W;
-      canvas.height = H;
+      W = nextW;
+      canvas.width = Math.round(W * renderK);
+      canvas.height = Math.round(H * renderK);
+      ctx.setTransform(renderK, 0, 0, renderK, 0, 0);
+      ctx.imageSmoothingEnabled = true;
       relayoutColumns();
       const f = state.frog;
       if (f) f.col = Math.max(0, Math.min(COLS - 1, f.col));

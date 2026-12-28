@@ -11,6 +11,7 @@
     "serve": "npx serve .",
     "deploy": "wrangler pages deploy . --project-name=cashforcopper --branch=main --commit-dirty=true",
     "deploy:vercel": "vercel --prod",
+    "announce": "node scripts/indexnow.mjs",
     "players": "node scripts/players.mjs",
     "setup:dns": "bash scripts/setup-dns.sh"
   }

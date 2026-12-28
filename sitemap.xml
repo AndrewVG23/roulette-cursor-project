@@ -2,68 +2,62 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://cashforcopper.us/</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
-    <loc>https://cashforcopper.us/roulette</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://cashforcopper.us/burger</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://cashforcopper.us/craps</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <loc>https://cashforcopper.us/games</loc>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://cashforcopper.us/sheepshead</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://cashforcopper.us/sheepshead/daily</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
-    <loc>https://cashforcopper.us/liquor</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <loc>https://cashforcopper.us/sheepshead-rules</loc>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://cashforcopper.us/craps</loc>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://cashforcopper.us/craps-rules</loc>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://cashforcopper.us/roulette</loc>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://cashforcopper.us/roulette-odds</loc>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://cashforcopper.us/gas</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://cashforcopper.us/liquor</loc>
+    <lastmod>2026-12-28</lastmod>
+  </url>
+  <url>
+    <loc>https://cashforcopper.us/burger</loc>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://cashforcopper.us/hospital</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://cashforcopper.us/coins</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-28</lastmod>
   </url>
   <url>
     <loc>https://cashforcopper.us/bank</loc>
-    <lastmod>2026-12-27</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <lastmod>2026-12-28</lastmod>
   </url>
 </urlset>

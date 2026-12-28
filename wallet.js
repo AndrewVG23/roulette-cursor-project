@@ -107,7 +107,9 @@
       } catch (_) { /* ignore */ }
     }
     if (cash === DEFAULT_CASH) {
-      const legacy = Number(global.localStorage.getItem(LEGACY_PURSE_KEY));
+      // No old purse reads as null, and Number(null) is 0: that left new players with nothing.
+      const saved = global.localStorage.getItem(LEGACY_PURSE_KEY);
+      const legacy = saved === null ? NaN : Number(saved);
       if (Number.isFinite(legacy) && legacy >= 0) cash = Math.round(legacy);
     }
     return { digital: DEFAULT_DIGITAL, cash, gold: 0, index: 1, visits: 0, weeks: 0, fuel: GAS_TANK_GAL };

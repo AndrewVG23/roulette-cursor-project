@@ -1,0 +1,50 @@
+/* Reading pages: rules, odds and the list of games. */
+:root { --bg: #0c1a15; --felt: #13291f; --line: #2c4a3c; --text: #f5edd8; --soft: #c6bb9f; --gold: #e0b450; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.62 'General Sans', system-ui, sans-serif; }
+a { color: var(--gold); text-underline-offset: 0.18em; }
+a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.6rem; padding: 0.9rem max(1.1rem, calc(50vw - 33rem)); background: var(--felt); border-bottom: 1px solid var(--line); }
+.logo { display: block; line-height: 0; }
+.logo img { height: 28px; width: auto; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 1.2rem; font-size: 0.95rem; }
+.top nav a { padding: 0.45rem 0; color: var(--soft); text-decoration: none; }
+.top nav a:hover, .top nav [aria-current] { color: var(--text); box-shadow: inset 0 -2px var(--gold); }
+main { max-width: 44rem; margin: 0 auto; padding: 2.2rem 1.1rem 3rem; }
+main:has(.games) { max-width: 66rem; }
+h1, h2 { font-family: Zodiak, Georgia, serif; font-weight: 700; line-height: 1.15; text-wrap: balance; }
+h1 { margin: 0 0 1rem; font-size: clamp(2rem, 1.4rem + 2.6vw, 3rem); letter-spacing: -0.015em; }
+h2 { margin: 2.6rem 0 0.7rem; font-size: 1.6rem; }
+h3 { margin: 1.6rem 0 0.2rem; font-size: 1.0625rem; font-weight: 600; }
+p { margin: 0 0 1rem; max-width: 42rem; }
+.lede { font-size: 1.2rem; line-height: 1.55; }
+.go { display: flex; flex-wrap: wrap; gap: 0.7rem; margin: 1.4rem 0 1.8rem; }
+.btn { display: inline-flex; align-items: center; min-height: 46px; padding: 0.4rem 1.2rem; border-radius: 4px; background: var(--gold); color: #1d1403; font-weight: 600; text-decoration: none; }
+.btn:hover { background: #efc768; }
+.btn.quiet { background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line); }
+.btn.quiet:hover { background: var(--felt); }
+.steps { margin: 0 0 1rem; padding-left: 1.4rem; }
+.steps li { margin-bottom: 0.7rem; padding-left: 0.3rem; }
+.steps li::marker { color: var(--gold); font-weight: 600; }
+.cards { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 1.2rem; padding: 0; list-style: none; }
+.cards li { display: grid; place-items: center; width: 2.7rem; height: 3.7rem; border-radius: 5px; background: #f6efdc; color: #1c1a17; font-size: 1.25rem; line-height: 1.1; }
+.cards li b { font-size: 1.05rem; align-self: end; }
+.cards .red { color: #b3241c; }
+.scroll { overflow-x: auto; margin: 0 0 1.3rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.98rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+caption { padding-bottom: 0.5rem; text-align: left; color: var(--soft); font-size: 0.92rem; }
+th, td { padding: 0.6rem 0.9rem 0.6rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+thead th { color: var(--soft); font-weight: 500; vertical-align: bottom; }
+tbody th { font-weight: 600; }
+.games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr)); gap: 2.2rem 1.6rem; margin: 2rem 0 0; padding: 0; list-style: none; }
+.games img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.games h2 { margin: 0.8rem 0 0; font-size: 1.35rem; }
+.games h2 a { color: var(--text); text-decoration: none; }
+.games h2 a:hover { text-decoration: underline; }
+.games p { margin: 0 0 0.4rem; }
+.games .kind { color: var(--gold); font-size: 0.92rem; }
+.games .how { color: var(--soft); font-size: 0.92rem; }
+footer { padding: 1.4rem max(1.1rem, calc(50vw - 33rem)) 2.4rem; border-top: 1px solid var(--line); color: var(--soft); font-size: 0.92rem; }
+footer p { margin: 0 0 0.4rem; }
+footer a { margin-right: 1rem; }
