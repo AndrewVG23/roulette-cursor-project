@@ -414,6 +414,13 @@
     .rules-sheet h2 { margin: 0 0 0.6rem; font-size: 1.35rem; }
     .rules-sheet p { margin: 0 0 0.7rem; line-height: 1.45; }
     .rules-sheet .btn { margin-top: 0.35rem; }
+    .rules-sheet p strong { color: #f0cf7a; }
+    #rules-popup .rules-sheet { max-height: min(94dvh, 46rem); }
+    #rules-popup p { margin-bottom: 0.5rem; font-size: 0.93rem; line-height: 1.38; }
+    .card-points { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.7rem; padding: 0; list-style: none; }
+    .card-points li { padding: 0.25rem 0.55rem; border-radius: 4px; background: rgba(255,255,255,.08); font-size: 0.9rem; }
+    .card-points b { color: #f0cf7a; }
+    .is-daily .regular-only, body:not(.is-daily) .daily-only { display: none; }
     .daily-sheet { text-align: center; max-width: 25rem; max-height: min(92dvh, 46rem); outline: none; }
     .rules-sheet .daily-points { font-size: 3rem; font-weight: 700; line-height: 1; margin: 0.2rem 0 0.5rem; color: #f0cf7a; }
     .daily-points small { display: block; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; opacity: 0.8; margin-top: 0.15rem; }
@@ -1016,8 +1023,6 @@
   </div>
   <details class="rules" id="rules">
     <summary>How the hand pays</summary>
-    <p>Five players, 32 cards. Queens, jacks, and diamonds are all the same suit, called trump. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven. In clubs, spades, or hearts, the ace beats the ten, and the ten beats the king. Play a card of the suit that was led. A queen or a jack is never a club, a spade, or a heart.</p>
-    <p>Someone can pick up the two face-down cards. They set two cards aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have a card of. The player with that ace scores with them, and has to save it until that suit is led, then play it. The picker keeps a card of that suit until then too. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
     <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the player with the fewest points who took at least one trick wins the stake from each other player.</p>
     <p>Easy, Medium, and Hard set how the other players bid and play. Your own cards follow the same rules at every level.</p>
   </details>
@@ -1031,10 +1036,14 @@
 </div>
 <div id="rules-popup" class="rules-popup" hidden>
   <div class="rules-sheet" role="dialog" aria-modal="true" aria-labelledby="rules-title">
-    <h2 id="rules-title">How a hand works</h2>
-    <p>Five players, 32 cards. Queens, jacks, and diamonds are trump. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven. In clubs, spades, or hearts, the ace beats the ten, and the ten beats the king. Play a card of the suit that was led. A queen or a jack is never a club, a spade, or a heart.</p>
-    <p>Someone can pick up the two face-down cards. They set two aside, and those points still count for them. Then they name an ace of clubs, spades, or hearts they do not hold, in a suit they still have. The player with that ace scores with them, and has to save it until that suit is led, then play it. The picker keeps a card of that suit until then too. Together they need 61 of the 120 points. Or they name no one and need 61 alone.</p>
-    <p>The hand pays 2 times the stake. It pays 3 if the losing side has fewer than 31 points, and 4 if the losing side takes no tricks. Each loser pays each winner that amount. If nobody picks up the two cards, the lowest score that includes a trick wins the stake from each other player.</p>
+    <h2 id="rules-title">How to play</h2>
+    <p>There are five players and 32 cards. Queens, jacks, and diamonds are all the same suit, called <strong>trump</strong>. Highest first: queen of clubs, spades, hearts, diamonds, then the jacks in that order, then the diamond ace, ten, king, nine, eight, and seven.</p>
+    <p><strong>Follow suit.</strong> Play a card of the suit that was led. If you have none, play any card. A queen or a jack is never a club, spade, or heart. It is always trump.</p>
+    <p><strong>Win the cards.</strong> The highest trump takes all five cards and their points. If no one played trump, the highest card of the suit that was led takes them: ace, ten, king, nine, eight, seven.</p>
+    <p><strong>Partners.</strong> <span class="regular-only">The picker is whoever picks up the two face-down cards.</span><span class="daily-only">You are always the picker in the daily deal.</span> The picker sets two cards aside, which still count, then calls an ace. The player who holds that ace is the picker&rsquo;s partner, and must play it the first time its suit is led.</p>
+    <p><strong>Win the hand.</strong> Together they need 61 of the 120 points.<span class="regular-only"> A picker can also play alone.</span><span class="daily-only"> To win the daily deal, beat the computer&rsquo;s score.</span></p>
+    <ul class="card-points" aria-label="Card points"><li>Ace <b>11</b></li><li>Ten <b>10</b></li><li>King <b>4</b></li><li>Queen <b>3</b></li><li>Jack <b>2</b></li><li>Nine, eight, seven <b>0</b></li></ul>
+    <p class="regular-only"><strong>Pay.</strong> Each loser pays each winner 2 times the stake, 3 if the losers have under 31 points, or 4 if they take no tricks. If nobody picks, the lowest score that includes a trick wins the stake from each player.</p>
     <button type="button" class="btn primary" id="rules-close">Play</button>
   </div>
 </div>
@@ -1108,7 +1117,6 @@ const statusEl = document.getElementById('status');
 const tipTextEl = document.getElementById('tipText');
 const actionsEl = document.getElementById('actions');
 const handEl = document.getElementById('hand');
-const rulesEl = document.getElementById('rules');
 const orderBtn = document.getElementById('orderBtn');
 const CODES = S.buildDeck().map(S.cardCode);
 const THEME_KEY = 'sheepshead-life-theme';
@@ -2990,7 +2998,7 @@ document.body.addEventListener('click', (event) => {
 });
 
 document.getElementById('helpBtn').addEventListener('click', () => {
-  rulesEl.open = !rulesEl.open;
+  openRulesPopup();
 });
 document.getElementById('rules-popup').addEventListener('click', (event) => {
   if (event.target.id === 'rules-popup' || event.target.id === 'rules-close') closeRulesPopup();
