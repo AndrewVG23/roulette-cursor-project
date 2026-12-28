@@ -428,9 +428,13 @@
         .then(() => { stale = true; }, () => {});
     }
 
+    let detail = 2;
+    let share = 1;
     const fitCanvas = () => {
       // Twice the screen's own pixels: the metal rim is about one pixel wide.
-      const k = Math.min(3, window.devicePixelRatio || 1) * 2;
+      // Slower computers ask for less with setDetail.
+      share = canvas.clientHeight / (canvas.parentElement.clientHeight || 1) || 1;
+      const k = Math.min(3, window.devicePixelRatio || 1) * detail;
       const w = Math.round(canvas.clientWidth * k);
       const h = Math.round(canvas.clientHeight * k);
       if (w && h && (canvas.width !== w || canvas.height !== h)) {
@@ -448,6 +452,11 @@
 
     const api = {
       onLost: null,
+      setDetail(k) {
+        if (k === detail) return;
+        detail = k;
+        fitCanvas();
+      },
       setWords(nextWords, nextTitle) {
         words = nextWords.slice();
         title = nextTitle;
@@ -464,7 +473,7 @@
           load(screenTex, page);
         }
         // The phone fills the slot's height; the canvas leaves room to turn.
-        const tall = HY * canvas.clientHeight / canvas.parentElement.clientHeight * 1.03;
+        const tall = HY * share * 1.03;
         const ly = EYE / tall;
         const lx = ly * canvas.height / canvas.width;
         gl.viewport(0, 0, canvas.width, canvas.height);

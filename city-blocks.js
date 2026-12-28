@@ -13,7 +13,7 @@
   const FACE = 1.78;   // lot line
   const PX = { floor: 14, bay: 14, ground: 38 };
   const SEE = 1500;
-  const KEEP = 110;    // pictures held at once
+  const KEEP = 130;    // pictures held at once
   const HAZE = '50,47,54';
 
   // wall, trim, glass, window style
@@ -62,25 +62,36 @@
     const cross = data.cross.map(([z, label, no, left]) => ({ cross: true, z, label, no, left: !!left }));
     const subway = data.subway.map(([z, side]) => ({ z, side }));
     const mich = cross.find((c) => c.z > 23356 && /Michigan/.test(c.label));
-    return { lots, shops, cross, subway, over: mich ? [{ over: true, z: mich.z - 24, z1: mich.z + 24 }] : [], pictures: new Map() };
+    const made = { lots, shops, cross, subway, over: mich ? [{ over: true, z: mich.z - 24, z1: mich.z + 24 }] : [], pictures: new Map() };
+    const fonts = root.document && root.document.fonts;
+    if (fonts && fonts.load) fonts.load('700 20px "General Sans"').then(() => letteringIn(made), () => letteringIn(made));
+    return made;
   }
 
   // One picture per wall: the front, or the plain end that faces the driver.
-  function picture(city, l, end) {
+  function picture(city, l, end, v) {
     const key = l.id * 2 + (end ? 1 : 0);
+    if (city.fine !== v.fine) {
+      city.fine = v.fine;
+      city.pictures.clear();
+    }
     let pic = city.pictures.get(key);
     if (pic) {
       city.pictures.delete(key);
       city.pictures.set(key, pic);
       return pic;
     }
+    // A few new pictures a frame; until its turn comes a wall is one flat colour
+    if (v.made >= 3 && city.started > 3) return { fill: (LOOKS[l.look] || LOOKS.tan)[0] };
+    v.made = (v.made || 0) + 1;
     const wide = end ? l.depth * 100 : l.z1 - l.z0;
     const bays = Math.max(2, Math.min(end ? 9 : 26, Math.round(wide / BAY)));
     const w = bays * PX.bay, h = PX.ground + (l.floors - 1) * PX.floor;
     const c = root.document.createElement('canvas');
-    c.width = w;
-    c.height = h;
+    c.width = Math.ceil(w * v.fine);
+    c.height = Math.ceil(h * v.fine);
     const g = c.getContext('2d');
+    g.scale(c.width / w, c.height / h);
     const [wall, trim, glass, style] = LOOKS[l.look] || LOOKS.tan;
     const rnd = seeded(l.id * 2 + 11 + (end ? 1 : 0));
     g.fillStyle = wall;
@@ -186,52 +197,75 @@
       g.fillRect(0, 4, w, 1.5);
       for (let x = 1; x < w; x += 5) g.fillRect(x, 1.5, 2, 2.5);
     }
-    pic = { c, w, h };
+    pic = { c, w: c.width, h: c.height };
     city.pictures.set(key, pic);
     if (city.pictures.size > KEEP) city.pictures.delete(city.pictures.keys().next().value);
     return pic;
   }
 
+  // Paint the next walls before they come into view, one a frame
+  function warm(city, v, ahead) {
+    city.started = (city.started || 0) + 1;
+    if (v.made) return;
+    for (const l of city.lots) {
+      if (city.pictures.has(l.id * 2)) continue;
+      const s = ahead(l.z0);
+      if (s > 0 && s < v.see + 450) { picture(city, l, false, v); return; }
+    }
+  }
+
   // Lay a picture on an upright wall. a and b run along the foot of the wall.
-  function hang(v, pic, ends, y0, y1, sx0, sx1, haze) {
-    const { ctx } = v;
-    const pts = ends.map((p) => ({ x: p.x, top: p.y - (y1) * p.scale, foot: p.y - y0 * p.scale, u: p.u }));
+  // Each slice leans with the wall, so a few wide ones do the work of many.
+  function hang(v, pic, ends, y0, y1, sx0, sx1, haze, share) {
+    const { ctx, base: B } = v;
+    const pts = ends.map((p) => ({ x: p.x, top: p.y - y1 * p.scale, foot: p.y - y0 * p.scale, u: p.u, k: p.scale }));
     let min = Infinity, max = -Infinity;
     for (const p of pts) { min = Math.min(min, p.x); max = Math.max(max, p.x); }
     if (max < 0 || min > v.W || max - min < 0.6) return;
-    ctx.save();
-    ctx.beginPath();
-    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.top) : ctx.moveTo(p.x, p.top)));
-    for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i].foot);
-    ctx.closePath();
-    if (pic.fill) { ctx.fillStyle = pic.fill; ctx.fill(); }
+    const outline = () => {
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.top) : ctx.moveTo(p.x, p.top)));
+      for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i].foot);
+      ctx.closePath();
+    };
+    if (pic.fill) { ctx.fillStyle = pic.fill; outline(); ctx.fill(); }
     if (pic.c) {
-      ctx.clip();
+      const sh = pic.h * (share || 1);
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i], span = b.x - a.x;
         if (Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > v.W || Math.abs(span) < 0.2) continue;
-        // Equal steps on the wall are not equal steps on screen
-        const ka = ends[i - 1].scale, kb = ends[i].scale;
-        const n = Math.max(1, Math.min(90, Math.ceil(Math.abs(span) / v.slice)));
+        // How far the lean varies over the part in view, and how fast the wall recedes
+        const seen = (p) => (Math.min(v.H, p.foot) - Math.max(0, p.top)) / (p.foot - p.top || 1);
+        const change = Math.abs((a.foot - a.top) - (b.foot - b.top)) * Math.max(0, seen(a), seen(b));
+        const recede = Math.abs(Math.log(b.k / a.k));
+        const n = Math.max(1, Math.min(90, Math.ceil(Math.abs(span) / (3 + v.rough)), Math.ceil(Math.max(change * v.sharp / (2.4 * v.rough), recede / (0.1 * v.rough)))));
+        const slopeTop = (b.top - a.top) / span, slopeFoot = (b.foot - a.foot) / span;
+        const ka = a.k, kb = b.k;
         for (let k = 0; k < n; k++) {
           const t0 = k / n, t1 = (k + 1) / n;
           const xa = a.x + span * t0, xb = a.x + span * t1;
           if (Math.max(xa, xb) < 0 || Math.min(xa, xb) > v.W) continue;
+          // Equal steps on the wall are not equal steps on screen
           const w0 = ka + (kb - ka) * t0, w1 = ka + (kb - ka) * t1;
           const u0 = (a.u * ka + (b.u * kb - a.u * ka) * t0) / w0, u1 = (a.u * ka + (b.u * kb - a.u * ka) * t1) / w1;
           const sa = sx0 + (sx1 - sx0) * u0, sb = sx0 + (sx1 - sx0) * u1, s0 = Math.min(sa, sb), s1 = Math.max(sa, sb);
           const tm = (t0 + t1) / 2, top = a.top + (b.top - a.top) * tm, foot = a.foot + (b.foot - a.foot) * tm;
-          const left = Math.min(xa, xb), width = Math.abs(xb - xa);
-          ctx.drawImage(pic.c, s0, 0, Math.max(0.5, s1 - s0), pic.h, left - 0.4, top - 1, width + 0.8, foot - top + 2);
+          const left = Math.min(xa, xb) - 0.35, width = Math.abs(xb - xa) + 0.7, tall = foot - top;
+          // Lean to match a spot low in the part you can see: the sidewalk edge
+          // is where a step would show most
+          const seenTop = Math.max(0, top), low = seenTop + (Math.min(v.H, foot) - seenTop) * 0.85;
+          const lean = slopeTop + (slopeFoot - slopeTop) * Math.max(0, Math.min(1, (low - top) / (tall || 1))), y = top - lean * width / 2;
+          ctx.setTransform(B.a + B.c * lean, B.b + B.d * lean, B.c, B.d, B.a * left + B.c * y + B.e, B.b * left + B.d * y + B.f);
+          ctx.drawImage(pic.c, s0, 0, Math.max(0.5, s1 - s0), sh, 0, 0, width, tall);
         }
       }
+      ctx.setTransform(B);
     }
-    if (haze > 0.01) {
-      ctx.fillStyle = `rgba(${HAZE},${haze})`;
-      if (pic.c) ctx.fillRect(min - 2, -4000, max - min + 4, 8000);
-      else ctx.fill();
+    if (haze > 0.03) {
+      ctx.fillStyle = `rgba(${HAZE},${haze.toFixed(3)})`;
+      outline();
+      ctx.fill();
     }
-    ctx.restore();
   }
 
   function wallEnds(v, x, z0, z1) {
@@ -250,23 +284,25 @@
   function drawLot(city, l, v, ahead) {
     // ahead: distance from the car to the wall's near end
     const z0 = v.z + ahead, z1 = z0 + (l.z1 - l.z0);
-    if (z0 - v.camZ > SEE || z1 < v.camZ + 30) return;
+    if (z0 - v.camZ > v.see || z1 < v.camZ + 30) return;
     const { ctx } = v, x = l.side * (FACE + l.set);
     const ends = wallEnds(v, x, z0, z1);
     if (!ends) return;
-    const far = ends[0].relZ, fade = Math.min(1, (SEE - far) / 260);
+    const far = ends[0].relZ, fade = Math.min(1, (v.see - far) / 260);
     if (fade <= 0) return;
     const haze = Math.min(0.62, Math.pow(Math.max(0, far - 160) / 1300, 1.1) * 0.8);
     ctx.save();
     ctx.globalAlpha = fade;
-    const front = picture(city, l, false);
+    const front = picture(city, l, false, v);
     hang(v, front, ends, 0, l.h, 0, front.w, haze);
 
     // The end that faces you, where nothing hides it
     if (z0 > v.camZ + 40 && l.endFrom < l.h - 4) {
       const a = v.at(x, z0), b = v.at(x + l.side * l.depth, z0);
-      const pic = picture(city, l, true);
-      hang(v, pic, [{ ...a, u: 0 }, { ...b, u: 1 }], 0, l.h, 0, pic.w, Math.min(0.7, haze + 0.12));
+      const pic = picture(city, l, true, v);
+      // Only the part above the building in front of it
+      const low = Math.max(0, l.endFrom - 3);
+      hang(v, pic, [{ ...a, u: 0 }, { ...b, u: 1 }], low, l.h, 0, pic.w, Math.min(0.7, haze + 0.12), 1 - low / l.h);
       if (a.scale > 0.12 && l.roof !== 'mansard') roof(v, l, a, b, haze);
     }
     if (l.roof === 'mansard') mansard(v, l, x, z0, z1, haze);
@@ -354,14 +390,47 @@
     band(v, x - side * 0.3, z - 7, z + 7, 17, 13.5, x - side * 0.3, '#2d473b');
   }
 
+  const widths = new Map();
   function fit(ctx, text, size, max, weight) {
-    ctx.font = `${weight || 700} ${size}px "General Sans", Helvetica, Arial, sans-serif`;
-    const w = ctx.measureText(text).width;
-    if (w > max) {
-      size *= max / w;
-      ctx.font = `${weight || 700} ${size}px "General Sans", Helvetica, Arial, sans-serif`;
+    const key = `${weight || 700}|${text}`;
+    let w = widths.get(key);
+    if (w == null) {
+      ctx.font = `${weight || 700} 100px "General Sans", Helvetica, Arial, sans-serif`;
+      w = ctx.measureText(text).width / 100;
+      if (fontsIn) widths.set(key, w);
     }
+    if (w * size > max) size = max / w;
+    ctx.font = `${weight || 700} ${size}px "General Sans", Helvetica, Arial, sans-serif`;
     return size;
+  }
+
+  // Signs are lettered once at a few sizes and drawn as pictures after that
+  let fontsIn = false;
+  const signs = new Map();
+  function sign(id, wide, high, k, paint) {
+    const size = k <= 0.8 ? 1 : k <= 1.8 ? 2 : k <= 3.6 ? 4 : 8;
+    const key = `${id}|${size}`;
+    let c = signs.get(key);
+    if (c) return c;
+    c = root.document.createElement('canvas');
+    c.width = Math.ceil(wide * size);
+    c.height = Math.ceil(high * size);
+    const g = c.getContext('2d');
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.scale(c.width / wide, c.height / high);
+    paint(g);
+    signs.set(key, c);
+    if (signs.size > 160) signs.delete(signs.keys().next().value);
+    return c;
+  }
+  // Start over once the real lettering has loaded
+  function letteringIn(city) {
+    if (fontsIn) return;
+    fontsIn = true;
+    signs.clear();
+    widths.clear();
+    for (const s of city.shops) s.pic = null;
   }
 
   function twoLines(name) {
@@ -416,18 +485,19 @@
     const left = s.side < 0 ? a.x : a.x - wide * k, top = a.y - (33 + high) * k;
     ctx.fillStyle = '#17181b';
     ctx.fillRect(left - (s.side > 0 ? 0 : 3 * k), top - 1.5 * k, (wide + 3) * k, 1.4 * k);
-    ctx.fillStyle = back;
-    ctx.fillRect(left, top, wide * k, high * k);
-    ctx.strokeStyle = 'rgba(225,212,180,0.45)';
-    ctx.lineWidth = Math.max(0.6, 0.7 * k);
-    ctx.strokeRect(left + 1 * k, top + 1 * k, (wide - 2) * k, (high - 2) * k);
-    ctx.fillStyle = ink;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    rows.forEach((t, i) => {
-      fit(ctx, t, 7 * k, (wide - 5) * k);
-      ctx.fillText(t, left + wide * k / 2, top + high * k * (rows.length > 1 ? 0.3 + i * 0.42 : 0.53));
+    const blade = sign(`shop|${s.name}`, wide, high, k * v.sharp, (g) => {
+      g.fillStyle = back;
+      g.fillRect(0, 0, wide, high);
+      g.strokeStyle = 'rgba(225,212,180,0.45)';
+      g.lineWidth = 0.7;
+      g.strokeRect(1, 1, wide - 2, high - 2);
+      g.fillStyle = ink;
+      rows.forEach((t, i) => {
+        fit(g, t, 7, wide - 5);
+        g.fillText(t, wide / 2, high * (rows.length > 1 ? 0.3 + i * 0.42 : 0.53));
+      });
     });
+    ctx.drawImage(blade, left, top, wide * k, high * k);
   }
 
   // The side street itself: asphalt through the sidewalk on both sides
@@ -458,20 +528,21 @@
     ctx.globalAlpha = Math.min(1, (k - 0.24) / 0.12);
     ctx.fillStyle = '#3b3d42';
     ctx.fillRect(p.x - 0.9 * k, top, 1.8 * k, 66 * k);
-    ctx.fillStyle = '#17553a';
-    ctx.fillRect(left, top, wide * k, high * k);
-    ctx.strokeStyle = 'rgba(232,238,232,0.75)';
-    ctx.lineWidth = Math.max(0.6, 0.6 * k);
-    ctx.strokeRect(left + 0.9 * k, top + 0.9 * k, (wide - 1.8) * k, (high - 1.8) * k);
-    ctx.fillStyle = '#eef2ea';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    fit(ctx, c.label, 7 * k, (wide - 6) * k);
-    ctx.fillText(c.label, p.x, top + (c.no ? 6.4 : 6.3) * k);
-    if (c.no) {
-      fit(ctx, c.no, 4.6 * k, (wide - 6) * k, 600);
-      ctx.fillText(c.no, p.x, top + 12.8 * k);
-    }
+    const pic = sign(`street|${c.label}|${c.no}`, wide, high, k * v.sharp, (g) => {
+      g.fillStyle = '#17553a';
+      g.fillRect(0, 0, wide, high);
+      g.strokeStyle = 'rgba(232,238,232,0.75)';
+      g.lineWidth = 0.6;
+      g.strokeRect(0.9, 0.9, wide - 1.8, high - 1.8);
+      g.fillStyle = '#eef2ea';
+      fit(g, c.label, 7, wide - 6);
+      g.fillText(c.label, wide / 2, c.no ? 6.4 : 6.3);
+      if (c.no) {
+        fit(g, c.no, 4.6, wide - 6, 600);
+        g.fillText(c.no, wide / 2, 12.8);
+      }
+    });
+    ctx.drawImage(pic, left, top, wide * k, high * k);
     ctx.restore();
   }
 
@@ -497,11 +568,11 @@
   // Michigan Avenue crosses over Grand on a viaduct
   function drawOver(o, v, ahead) {
     const z0 = v.z + ahead, z1 = z0 + (o.z1 - o.z);
-    if (z0 < v.camZ + 30 || z0 - v.camZ > SEE) return;
+    if (z0 < v.camZ + 30 || z0 - v.camZ > v.see) return;
     const { ctx } = v, L = v.at(-4.5, z0), R = v.at(4.5, z0), s = L.scale;
     const l2 = v.at(-4.5, z1), r2 = v.at(4.5, z1);
     ctx.save();
-    ctx.globalAlpha = Math.min(1, (SEE - L.relZ) / 260);
+    ctx.globalAlpha = Math.min(1, (v.see - L.relZ) / 260);
     const low = 74, high = 96;
     ctx.fillStyle = '#121316';
     ctx.beginPath();
@@ -654,5 +725,5 @@
     ctx.restore();
   }
 
-  root.CityBlocks = { create, whereAt, drawMapStreets, drawMapNames, drawLot, drawCrossRoad, drawStreetSign, drawSubway, drawOver, FACE, SEE };
+  root.CityBlocks = { create, warm, whereAt, drawMapStreets, drawMapNames, drawLot, drawCrossRoad, drawStreetSign, drawSubway, drawOver, FACE, SEE };
 })(typeof window !== 'undefined' ? window : globalThis);

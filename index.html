@@ -83,9 +83,9 @@
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
-  <script src="phone.js?v=20270102"></script>
+  <script src="phone.js?v=20270105"></script>
   <script src="wreck.js?v=20270103"></script>
-  <script src="city-blocks.js?v=20270104"></script>
+  <script src="city-blocks.js?v=20270105"></script>
   <style>
     :root, [data-theme="light"] {
       --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
@@ -2967,6 +2967,25 @@
     return d >= -behind && d <= ahead;
   }
 
+  // Same answer as interpRouteGeo(...).e, remembering which leg was used last
+  let legHint = 0;
+  function routeEast(wps, z) {
+    const last = wps.length - 1;
+    z = wrapRouteZ(z, wps[last].z);
+    if (z <= wps[0].z) return wps[0].e;
+    let i = legHint;
+    if (i >= last || z < wps[i].z || z > wps[i + 1].z) {
+      let lo = 0, hi = last - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (z > wps[mid + 1].z) lo = mid + 1; else hi = mid;
+      }
+      i = legHint = lo;
+    }
+    const a = wps[i], b = wps[i + 1];
+    return a.e + (b.e - a.e) * ((z - a.z) / (b.z - a.z || 1));
+  }
+
   function sampleRouteAt(route, z, d) {
     if (!route) return { x: 0, curve: 0, heading: 0, label: null };
     const wps = d ? activeRouteWaypoints(d) : route.waypoints;
@@ -3101,12 +3120,32 @@
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
-  const liteFx = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+  const touchLite = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+  let liteFx = touchLite;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Real pixels drawn per game pixel. The board is 560 tall, so a phone or a
   // retina screen would otherwise stretch it soft. Slow machines step down.
   let renderK = 1;
   let renderCap = 2;
+  // Steps for slower computers, best looking first. cap: sharpness of the board.
+  // phone / phoneMs: sharpness of the 3D phone and time between its frames.
+  // see: how far the street is drawn. rough: how coarse a wall's slices may be.
+  const TIERS = [
+    { cap: 2, phone: 2, phoneMs: 0, see: 1500, rough: 1, shine: true },
+    { cap: 1.5, phone: 1.25, phoneMs: 30, see: 1500, rough: 1.5, shine: true },
+    { cap: 1, phone: 1, phoneMs: 45, see: 1250, rough: 1.6, shine: true, lite: true },
+    { cap: 0.8, phone: 0.8, phoneMs: 60, see: 1050, rough: 2, shine: false, lite: true },
+    { cap: 0.62, phone: 0.7, phoneMs: 90, see: 900, rough: 2.4, shine: false, lite: true }
+  ];
+  let tier = 0;
+  let quality = TIERS[0];
+  function setTier(n) {
+    tier = Math.max(0, Math.min(TIERS.length - 1, n));
+    quality = TIERS[tier];
+    renderCap = quality.cap;
+    liteFx = touchLite || !!quality.lite;
+    if (solidPhone) solidPhone.setDetail(quality.phone);
+  }
   // Player ride — pixel copper/patina BMW X5 (transparent cutout)
   const PLAYER_CAR_IMG = new Image();
   PLAYER_CAR_IMG.src = 'copper_car.png';
@@ -5194,6 +5233,7 @@
     phoneRhymeFront = front;
   }
 
+  let phoneDrawnTs = -1e9;
   function tickPhoneSpin(ts) {
     if (!phone3dEl || state.phase !== 'drive') return;
     if (!phoneSpinLastTs) phoneSpinLastTs = ts;
@@ -5209,11 +5249,15 @@
       phoneSpinRate += (target - phoneSpinRate) * Math.min(1, dt * ease);
       phoneYawDeg = (phoneYawDeg + phoneSpinRate * dt) % 360;
       if (phoneYawDeg < 0) phoneYawDeg += 360;
-      applyPhoneYaw();
     }
     syncPhoneRhyme();
+    if (ts - phoneDrawnTs < quality.phoneMs) return;
+    phoneDrawnTs = ts;
+    applyPhoneYaw();
     // Street lamps slide across the glass at the speed you're driving.
-    if (solidPhone) solidPhone.draw(phoneYawRad(), phoneReduceMotion.matches ? 0.3 : (state.drive?.z || 0) / 300);
+    if (solidPhone) {
+      solidPhone.draw(phoneYawRad(), phoneReduceMotion.matches ? 0.3 : (state.drive?.z || 0) / 300);
+    }
   }
 
   function startPhoneRhymeLoop() {
@@ -6639,6 +6683,17 @@
     }
     updateReplayButton();
     updateShareReplayButton();
+  }
+
+  let hudSeen = '';
+  let hudAt = 0;
+  function syncDriveHud(d) {
+    const now = performance.now();
+    const seen = `${isPhoneOpen()}|${d.navTarget}|${state.replay.playing}|${state.replay.buffer.length >= 2}`;
+    if (seen === hudSeen && now - hudAt < 220) return;
+    hudSeen = seen;
+    hudAt = now;
+    updateHUD();
   }
 
   function replaySnapDrive(d) {
@@ -9632,7 +9687,7 @@
       if (state.mode !== 'drive') return;
     }
 
-    updateHUD();
+    syncDriveHud(d);
 
     if (Math.floor(d.rpmPulse * 5) !== Math.floor((d.rpmPulse - dt) * 5) && d.speed > 20) {
       beep(70 + d.speed * 1.1, 0.025, 'sawtooth', 0.01);
@@ -11007,6 +11062,7 @@
   }
 
   // Chase-cam projection — Frenet frame along the map path so curves match the reference map
+  const roadCam = { z: NaN, route: null, x: 0, cos: 1, sin: 0 };
   function projectWorld(wx, wy, wz, d) {
     const camX = (d.camX != null ? d.camX : d.playerX);
     const camY = d.camY || 46;
@@ -11020,13 +11076,18 @@
       const len = wps[wps.length - 1].z;
       const zCamRoute = wrapRouteZ(zCam, len);
       const zPtRoute = wrapRouteZ(wz, len);
-      const camFrame = sampleRouteFrame(wps, route, zCamRoute);
-      const ptFrame = sampleRouteFrame(wps, route, zPtRoute);
+      if (roadCam.z !== zCamRoute || roadCam.route !== route) {
+        const f = sampleRouteFrame(wps, route, zCamRoute);
+        roadCam.z = zCamRoute;
+        roadCam.route = route;
+        roadCam.x = f.x;
+        roadCam.cos = Math.cos(f.heading);
+        roadCam.sin = Math.sin(f.heading);
+      }
       let dz = routeAheadDist(zCamRoute, zPtRoute, len);
       if (dz > len * 0.5) dz -= len;
-      const dx = (ptFrame.x + wx) - (camFrame.x + camX);
-      const cos = Math.cos(camFrame.heading);
-      const sin = Math.sin(camFrame.heading);
+      const dx = (routeEast(wps, zPtRoute) * route.xPerBlock + wx) - (roadCam.x + camX);
+      const { cos, sin } = roadCam;
       const relForward = dz * cos + dx * sin;
       const relLateral = -dz * sin + dx * cos;
       rx = relLateral * 100;
@@ -12008,7 +12069,9 @@
       g.drawImage(img, 0, from, WRX_W, WRX_WING_Y - from, 0, WRX_WING_Y - above, WRX_W, above);
       g.drawImage(img, 0, WRX_WING_Y, WRX_W, WRX_H - WRX_WING_Y, 0, WRX_WING_Y, WRX_W, WRX_H - WRX_WING_Y);
     };
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    const k = g.canvas.width / WRX_W;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.imageSmoothingQuality = 'high';
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     g.clearRect(0, 0, WRX_W, WRX_H);
@@ -12019,12 +12082,15 @@
     g.globalAlpha = 1;
   }
 
+  // Props close enough to draw this frame, set by drawDrive
+  const nearProps = { of: null, list: [] };
+
   // Street lamps the car is passing, and the squad car behind it.
   function wrxLightsAround(d) {
     const lights = [];
     if (!d || !d.route) return lights;
     const len = d.route.length;
-    for (const pr of d.props || []) {
+    for (const pr of nearProps.of === d ? nearProps.list : d.props || []) {
       if (pr.kind !== 'light') continue;
       const ahead = routeSignedDist(d.z + 14, pr.z, len);
       if (ahead < -70 || ahead > 90) continue;
@@ -12061,23 +12127,44 @@
     g.restore();
   }
 
-  let wrxBody = null;
-  let wrxShine = null;
+  // Body, lamps, shine and underside, blended once and kept until the paint,
+  // the size on screen or the camera's distance changes.
+  const wrxKept = { key: '', k: 0 };
+  function wrxKeep(art, t, drawW) {
+    const k = Math.min(1, Math.ceil(drawW * renderK * 1.1 / WRX_W * 16) / 16);
+    const step = Math.round(t * 40) / 40;
+    const key = `${k}|${step}|${art.paintKey}|${art.lampKey}`;
+    if (wrxKept.key === key) return wrxKept;
+    if (wrxKept.k !== k) {
+      wrxKept.k = k;
+      for (const n of ['body', 'lamps', 'shine', 'glow', 'under']) {
+        wrxKept[n] = wrxSheet(Math.round(WRX_W * k), Math.round(WRX_H * k)).getContext('2d');
+      }
+      const u = wrxKept.under;
+      u.setTransform(k, 0, 0, k, 0, 0);
+      u.imageSmoothingQuality = 'high';
+      u.drawImage(WRX_ATLAS_IMG, WRX_W * 2, 396, WRX_W, WRX_H - 396, 0, 396, WRX_W, WRX_H - 396);
+    }
+    wrxBlend(wrxKept.body, art.body, step);
+    wrxBlend(wrxKept.lamps, art.lamps, step);
+    wrxBlend(wrxKept.shine, art.shine, step);
+    wrxKept.key = key;
+    return wrxKept;
+  }
+
   function drawWrxBody(drawW, drawH, s, turn) {
     const art = wrxLayers();
     const t = wrxNearBlend(s);
     const top = -drawH * WRX_GROUND;
     const px = drawW / WRX_W;
-    if (!wrxBody) {
-      wrxBody = wrxSheet().getContext('2d');
-      wrxShine = wrxSheet().getContext('2d');
-    }
+    const kept = wrxKeep(art, t, drawW);
+    const k = kept.k;
     const under = (sx, w) => ctx.drawImage(
-      WRX_ATLAS_IMG, WRX_W * 2 + sx, 396, w, WRX_H - 396,
+      kept.under.canvas, sx * k, 396 * k, w * k, (WRX_H - 396) * k,
       -drawW / 2 + sx * px, top + 396 * px, w * px, (WRX_H - 396) * px
     );
     ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
+    ctx.imageSmoothingQuality = 'medium';
     under(104, 312);
     // The tires stay flat on the road while the body leans over them.
     ctx.save();
@@ -12086,30 +12173,39 @@
     under(416, 104);
     ctx.restore();
 
-    wrxBlend(wrxBody, art.body, t);
-    const lights = wrxLightsAround(state.drive);
-    if (lights.length) {
-      wrxBlend(wrxShine, art.shine, t);
-      const g = wrxShine;
+    const lights = quality.shine ? wrxLightsAround(state.drive) : [];
+    const wash = lights.some((l) => l.wash);
+    const g = kept.glow;
+    const start = (from) => {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'copy';
+      g.drawImage(from.canvas, 0, 0);
+      g.setTransform(k, 0, 0, k, 0, 0);
+    };
+    // White paint has no room to get brighter, so flashing red and blue tint it.
+    if (wash) {
+      start(kept.body);
+      g.globalCompositeOperation = 'source-atop';
+      for (const l of lights) if (l.wash) paintLight(g, l, l.a * 0.6);
+    }
+    ctx.drawImage((wash ? g : kept.body).canvas, -drawW / 2, top, drawW, drawH);
+    ctx.save();
+    const alpha = ctx.globalAlpha;
+    ctx.globalCompositeOperation = 'lighter';
+    if (lights.some((l) => !l.wash)) {
+      start(kept.shine);
       g.globalCompositeOperation = 'source-in';
       g.fillStyle = '#000';
       g.fillRect(0, 0, WRX_W, WRX_H);
       g.globalCompositeOperation = 'source-atop';
-      // White paint has no room to get brighter, so flashing red and blue tint it.
-      wrxBody.globalCompositeOperation = 'source-atop';
-      for (const l of lights) paintLight(l.wash ? wrxBody : g, l, l.wash ? l.a * 0.6 : l.a);
+      for (const l of lights) if (!l.wash) paintLight(g, l, l.a);
+      ctx.drawImage(g.canvas, -drawW / 2, top, drawW, drawH);
     }
-    ctx.drawImage(wrxBody.canvas, -drawW / 2, top, drawW, drawH);
-    ctx.save();
-    const alpha = ctx.globalAlpha;
-    ctx.globalCompositeOperation = 'lighter';
-    if (lights.length) ctx.drawImage(wrxShine.canvas, -drawW / 2, top, drawW, drawH);
 
     // Lamps: dim while rolling, bright on the brakes.
     const press = wrxBrake.level;
-    wrxBlend(wrxBody, art.lamps, t);
     ctx.globalAlpha = alpha * (0.3 + 0.7 * press);
-    ctx.drawImage(wrxBody.canvas, -drawW / 2, top, drawW, drawH);
+    ctx.drawImage(kept.lamps.canvas, -drawW / 2, top, drawW, drawH);
     ctx.globalAlpha = alpha;
     const anchors = playerAnchors(s);
     for (const lamp of anchors.lamps) {
@@ -12714,7 +12810,9 @@
 
   function drawLakeStrip(z0, z1, d, fogT) {
     // LSD water side: curb → green buffer → trail → sand → lake (not road-to-water)
-    if (!routeEnvAt(d, z0).onLakefront && !routeEnvAt(d, z1).onLakefront) return;
+    const wps = activeRouteWaypoints(d);
+    const shore = (d.route.lakeEastOf ?? 2.55) - 0.5;
+    if (!(routeEast(wps, z0) > shore) && !(routeEast(wps, z1) > shore)) return;
     const parkIn = DW.WALK;
     const trailIn = DW.WALK + 0.5;
     const sandIn = DW.WALK + 0.74;
@@ -14180,7 +14278,11 @@
 
   // The camera as city-blocks.js needs it
   function cityView(d) {
-    return { ctx, W, H, z: d.z, camZ: d.z - (d.camBack || 110), slice: liteFx ? 6 : 4, at: (x, z) => projectWorld(x, 0, z, d) };
+    return {
+      ctx, W, H, z: d.z, camZ: d.z - (d.camBack || 110), base: ctx.getTransform(), sharp: renderK,
+      rough: Math.max(quality.rough, touchLite ? 2 : 1), see: quality.see, fine: quality.cap < 1 ? 0.6 : 1,
+      at: (x, z) => projectWorld(x, 0, z, d)
+    };
   }
 
   function drawBuilding(b, d) {
@@ -16469,27 +16571,35 @@
       for (const list of [city.lots, city.over]) {
         for (const l of list) {
           const s = routeSignedDist(d.z, l.z, pathLen);
-          if (s < window.CityBlocks.SEE && s + (l.z1 - l.z) > -90) facades.push(l);
+          if (s < quality.see && s + (l.z1 - l.z) > -90) facades.push(l);
         }
       }
       for (const c of city.cross) window.CityBlocks.drawCrossRoad(c, view, routeSignedDist(d.z, c.z, pathLen));
     }
-    facades.sort((a, b) => facadeDepth(b) - facadeDepth(a));
-    for (const f of facades) {
+    const deep = facades.map((f) => [facadeDepth(f), f]).sort((a, b) => b[0] - a[0]);
+    for (const [, f] of deep) {
       if (f.block) window.CityBlocks.drawLot(city, f, view, routeSignedDist(d.z, f.z, pathLen));
       else if (f.over) window.CityBlocks.drawOver(f, view, routeSignedDist(d.z, f.z, pathLen));
       else if (f.lm) drawLandmark(f, d);
       else drawBuilding(f, d);
     }
     if (city) {
+      window.CityBlocks.warm(city, view, (z) => routeSignedDist(d.z, z, pathLen));
       for (const s of city.subway) window.CityBlocks.drawSubway(s, view, routeSignedDist(d.z, s.z, pathLen));
       const signs = [...city.cross].sort(byRouteDist);
       const clearOfExit = (c) => !c.left || !(d.exits || []).some((ex) => !ex.taken && Math.abs(ex.z - 40 - c.z) < 110);
       for (const c of signs) if (clearOfExit(c)) window.CityBlocks.drawStreetSign(c, view, routeSignedDist(d.z, c.z, pathLen));
     }
 
-    const props = [...d.props].sort(byRouteDist);
-    for (const pr of props) drawStreetProp(pr, d);
+    const props = [];
+    for (const pr of d.props) {
+      const s = routeSignedDist(d.z, pr.z, pathLen);
+      if (s > -200 && s < 1950) props.push([s, pr]);
+    }
+    props.sort((a, b) => b[0] - a[0]);
+    nearProps.of = d;
+    nearProps.list = props.map((p) => p[1]);
+    for (const pr of nearProps.list) drawStreetProp(pr, d);
 
     // EXIT ramps + gantry signs
     const exits = [...(d.exits || [])].sort(byRouteDist);
@@ -16697,19 +16807,68 @@
     else drawCross();
   }
 
-  // Two slow seconds in a row while driving: draw fewer pixels.
-  const pace = { frames: 0, time: 0, slow: 0 };
+  // Watches the frame rate while driving and moves between TIERS. The step that
+  // worked is remembered, so the next visit starts there.
+  const PACE_KEY = 'c4c-drive-pace';
+  const pace = { frames: 0, time: 0, slow: 0, smooth: 0, from: null, tried: 99, stay: false, locked: false };
+  function startTier() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PACE_KEY) || 'null');
+      if (saved && Date.now() - saved.at < 14 * 864e5) return saved.tier;
+    } catch (_) { /* private window */ }
+    // No graphics hardware: the browser paints every pixel on the processor
+    let card = '';
+    try {
+      const gl = document.getElementById('phoneGl')?.getContext('webgl2');
+      const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+      if (!gl && !touchLite) card = 'software';
+    } catch (_) { /* keep the default */ }
+    if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) return 3;
+    const small = (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2;
+    return small && !touchLite ? 2 : 0;
+  }
+  function moveTier(n) {
+    setTier(n);
+    fitCanvas();
+    pace.slow = pace.smooth = 0;
+    try { localStorage.setItem(PACE_KEY, JSON.stringify({ tier, at: Date.now() })); } catch (_) { /* private window */ }
+  }
   function watchFrameRate(dt) {
-    if (state.mode !== 'drive' || state.replay.exporting || dt > 0.25 || renderK <= 1) return;
+    if (state.mode !== 'drive' || state.replay.exporting || dt > 0.6 || pace.locked) return;
     pace.frames++;
     pace.time += dt;
     if (pace.time < 1) return;
-    pace.slow = pace.frames / pace.time < 42 ? pace.slow + 1 : 0;
+    const fps = pace.frames / pace.time;
     pace.frames = pace.time = 0;
-    if (pace.slow < 2) return;
+    pace.tried++;
+    if (fps < 42) {
+      pace.smooth = 0;
+      pace.slow += fps < 24 ? 2 : 1;
+      if (pace.slow < 2) return;
+      // Two steps down and no faster: the browser is holding the rate itself
+      // (battery saver), so give the picture back and leave it alone.
+      if (pace.from && tier - pace.from.tier >= 2 && fps < pace.from.fps * 1.08) {
+        pace.locked = true;
+        moveTier(pace.from.tier);
+        return;
+      }
+      if (tier >= TIERS.length - 1) { pace.slow = 0; return; }
+      if (!pace.from) pace.from = { tier, fps };
+      // The last step up was too much for this computer: stop trying
+      if (pace.tried < 20) pace.stay = true;
+      moveTier(tier + (fps < 24 ? 2 : 1));
+      return;
+    }
     pace.slow = 0;
-    renderCap = Math.max(1, renderK - 0.5);
-    fitCanvas();
+    pace.from = null;
+    // Half a minute of smooth driving earns a try at the next step up, so a
+    // short slowdown from something else does not stick
+    pace.smooth = fps > 56 ? pace.smooth + 1 : 0;
+    if (tier > 0 && !pace.stay && pace.smooth >= 30) {
+      pace.tried = 0;
+      moveTier(tier - 1);
+    }
   }
 
   function frame(ts) {
@@ -17014,7 +17173,7 @@
     if (!state.replay.exporting) {
       const nextW = aspectWidth();
       const shown = Math.min(vw / nextW, vh / H);
-      renderK = Math.max(1, Math.min(renderCap, Math.round(shown * (window.devicePixelRatio || 1) * 4) / 4));
+      renderK = Math.min(renderCap, Math.max(1, Math.round(shown * (window.devicePixelRatio || 1) * 4) / 4));
       // Video needs an even number of pixels each way.
       const pxW = Math.round(nextW * renderK / 2) * 2;
       const pxH = Math.round(H * renderK / 2) * 2;
@@ -17052,6 +17211,7 @@
     canvas.style.transform = 'translate(-50%, -50%)';
   }
   window.addEventListener('resize', fitCanvas);
+  setTier(startTier());
   fitCanvas();
 
   setPhaseUI();
