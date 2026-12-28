@@ -43,7 +43,7 @@
       float t = fract(travel + float(i) * 0.5);
       vec3 l = normalize(vec3(-0.8, 0.62, mix(-1.4, 2.4, t)));
       float k = mix(150.0, 5.0, rough);
-      c += vec3(1.0, 0.72, 0.42) * pow(max(dot(r, l), 0.0), k) * sin(3.1416 * t) * mix(1.7, 0.5, rough);
+      c += vec3(1.0, 0.72, 0.42) * pow(max(dot(r, l), 0.0), k) * sin(3.1416 * t) * mix(0.9, 0.3, rough);
     }
     return c;
   }

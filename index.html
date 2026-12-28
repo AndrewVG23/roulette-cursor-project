@@ -83,7 +83,7 @@
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
-  <script src="phone.js?v=20270101"></script>
+  <script src="phone.js?v=20270102"></script>
   <style>
     :root, [data-theme="light"] {
       --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
@@ -5198,7 +5198,7 @@
     }
     syncPhoneRhyme();
     // Street lamps slide across the glass at the speed you're driving.
-    if (solidPhone) solidPhone.draw(phoneYawRad(), phoneReduceMotion.matches ? 0.3 : (state.drive?.z || 0) / 150);
+    if (solidPhone) solidPhone.draw(phoneYawRad(), phoneReduceMotion.matches ? 0.3 : (state.drive?.z || 0) / 300);
   }
 
   function startPhoneRhymeLoop() {
@@ -6546,13 +6546,11 @@
         if (zi % 3 === 0) d.props.push({ z: routeZ + 28, side: env.lakeSide, kind: 'tree', xOff: 0.52 });
         if (zi % 5 === 0) d.props.push({ z: routeZ + 34, side: env.lakeSide, kind: 'bench', xOff: 0.62 });
         if (zi % 8 === 0) d.props.push({ z: routeZ + 42, side: env.lakeSide, kind: 'boat', xOff: 1.62 });
-        d.props.push({ z: routeZ + 12, side: env.citySide, kind: 'light' });
+        if (zi % 3 === 0) d.props.push({ z: routeZ + 12, side: env.citySide, kind: 'light' });
         if (zi % 4 === 0) d.props.push({ z: routeZ + 26, side: env.citySide, kind: 'hydrant' });
       } else {
-        if (zi % 2 === 0) {
-          d.props.push({ z: routeZ + 10, side: -1, kind: 'light' });
-          d.props.push({ z: routeZ + 10, side: 1, kind: 'light' });
-        }
+        // Lamps take turns, one side of the street and then the other
+        if (zi % 2 === 0) d.props.push({ z: routeZ + 10, side: zi % 4 === 0 ? -1 : 1, kind: 'light' });
         if (env.magMile && zi % 3 === 0) d.props.push({ z: routeZ + 22, side: -1, kind: 'newsstand' });
         if (env.goldCoast && zi % 4 === 0) d.props.push({ z: routeZ + 30, side: 1, kind: 'tree' });
         if (zi % 3 === 0) d.props.push({ z: routeZ + 28, side: Math.sin(routeZ) > 0 ? -1 : 1, kind: 'dumpster' });
@@ -11100,14 +11098,14 @@
       ctx.fillRect(-w * 0.09, roofTop - 2 * s, w * 0.04, 2 * s);
       ctx.fillRect(w * 0.05, roofTop - 2 * s, w * 0.04, 2 * s);
     } else if (kind === 'police') {
-      const blink = Math.floor(performance.now() / 120) % 2;
+      const blink = Math.floor(performance.now() / 700) % 2;
       ctx.fillStyle = '#f5f5f0';
       ctx.fillRect(-w * 0.14, roofTop - 4 * s, w * 0.28, 6 * s);
       ctx.fillStyle = blink ? '#e74c3c' : '#3a7cff';
       ctx.fillRect(-w * 0.12, roofTop - 3 * s, w * 0.1, 4 * s);
       ctx.fillStyle = blink ? '#3a7cff' : '#e74c3c';
       ctx.fillRect(w * 0.02, roofTop - 3 * s, w * 0.1, 4 * s);
-      ctx.fillStyle = `rgba(${blink ? '231,76,60' : '58,124,255'},0.35)`;
+      ctx.fillStyle = `rgba(${blink ? '231,76,60' : '58,124,255'},0.15)`;
       ctx.fillRect(-w * 0.2, roofTop - 8 * s, w * 0.4, 12 * s);
       ctx.fillStyle = 'rgba(200,210,220,0.5)';
       ctx.fillRect(-midW * 0.55 + lean, midY + h * 0.04, midW * 0.35, h * 0.04);
@@ -11888,15 +11886,15 @@
         x: WRX_W * (0.5 + pr.side * 0.3 - (d.playerX || 0) * 0.2),
         // Slides from the roof down to the bumper as the lamp goes by overhead.
         y: 40 + (90 - ahead) / 160 * 330,
-        rx: 300, ry: 78, rgb: '255,196,118', a: 0.95 * near * near
+        rx: 300, ry: 78, rgb: '255,196,118', a: 0.5 * near * near
       });
     }
     const cop = d.chaser;
     if (cop && cop.z < d.z + 14) {
       const close = Math.max(0, 1 - (d.z + 14 - cop.z) / 160);
       const high = copAlertLevel(cop) === 'high';
-      const beat = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(performance.now() / (high ? 95 : 300));
-      const a = Math.min(1, close * (high ? 1.7 : 0.7));
+      const beat = copBeat(high);
+      const a = close * (high ? 0.5 : 0.25);
       lights.push({ x: 90, y: 230, rx: 250, ry: 230, rgb: '255,46,40', a: a * beat, wash: true });
       lights.push({ x: 430, y: 230, rx: 250, ry: 230, rgb: '64,120,255', a: a * (1 - beat), wash: true });
     }
@@ -12259,23 +12257,30 @@
     return (cop.ai === 'windup' || cop.ai === 'ram' || cop.ai === 'exposed') ? 'high' : 'low';
   }
 
+  // Red fades into blue and back, about once a second at the fastest. Keep it
+  // slow and off the full screen: quick red and blue flashing is hard to look at
+  // and can set off seizures.
+  function copBeat(high) {
+    if (reduceMotion) return 0.5;
+    return 0.5 + 0.5 * Math.sin(performance.now() / (high ? 200 : 400));
+  }
+
   function drawCopLightBar(drawW, drawH, s, alert) {
     const high = alert === 'high';
-    const period = high ? 80 : 560;
-    const phase = Math.floor(performance.now() / period) % 2;
+    const beat = copBeat(high);
     const pods = [
-      { fx: 0.28, on: phase === 0, color: high ? '255,48,40' : '150,60,54' },
-      { fx: 0.72, on: phase === 1, color: high ? '70,130,255' : '60,84,140' }
+      { fx: 0.28, on: beat, color: high ? '255,48,40' : '150,60,54' },
+      { fx: 0.72, on: 1 - beat, color: high ? '70,130,255' : '60,84,140' }
     ];
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const pod of pods) {
       const [x, y] = spritePoint(drawW, drawH, s, pod.fx, 0.035);
-      const lit = pod.on ? (high ? 0.95 : 0.4) : (high ? 0.12 : 0);
-      if (lit <= 0) continue;
-      const r = drawW * (high ? 0.2 : 0.07);
+      const lit = pod.on * (high ? 0.5 : 0.26);
+      if (lit <= 0.01) continue;
+      const r = drawW * (high ? 0.12 : 0.07);
       const g = ctx.createRadialGradient(x, y, 1, x, y, r);
-      g.addColorStop(0, `rgba(255,255,255,${lit})`);
+      g.addColorStop(0, `rgba(255,255,255,${lit * 0.6})`);
       g.addColorStop(0.4, `rgba(${pod.color},${lit * 0.75})`);
       g.addColorStop(1, `rgba(${pod.color},0)`);
       ctx.fillStyle = g;
@@ -14332,7 +14337,7 @@
     ctx.strokeRect(bx, by, bw, bh);
     const lampColors = { red: '#e74c3c', yellow: '#f1c40f', green: '#2ecc71' };
     const order = ['red', 'yellow', 'green'];
-    const blink = strobe && Math.floor(performance.now() / 65) % 2 === 0;
+    const blink = strobe && Math.floor(performance.now() / 375) % 2 === 0;
     for (let i = 0; i < 3; i++) {
       const on = strobe ? blink || order[i] === phase : order[i] === phase;
       const ly = by + 6 * s + i * 10 * s;
@@ -14766,9 +14771,9 @@
       ctx.ellipse(head.x, head.y, 7 * k, 2 * k, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalCompositeOperation = 'lighter';
-      softGlow(pool.x, pool.y, 74 * k, 15 * k, [255, 186, 104], 0.34);
-      softGlow(head.x, head.y + 1.5 * k, 24 * k, 20 * k, [255, 190, 110], 0.55);
-      ctx.fillStyle = '#ffe6b8';
+      softGlow(pool.x, pool.y, 74 * k, 15 * k, [255, 186, 104], 0.17);
+      softGlow(head.x, head.y + 1.5 * k, 17 * k, 14 * k, [255, 190, 110], 0.28);
+      ctx.fillStyle = '#c9a877';
       ctx.beginPath();
       ctx.ellipse(head.x, head.y + 1.6 * k, 4.6 * k, 1.3 * k, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -15930,13 +15935,13 @@
     if (p.relZ < 10 || p.relZ > 1250 || p.scale < 0.05) return;
     const fade = Math.max(0, Math.min(1, (1250 - p.relZ) / 280));
     const high = copAlertLevel(cop) === 'high';
-    const blink = Math.floor(performance.now() / (high ? 80 : 520)) % 2;
-    const col = blink ? '231,76,60' : '58,124,255';
-    const wash = high ? 0.62 : 0.14;
+    const beat = copBeat(high);
+    const col = [[58, 231], [124, 76], [255, 60]].map(([blue, red]) => Math.round(blue + (red - blue) * beat)).join(',');
+    const wash = high ? 0.2 : 0.08;
     ctx.save();
     ctx.globalAlpha = fade;
-    // Strobe wash thrown onto the road around the light bar
-    const gw = (high ? 120 : 42) * Math.min(1.4, p.scale);
+    // Soft wash thrown onto the road around the light bar
+    const gw = (high ? 80 : 42) * Math.min(1.4, p.scale);
     const cy = p.y - (high ? 22 : 14) * p.scale;
     const glow = ctx.createRadialGradient(p.x, cy, 2, p.x, cy, gw);
     glow.addColorStop(0, `rgba(${col},${wash})`);
@@ -15960,7 +15965,7 @@
         const gy = p.y - 8 * p.scale;
         const hr = 26 * p.scale;
         const hg = ctx.createRadialGradient(gx, gy, 1, gx, gy, hr);
-        hg.addColorStop(0, 'rgba(255,250,220,0.5)');
+        hg.addColorStop(0, 'rgba(255,250,220,0.3)');
         hg.addColorStop(1, 'rgba(255,250,220,0)');
         ctx.fillStyle = hg;
         ctx.fillRect(gx - hr, gy - hr, hr * 2, hr * 2);
@@ -16406,19 +16411,9 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Red/blue strobe wash while the cruiser is winding up or mid-lunge
-    if (d.chaser && copAlertLevel(d.chaser) === 'high') {
-      const strobe = Math.floor(performance.now() / 80) % 2;
-      ctx.fillStyle = strobe ? 'rgba(231,76,60,0.12)' : 'rgba(58,124,255,0.12)';
-      ctx.fillRect(0, 0, W, H);
-    }
-
     if (d.signalFlash > 0) {
-      const pulse = (Math.sin(performance.now() * 0.04) + 1) * 0.5;
-      ctx.fillStyle = `rgba(231,76,60,${d.signalFlash * 0.35 * pulse})`;
+      ctx.fillStyle = `rgba(231,76,60,${d.signalFlash * 0.14})`;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = `rgba(255,240,200,${d.signalFlash * 0.12 * pulse})`;
-      ctx.fillRect(0, 0, W, H * 0.35);
     }
 
     if (d.crashFlash > 0) {
