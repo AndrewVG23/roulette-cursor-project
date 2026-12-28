@@ -84,6 +84,8 @@
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
   <script src="phone.js?v=20270102"></script>
+  <script src="wreck.js?v=20270103"></script>
+  <script src="city-blocks.js?v=20270104"></script>
   <style>
     :root, [data-theme="light"] {
       --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
@@ -1900,6 +1902,8 @@
   }
   </script>
   <script src="assets/gold-coast-map.js"></script>
+  <script src="assets/chicago-blocks.js?v=20270104"></script>
+  <script>if (window.CHICAGO_BLOCKS && window.GOLD_COAST_MAP) window.GOLD_COAST_MAP.route = window.CHICAGO_BLOCKS.route;</script>
   <script>
 (() => {
   // The board is a fixed number of rows tall and tracks the window aspect
@@ -1909,7 +1913,7 @@
   const ROWS = 14;
   const TILE = 40;
   const MIN_COLS = 8;
-  const MAX_COLS = 26;
+  const MAX_COLS = 48; // wider than any single monitor
   const PHONE_ASPECT = 16 / 9;
   const PHONE_UPRIGHT_ASPECT = 12 / 14; // the reference layout
   let COLS = 12;
@@ -1922,12 +1926,16 @@
     return window.matchMedia('(pointer: coarse), (hover: none)').matches;
   }
 
-  function aspectCols() {
+  // How wide the board is, in canvas units. A desktop window gets its exact
+  // shape, so the picture reaches every edge; phones get whole tiles.
+  function aspectWidth() {
     const vw = window.innerWidth || W;
     const vh = window.innerHeight || H;
+    const lo = MIN_COLS * TILE;
+    const hi = MAX_COLS * TILE;
+    if (!phoneStage()) return Math.max(lo, Math.min(hi, H * vw / Math.max(1, vh)));
     const phoneAspect = vh > vw ? PHONE_UPRIGHT_ASPECT : PHONE_ASPECT;
-    const aspect = phoneStage() ? phoneAspect : (vw / Math.max(1, vh));
-    return Math.max(MIN_COLS, Math.min(MAX_COLS, Math.round(ROWS * aspect)));
+    return Math.max(lo, Math.min(hi, Math.round(ROWS * phoneAspect) * TILE));
   }
 
   // Board centre, in column units — the frog and every door line up on it.
@@ -2039,26 +2047,26 @@
     // lat/lon is the truth; n/e is the fallback when the GPS map is not loaded.
     // Everything here really stands on or beside this loop.
     landmarks: [
-      { n: 700, e: 2.40, lat: 41.8916, lon: -87.6055, label: 'Navy Pier', kind: 'pier', side: 1 },
-      { n: 815, e: 0.18, lat: 41.8900, lon: -87.6244, label: 'Wrigley Building', kind: 'wrigley', side: -1 },
+      { n: 700, e: 2.40, lat: 41.8917, lon: -87.6042, label: 'Navy Pier', kind: 'pier', side: 1 },
+      { n: 815, e: 0.18, lat: 41.8897, lon: -87.6248, label: 'Wrigley Building', kind: 'wrigley', side: -1 },
       { n: 820, e: -1.12, lat: 41.8972, lon: -87.6244, label: 'Water Tower', kind: 'watertower', side: -1 },
-      { n: 835, e: 0.30, lat: 41.8903, lon: -87.6235, label: 'Tribune Tower', kind: 'tribune', side: -1 },
-      { n: 860, e: 0.28, lat: 41.8979, lon: -87.6235, label: 'Water Tower Place', kind: 'wtplace', side: -1 },
-      { n: 875, e: 0.22, lat: 41.8995, lon: -87.6247, label: '900 N Michigan', kind: 'ninems', side: -1 },
-      { n: 900, e: 2.55, lat: 41.8988, lon: -87.6226, label: '875 N Michigan', kind: 'hancock', side: -1 },
-      { n: 1000, e: 2.48, lat: 41.9027, lon: -87.6230, label: 'Oak St Beach', kind: 'oakbeach', side: 1 },
-      { n: 1120, e: 2.65, lat: 41.9009, lon: -87.6218, label: 'Drake Hotel', kind: 'drake', side: -1 },
-      { n: 1130, e: -0.55, lat: 41.9009, lon: -87.6236, label: 'Palmolive Bldg', kind: 'palmolive', side: -1 },
-      { n: 1200, e: 0.35, lat: 41.9005, lon: -87.6246, label: 'One Mag Mile', kind: 'onemag', side: -1 },
-      { n: 1240, e: -0.78, lat: 41.8990, lon: -87.6252, label: 'Park Tower', kind: 'parktower', side: -1 },
-      { n: 638, e: -1.35, lat: 41.8884, lon: -87.6284, label: 'Marina City', kind: 'marina', side: 1 },
-      { n: 802, e: 0.08, lat: 41.8882, lon: -87.6248, label: 'London Guarantee', kind: 'london', side: 1 },
-      { n: 848, e: 0.14, lat: 41.8856, lon: -87.6215, label: 'Aon Center', kind: 'aon', side: 1 },
-      { n: 1600, e: -2.35, lat: 41.9115, lon: -87.6346, label: 'Second City', kind: 'biograph', side: 1 },
+      { n: 835, e: 0.30, lat: 41.8906, lon: -87.6233, label: 'Tribune Tower', kind: 'tribune', side: -1 },
+      { n: 860, e: 0.28, lat: 41.8979, lon: -87.6224, label: 'Water Tower Place', kind: 'wtplace', side: -1 },
+      { n: 875, e: 0.22, lat: 41.8996, lon: -87.6257, label: '900 N Michigan', kind: 'ninems', side: -1 },
+      { n: 900, e: 2.55, lat: 41.8988, lon: -87.6230, label: '875 N Michigan', kind: 'hancock', side: -1 },
+      { n: 1000, e: 2.48, lat: 41.9029, lon: -87.6227, label: 'Oak St Beach', kind: 'oakbeach', side: 1 },
+      { n: 1120, e: 2.65, lat: 41.9004, lon: -87.6234, label: 'Drake Hotel', kind: 'drake', side: -1 },
+      { n: 1130, e: -0.55, lat: 41.8998, lon: -87.6235, label: 'Palmolive Bldg', kind: 'palmolive', side: -1 },
+      { n: 1200, e: 0.35, lat: 41.9004, lon: -87.6248, label: 'One Mag Mile', kind: 'onemag', side: -1 },
+      { n: 1240, e: -0.78, lat: 41.8971, lon: -87.6254, label: 'Park Tower', kind: 'parktower', side: -1 },
+      { n: 638, e: -1.35, lat: 41.8881, lon: -87.6288, label: 'Marina City', kind: 'marina', side: 1 },
+      { n: 802, e: 0.08, lat: 41.8878, lon: -87.6253, label: 'London Guarantee', kind: 'london', side: 1 },
+      { n: 848, e: 0.14, lat: 41.8853, lon: -87.6216, label: 'Aon Center', kind: 'aon', side: 1 },
+      { n: 1600, e: -2.35, lat: 41.9116, lon: -87.6349, label: 'Second City', kind: 'biograph', side: 1 },
       { n: 1600, e: -1.40, lat: 41.9118, lon: -87.6290, label: 'Lincoln Park', kind: 'zoo', side: 1 },
-      { n: 1590, e: -2.20, lat: 41.9113, lon: -87.6331, label: 'Moody Church', kind: 'church', side: 1 },
-      { n: 740, e: -1.60, lat: 41.8960, lon: -87.6281, label: 'Holy Name Cathedral', kind: 'church', side: -1 },
-      { n: 1600, e: 2.55, lat: 41.9140, lon: -87.6254, label: 'North Ave Beach', kind: 'beach', side: 1 }
+      { n: 1590, e: -2.20, lat: 41.9120, lon: -87.6326, label: 'Moody Church', kind: 'church', side: 1 },
+      { n: 740, e: -1.60, lat: 41.8960, lon: -87.6276, label: 'Holy Name Cathedral', kind: 'church', side: -1 },
+      { n: 1600, e: 2.55, lat: 41.9135, lon: -87.6242, label: 'North Ave Beach', kind: 'beach', side: 1 }
     ],
     exits: [
       { n: 900, e: 2.30, side: -1, id: 'casino', name: 'CASINO', mapLabel: 'Casino', href: '/roulette', blurb: 'The casino — back to the tables.' },
@@ -2333,29 +2341,29 @@
   // player's true position and heading, so it swings through the corners and
   // grows as you close in. h = roof height (m), w = width across (m).
   const SKY_TOWERS = [
-    { id: 'willis', lat: 41.8789, lon: -87.6359, h: 442, w: 68, style: 'willis', color: '#1c2026', antenna: 85 },
-    { id: 'trump', lat: 41.8886, lon: -87.6265, h: 357, w: 52, style: 'spire', spire: 66, color: '#4a5a6a', lit: 0.5 },
-    { id: 'aon', lat: 41.8856, lon: -87.6215, h: 346, w: 58, style: 'box', color: '#d6d2c9', lit: 0.2 },
-    { id: 'stregis', lat: 41.8870, lon: -87.6186, h: 363, w: 60, style: 'stregis', color: '#4c5e6e', lit: 0.4 },
+    { id: 'willis', lat: 41.8787, lon: -87.6360, h: 442, w: 68, style: 'willis', color: '#1c2026', antenna: 85 },
+    { id: 'trump', lat: 41.8889, lon: -87.6265, h: 357, w: 52, style: 'spire', spire: 66, color: '#4a5a6a', lit: 0.5 },
+    { id: 'aon', lat: 41.8853, lon: -87.6216, h: 346, w: 58, style: 'box', color: '#d6d2c9', lit: 0.2 },
+    { id: 'stregis', lat: 41.8872, lon: -87.6173, h: 363, w: 60, style: 'stregis', color: '#4c5e6e', lit: 0.4 },
     { id: 'franklin', lat: 41.8803, lon: -87.6346, h: 307, w: 55, style: 'spires', color: '#2a2e36', lit: 0.3 },
-    { id: 'twopru', lat: 41.8851, lon: -87.6228, h: 275, w: 45, style: 'spire', spire: 28, color: '#4a4e58', lit: 0.3 },
-    { id: 'wacker311', lat: 41.8776, lon: -87.6362, h: 293, w: 52, style: 'crown', color: '#3a3e48', lit: 0.3 },
+    { id: 'twopru', lat: 41.8854, lon: -87.6227, h: 275, w: 45, style: 'spire', spire: 28, color: '#4a4e58', lit: 0.3 },
+    { id: 'wacker311', lat: 41.8775, lon: -87.6359, h: 293, w: 52, style: 'crown', color: '#3a3e48', lit: 0.3 },
     { id: 'chase', lat: 41.8817, lon: -87.6302, h: 259, w: 72, style: 'flare', color: '#3e4650', lit: 0.3 },
-    { id: 'aqua', lat: 41.8866, lon: -87.6200, h: 262, w: 48, style: 'box', color: '#5a6672', lit: 0.35 },
+    { id: 'aqua', lat: 41.8863, lon: -87.6199, h: 262, w: 48, style: 'box', color: '#5a6672', lit: 0.35 },
     { id: 'bcbs', lat: 41.8847, lon: -87.6199, h: 243, w: 55, style: 'box', color: '#3f4a56', lit: 0.35 },
-    { id: 'crain', lat: 41.8835, lon: -87.6240, h: 177, w: 40, style: 'diamond', color: '#3a4048', lit: 0.25 },
-    { id: 'hancock', lat: 41.8988, lon: -87.6226, h: 344, w: 50, style: 'hancock', color: '#141820', antenna: 110 },
-    { id: 'ninehundred', lat: 41.8995, lon: -87.6247, h: 265, w: 46, style: 'lanterns', color: '#cfc8bc', lit: 0.25 },
-    { id: 'wtplace', lat: 41.8979, lon: -87.6235, h: 262, w: 44, style: 'box', color: '#c8c2b7', lit: 0.3 },
-    { id: 'parktower', lat: 41.8990, lon: -87.6252, h: 257, w: 36, style: 'box', color: '#c4b7a3', lit: 0.3 },
-    { id: 'onemag', lat: 41.9005, lon: -87.6246, h: 205, w: 42, style: 'steps', color: '#cfc3ae', lit: 0.25 },
-    { id: 'palmolive', lat: 41.9009, lon: -87.6236, h: 172, w: 34, style: 'beacon', color: '#4a4540', lit: 0.3 },
-    { id: 'onechicago', lat: 41.8963, lon: -87.6288, h: 296, w: 46, style: 'box', color: '#4a5058', lit: 0.4 },
-    { id: 'marina', lat: 41.8884, lon: -87.6284, h: 179, w: 36, style: 'marina', color: '#8a8378' },
-    { id: 'wrigley', lat: 41.8900, lon: -87.6243, h: 130, w: 40, style: 'clock', color: '#e8e4dc' },
-    { id: 'tribune', lat: 41.8903, lon: -87.6235, h: 141, w: 34, style: 'gothic', color: '#4a4540' },
-    { id: 'nbc', lat: 41.8900, lon: -87.6207, h: 191, w: 40, style: 'gothic', color: '#5a5048', lit: 0.3 },
-    { id: 'lakepoint', lat: 41.8918, lon: -87.6134, h: 197, w: 44, style: 'box', color: '#3a4450', lit: 0.35 },
+    { id: 'crain', lat: 41.8848, lon: -87.6250, h: 177, w: 40, style: 'diamond', color: '#3a4048', lit: 0.25 },
+    { id: 'hancock', lat: 41.8988, lon: -87.6230, h: 344, w: 50, style: 'hancock', color: '#141820', antenna: 110 },
+    { id: 'ninehundred', lat: 41.8996, lon: -87.6257, h: 265, w: 46, style: 'lanterns', color: '#cfc8bc', lit: 0.25 },
+    { id: 'wtplace', lat: 41.8979, lon: -87.6224, h: 262, w: 44, style: 'box', color: '#c8c2b7', lit: 0.3 },
+    { id: 'parktower', lat: 41.8971, lon: -87.6254, h: 257, w: 36, style: 'box', color: '#c4b7a3', lit: 0.3 },
+    { id: 'onemag', lat: 41.9004, lon: -87.6248, h: 205, w: 42, style: 'steps', color: '#cfc3ae', lit: 0.25 },
+    { id: 'palmolive', lat: 41.8998, lon: -87.6235, h: 172, w: 34, style: 'beacon', color: '#4a4540', lit: 0.3 },
+    { id: 'onechicago', lat: 41.8962, lon: -87.6290, h: 296, w: 46, style: 'box', color: '#4a5058', lit: 0.4 },
+    { id: 'marina', lat: 41.8881, lon: -87.6288, h: 179, w: 36, style: 'marina', color: '#8a8378' },
+    { id: 'wrigley', lat: 41.8897, lon: -87.6248, h: 130, w: 40, style: 'clock', color: '#e8e4dc' },
+    { id: 'tribune', lat: 41.8906, lon: -87.6233, h: 141, w: 34, style: 'gothic', color: '#4a4540' },
+    { id: 'nbc', lat: 41.8899, lon: -87.6210, h: 152, w: 40, style: 'gothic', color: '#5a5048', lit: 0.3 },
+    { id: 'lakepoint', lat: 41.8915, lon: -87.6128, h: 197, w: 44, style: 'box', color: '#3a4450', lit: 0.35 },
     { id: 'lsd1000', lat: 41.9032, lon: -87.6243, h: 112, w: 50, style: 'box', color: '#5c5248', lit: 0.3 },
     { id: 'lsd1350', lat: 41.9084, lon: -87.6262, h: 93, w: 60, style: 'box', color: '#4f4a44', lit: 0.25 },
     { id: 'lsd1550', lat: 41.9112, lon: -87.6270, h: 115, w: 48, style: 'box', color: '#56514a', lit: 0.3 },
@@ -2381,7 +2389,13 @@
       return seed / 4294967296;
     };
     const out = [];
+    const real = (window.CHICAGO_BLOCKS && window.CHICAGO_BLOCKS.tall) || [];
+    for (const [lat, lon, h, w] of real) {
+      const tone = ['#353a44', '#4a443c', '#3f4650', '#524b42', '#2e333c'][(rnd() * 5) | 0];
+      out.push({ id: `tall${out.length}`, lat, lon, h, w, style: 'box', color: tone, lit: 0.14 + rnd() * 0.2, fill: true });
+    }
     for (const dz of SKY_FILL_DISTRICTS) {
+      if (real.length && dz.s >= 41.8890 && dz.s < 41.9125) continue;
       for (let i = 0; i < dz.count; i++) {
         out.push({
           id: `fill${out.length}`,
@@ -2653,9 +2667,10 @@
 
     const horizonY = H * 0.42 - (d.hills || 0) * 0.08;
     const sway = -d.curve * 36 - (d.camX || 0) * 3.5;
-    const focal = (W / 2) / Math.tan(SKY_HFOV / 2);
+    // Past about 2:1 a wider window shows more skyline instead of wider towers.
+    const focal = (Math.min(W, 1040) / 2) / Math.tan(SKY_HFOV / 2);
     const pxPerRad = H * SKY_PX_PER_RAD;
-    const maxRel = SKY_HFOV / 2 + 0.35;
+    const maxRel = Math.min(1.45, Math.atan(W / 2 / focal) + 0.35);
 
     // Lake Michigan: east of the shore. Paint it where east actually is.
     const env = routeEnvAt(d, d.z);
@@ -6484,6 +6499,24 @@
     { text: 'BILLIARDS', color: '#47d7ff' }, { text: 'JAZZ', color: '#ff8fd6' }, { text: 'HOT DOGS', color: '#ffb347' }
   ];
 
+  let cityBlocks = null;
+  function realBlocks() {
+    if (cityBlocks == null) {
+      cityBlocks = window.CityBlocks && window.CHICAGO_BLOCKS && window.GOLD_COAST_MAP
+        ? window.CityBlocks.create(window.CHICAGO_BLOCKS) : false;
+    }
+    return cityBlocks;
+  }
+
+  // What stands at a spot on the real street: a named business, a side street
+  // or an open corner. Billboards and bins keep clear of the first two.
+  function realFrontNear(routeZ, side, pad) {
+    const city = realBlocks();
+    if (!city) return false;
+    return city.shops.some((s) => s.side === side && Math.abs(s.z - routeZ) < s.half + pad)
+      || city.cross.some((c) => Math.abs(c.z - routeZ) < 14 + pad * 0.5);
+  }
+
   function seedCityBlocks(d, fromZ, toZ) {
     // Chicago blocks — inland facades on LSD, lake side gets shoreline props
     const facades = ['#4a3f38', '#3d4248', '#5a5048', '#2f353c', '#5c4a3a', '#3a4038', '#6a5a4a'];
@@ -6499,7 +6532,8 @@
     const endZ = Math.min(toZ, len);
     function seedBillboard(routeZ, bbSide, adPick) {
       const zOff = 22 + (Math.abs((routeZ / lot) | 0) % 3) * 6;
-      if (landmarkClearance(d, routeZ + zOff, bbSide, 'building')) return;
+      if (landmarkClearance(d, routeZ + zOff, bbSide, 'building') && !realBlocks()) return;
+      if (realFrontNear(routeZ + zOff, bbSide, 60)) return;
       const ad = BILLBOARD_ADS[adPick % BILLBOARD_ADS.length];
       d.props.push({
         z: routeZ + zOff,
@@ -6513,7 +6547,7 @@
       const env = routeEnvAt(d, routeZ);
       const zi = (routeZ / lot) | 0;
       const depth = 0.7 + (Math.abs(Math.sin(routeZ * 0.02)) * 0.45);
-      const sides = env.onLakefront ? [env.citySide] : [-1, 1];
+      const sides = realBlocks() ? [] : env.onLakefront ? [env.citySide] : [-1, 1];
       const zh = zoneHeights[env.skylineZone] || (env.onLakefront ? [90, 150] : env.clarkGrid ? [115, 165] : [105, 175]);
       for (const side of sides) {
         if (landmarkClearance(d, routeZ, side, 'building')) continue;
@@ -6553,7 +6587,7 @@
         if (zi % 2 === 0) d.props.push({ z: routeZ + 10, side: zi % 4 === 0 ? -1 : 1, kind: 'light' });
         if (env.magMile && zi % 3 === 0) d.props.push({ z: routeZ + 22, side: -1, kind: 'newsstand' });
         if (env.goldCoast && zi % 4 === 0) d.props.push({ z: routeZ + 30, side: 1, kind: 'tree' });
-        if (zi % 3 === 0) d.props.push({ z: routeZ + 28, side: Math.sin(routeZ) > 0 ? -1 : 1, kind: 'dumpster' });
+        if (zi % 3 === 0 && !realBlocks()) d.props.push({ z: routeZ + 28, side: Math.sin(routeZ) > 0 ? -1 : 1, kind: 'dumpster' });
         if (zi % 4 === 0) d.props.push({ z: routeZ + 40, side: Math.cos(routeZ) > 0 ? 1 : -1, kind: 'hydrant' });
         if (zi % 5 === 0) d.props.push({ z: routeZ + 16, side: -1, kind: 'bus_shelter' });
       }
@@ -6626,7 +6660,7 @@
       targetCurve: d.targetCurve,
       curveTimer: d.curveTimer,
       hills: d.hills,
-      traffic: d.traffic.map(c => ({ ...c })),
+      traffic: d.traffic.map(copyCar),
       chaser: d.chaser ? { ...d.chaser } : null,
       chaserSpawnT: d.chaserSpawnT,
       invuln: d.invuln,
@@ -6663,9 +6697,11 @@
     };
   }
 
+  const copyCar = (c) => ({ ...c, wreck: c.wreck ? window.CarWreck.copy(c.wreck) : null });
+
   function replayApplyDrive(d, snap) {
     Object.assign(d, snap);
-    d.traffic = snap.traffic.map(c => ({ ...c }));
+    d.traffic = snap.traffic.map(copyCar);
     d.chaser = snap.chaser ? { ...snap.chaser } : null;
     d.legs = snap.legs.map(l => ({ ...l }));
     d.approachingExit = snap.approachingExit ? { ...snap.approachingExit } : null;
@@ -6882,6 +6918,7 @@
         settled = true;
         state.replay.mp4Encoder = null;
         state.replay.exporting = false;
+        fitCanvas(); // in case the window changed during the recording
         state.replay.exportWaiter = null;
         state.replay.exportReject = null;
         if (state.replay.playing) {
@@ -8505,7 +8542,7 @@
     const drama = 0.7 + Math.random() * 0.9; // per-blast personality
 
     // Rising fireball / ember clouds — bright but translucent
-    const fireN = Math.floor(randRange(8, 16) + power * randRange(5, 12));
+    const fireN = opts.fire === false ? 0 : Math.floor(randRange(8, 16) + power * randRange(5, 12));
     for (let i = 0; i < fireN; i++) {
       const life = randRange(0.28, 0.85);
       state.particles.push({
@@ -8524,7 +8561,7 @@
     }
 
     // Lots of soft smoke — more particles, lower opacity so the road stays readable
-    const sootN = Math.floor(randRange(18, 34) + power * randRange(10, 22));
+    const sootN = Math.floor((randRange(18, 34) + power * randRange(10, 22)) * (opts.fire === false ? 0.3 : 1));
     for (let i = 0; i < sootN; i++) {
       const life = randRange(0.7, 1.8);
       state.particles.push({
@@ -8543,10 +8580,10 @@
 
     // Flaming pebbles — count and spray vary a lot
     const pebbleN = Math.floor(randRange(12, 28) + power * randRange(10, 26) * drama);
-    spawnPebbleBurst(screenX, screenY, impactDir, power * drama, pebbleN);
+    if (opts.fire !== false) spawnPebbleBurst(screenX, screenY, impactDir, power * drama, pebbleN);
 
     // Spark fountain — wide scatter, sometimes a tight jet
-    const sparkN = Math.floor(randRange(16, 36) + power * randRange(10, 28));
+    const sparkN = Math.floor((randRange(16, 36) + power * randRange(10, 28)) * (opts.fire === false ? 0.4 : 1));
     const jet = Math.random() > 0.55;
     for (let i = 0; i < sparkN; i++) {
       const ang = jet
@@ -8570,8 +8607,8 @@
     return { drama, power };
   }
 
-  function spawnCrashFX(screenX, screenY, impactDir, intensity) {
-    spawnExplosion(screenX, screenY, impactDir, intensity, { power: 0.95 + Math.random() * 0.35 });
+  function spawnCrashFX(screenX, screenY, impactDir, intensity, opts = {}) {
+    spawnExplosion(screenX, screenY, impactDir, intensity, { power: 0.95 + Math.random() * 0.35, ...opts });
   }
 
   // --- Chase cop: hunts you from behind, lunges to ram — dodge it and smash him back ---
@@ -8606,6 +8643,108 @@
     setTimeout(() => { beep(520, 0.16, 'square', 0.025); beep(760, 0.16, 'square', 0.025); }, 260);
   }
 
+  // Hand a hit police car to the solid-body physics in wreck.js. side is the way
+  // it gets thrown. Without that file it keeps the old flat tumble.
+  function startWreck(car, side, intensity, mph) {
+    if (car.kind !== 'police' || !window.CarWreck) return;
+    car.wreck = window.CarWreck.create({
+      x: car.x * 100,
+      z: car.z,
+      side,
+      force: Math.min(1.5, intensity),
+      speed: mph * DW.MPH_Z
+    });
+    car.flyY = 0;
+  }
+
+  // Buildings stop it on the city side. The lake side is open.
+  function wreckWalls(d, z) {
+    const env = routeEnvAt(d, z);
+    const wall = DW.BUILD * 100;
+    return env.onLakefront ? [env.citySide * wall] : [-wall, wall];
+  }
+
+  function updateWreck(d, car, dt) {
+    const w = car.wreck;
+    const events = window.CarWreck.step(w, dt, wreckWalls(d, w.p[2]));
+    car.hitQuiet = Math.max(0, (car.hitQuiet || 0) - dt);
+
+    // Your car, or another one, running into it knocks it on down the road.
+    const ram = (x, z, len, half, mph) => {
+      const hit = window.CarWreck.shove(w, { x: x * 100, half: half * 100, z0: z, z1: z + len }, mph * DW.MPH_Z);
+      if (hit) events.push({ kind: 'hit', metal: true, at: hit.at, speed: Math.min(120, hit.speed) });
+      return hit;
+    };
+    if (ram(d.playerX, d.z + 10, DW.CAR_LEN, DW.CAR_HALF_W, d.speed)) {
+      d.camShake = Math.max(d.camShake, 4);
+      d.speed *= 0.94;
+    }
+    for (const other of d.traffic) {
+      if (other.smashed) continue;
+      const hit = ram(other.x, other.z, other.len, other.halfW, other.speed);
+      if (hit) {
+        other.velX = (other.velX || 0) - hit.side * 0.5;
+        other.speed *= 0.9;
+      }
+    }
+
+    car.x = w.p[0] / 100;
+    car.z = w.p[2] - window.CarWreck.HALF_LEN;
+    car.speed = w.v[2] / DW.MPH_Z;
+    for (const e of events) wreckEffect(d, car, e);
+
+    // A thin thread of steam once it has stopped
+    if (w.asleep && Math.random() < dt * 5) {
+      const p = projectWorld(w.p[0] / 100, 12, w.p[2] + 20, d);
+      if (p.relZ > 40) {
+        state.particles.push({
+          type: 'smoke', x: p.x, y: p.y, vx: randRange(-8, 8), vy: -randRange(18, 36),
+          life: 0.8, maxLife: 1, size: 9 * Math.min(2, p.scale), color: '#9a9690', soft: 0.12
+        });
+      }
+    }
+  }
+
+  // Sparks, dust, glass and a thud where the metal meets the road.
+  function wreckEffect(d, car, e) {
+    const p = projectWorld(e.at[0] / 100, Math.max(0, e.at[1]), e.at[2], d);
+    if (p.relZ < 40 || p.relZ > 1250) return;
+    const k = Math.min(2, p.scale);
+    const spark = (n, fast, colors, life) => {
+      for (let i = 0; i < n; i++) {
+        const l = life * randRange(0.5, 1);
+        state.particles.push({
+          type: 'spark', x: p.x, y: p.y,
+          vx: randRange(-1, 1) * fast * k, vy: -randRange(0.1, 0.8) * fast * k,
+          life: l, maxLife: life, color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+    };
+    if (e.kind === 'scrape') {
+      if (Math.random() < 0.12) spark(1, 90, ['#ffb35a', '#ffd9a0'], 0.3);
+      return;
+    }
+    if (e.kind === 'glass') {
+      spark(12, 150, ['#a9c6d6', '#7f9fb2', '#d3e2ea'], 0.5);
+      beep(2600, 0.05, 'triangle', 0.02);
+      beep(3400, 0.08, 'triangle', 0.014);
+      return;
+    }
+    const hard = Math.min(1, e.speed / 130);
+    if (e.metal) spark(Math.round(2 + hard * 8), 170, ['#ffb35a', '#ffd9a0', '#e08a3c'], 0.4);
+    for (let i = 0; i < Math.round(1 + hard * 4); i++) {
+      state.particles.push({
+        type: 'smoke', x: p.x + randRange(-10, 10) * k, y: p.y, vx: randRange(-40, 40) * k, vy: -randRange(6, 24),
+        life: randRange(0.4, 0.8), maxLife: 0.9, size: randRange(8, 16) * k, color: '#8d877c', soft: 0.14
+      });
+    }
+    if (car.hitQuiet > 0) return;
+    car.hitQuiet = 0.07;
+    beep(e.metal ? 74 - hard * 24 : 52, 0.09 + hard * 0.12, e.metal ? 'sawtooth' : 'sine', 0.02 + hard * 0.04);
+    if (e.metal && hard > 0.3) beep(randRange(240, 420), 0.05, 'square', 0.012 + hard * 0.012);
+    d.camShake = Math.max(d.camShake, hard * 5 * Math.min(1, k));
+  }
+
   // Launch a car into a wreck without involving the player (cop-vs-traffic pileups)
   function smashCarAway(d, car, dir, intensity) {
     car.smashed = true;
@@ -8619,9 +8758,11 @@
     car.flyVel = 24 + intensity * 22;
     car.flyY = 6;
     car.speed = Math.max(12, car.speed * 0.8 + 20);
+    startWreck(car, dir, intensity, car.speed);
     const p = projectWorld(car.x, 0, car.z, d);
     spawnExplosion(p.x, p.y - 12 * p.scale, dir, intensity, {
       power: 0.85 + Math.random() * 0.55,
+      fire: !car.wreck,
       scale: Math.min(1.7, 0.65 + p.scale)
     });
   }
@@ -8893,7 +9034,8 @@
     const intensity = Math.min(1.5, 0.4 + d.speed / 70);
     const hit = impactX || (Math.random() - 0.5) || 0.3;
     const dir = Math.sign(hit) || (Math.random() < 0.5 ? -1 : 1);
-    spawnCrashFX(ground.x, ground.y - 16 * ground.scale, dir, intensity);
+    const solid = !!(other && other.kind === 'police' && window.CarWreck);
+    spawnCrashFX(ground.x, ground.y - 16 * ground.scale, dir, intensity, { fire: !solid });
 
     // Soft smash: launch the other car and adjust cash. Hard wreck costs HP + a life.
     const hard = !!opts.hard;
@@ -8931,6 +9073,8 @@
       other.flyY = 8;
       other.speed = Math.max(12, d.speed * 0.7 + 24 + Math.random() * 30);
       other.z += 8;
+      // A police car is knocked away from you, at about the speed you hit it.
+      startWreck(other, -dir, intensity, d.speed * 0.95);
       // Slow-mo / punch — vary so every wreck feels different (no full-screen flash)
       const boom = 0.75 + Math.random() * 0.85;
       d.slowMo = Math.max(d.slowMo || 0, randRange(0.45, 0.95) * boom);
@@ -8938,6 +9082,7 @@
       const hitP = projectWorld(other.x, 0, other.z, d);
       spawnExplosion(hitP.x, hitP.y - 12 * hitP.scale, dir, intensity, {
         power: boom * (0.9 + intensity * 0.35),
+        fire: !solid,
         scale: Math.min(1.85, 0.7 + hitP.scale)
       });
       // Floating tag: cop hits pay a bounty, everyone else sends a bill
@@ -8959,7 +9104,7 @@
 
     // Player: nudge, brief slowdown — not a full wipeout
     d.yawVel += -dir * (1.2 + intensity * 1.4);
-    d.velX += -dir * (0.45 + intensity * 0.35);
+    d.velX += (solid ? 0.6 : -1) * dir * (0.45 + intensity * 0.35);
     d.speed = Math.max(14, d.speed * (hard ? 0.22 : 0.72 + Math.random() * 0.1));
     d.suspVel -= (hard ? 18 : 7) * intensity;
     d.camShake = ((hard ? 14 : 6) + intensity * (hard ? 16 : 8)) * (0.85 + Math.random() * 0.5);
@@ -9378,7 +9523,9 @@
     }
     for (const car of d.traffic) {
       if (car.bumpCd > 0) car.bumpCd = Math.max(0, car.bumpCd - dt);
-      if (car.smashed) {
+      if (car.wreck) {
+        updateWreck(d, car, dt);
+      } else if (car.smashed) {
         car.spinT = (car.spinT || 0) + dt;
         car.z += car.speed * DW.MPH_Z * 0.65 * dt;
         car.x += car.velX * dt;
@@ -14031,6 +14178,11 @@
     ctx.restore();
   }
 
+  // The camera as city-blocks.js needs it
+  function cityView(d) {
+    return { ctx, W, H, z: d.z, camZ: d.z - (d.camBack || 110), slice: liteFx ? 6 : 4, at: (x, z) => projectWorld(x, 0, z, d) };
+  }
+
   function drawBuilding(b, d) {
     // Buildings sit on the lot line just outside the sidewalk
     const edge = b.side * (DW.BUILD + b.w * 0.15);
@@ -14778,9 +14930,14 @@
       ctx.ellipse(head.x, head.y + 1.6 * k, 4.6 * k, 1.3 * k, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (pr.kind === 'hydrant') {
-      ctx.fillStyle = '#a03028';
-      ctx.fillRect(p.x - 5 * p.scale, p.y - 16 * p.scale, 10 * p.scale, 16 * p.scale);
-      ctx.fillRect(p.x - 8 * p.scale, p.y - 12 * p.scale, 16 * p.scale, 5 * p.scale);
+      const k = p.scale;
+      ctx.fillStyle = '#7e2a24';
+      ctx.fillRect(p.x - 2.6 * k, p.y - 10 * k, 5.2 * k, 10 * k);
+      ctx.fillRect(p.x - 4.4 * k, p.y - 7.6 * k, 8.8 * k, 2.6 * k);
+      ctx.fillRect(p.x - 3.4 * k, p.y - 1.4 * k, 6.8 * k, 1.4 * k);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 10 * k, 2.6 * k, Math.PI, 0);
+      ctx.fill();
     } else if (pr.kind === 'dumpster') {
       ctx.fillStyle = '#3a5a3a';
       ctx.fillRect(p.x - 16 * p.scale, p.y - 22 * p.scale, 32 * p.scale, 22 * p.scale);
@@ -15141,9 +15298,22 @@
     const innerW = mapW - innerX * 2;
     const innerH = mapH - titleH - 8;
     const b = map.bounds;
-    const scale = Math.min(innerW / ((b.e - b.w) * map.mLon), innerH / ((b.n - b.s) * map.mLat));
-    const ox = mx + innerX + (innerW - (b.e - b.w) * map.mLon * scale) / 2;
-    const oy = my + innerY + (innerH - (b.n - b.s) * map.mLat * scale) / 2;
+    let scale = Math.min(innerW / ((b.e - b.w) * map.mLon), innerH / ((b.n - b.s) * map.mLat));
+    let ox = mx + innerX + (innerW - (b.e - b.w) * map.mLon * scale) / 2;
+    let oy = my + innerY + (innerH - (b.n - b.s) * map.mLat * scale) / 2;
+    // With the real street data the map comes in close and follows the car,
+    // stopping at the edges of the neighbourhood.
+    const city = realBlocks();
+    if (city) {
+      scale *= 4.2;
+      const me = gpsAtZ(map, route, d.z);
+      const fullW = (b.e - b.w) * map.mLon * scale, fullH = (b.n - b.s) * map.mLat * scale;
+      const seeH = mapH - innerY;
+      const left = Math.max(0, Math.min(fullW - mapW, (me[1] - b.w) * map.mLon * scale - mapW / 2));
+      const top = Math.max(0, Math.min(fullH - seeH, (b.n - me[0]) * map.mLat * scale - seeH / 2));
+      ox = mx - left;
+      oy = my + innerY - top;
+    }
 
     function project(lat, lon) {
       return {
@@ -15272,7 +15442,9 @@
 
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    for (const st of map.streets || []) {
+    const near = city ? { ctx, u, text: desktopMapHud() ? 1 : 1.35, project, z: wrapRouteZ(d.z, route.length), at: gpsAt, box: { x: mx, y: my + innerY, w: mapW, h: mapH - innerY } } : null;
+    if (city) window.CityBlocks.drawMapStreets(city, window.CHICAGO_BLOCKS, near);
+    for (const st of city ? [] : map.streets || []) {
       ctx.beginPath();
       trace(st.pts);
       ctx.strokeStyle = st.major ? 'rgba(220, 224, 228, 0.8)' : 'rgba(168, 174, 184, 0.34)';
@@ -15283,7 +15455,7 @@
     ctx.font = `600 ${Math.round(7 * u)}px "General Sans", sans-serif`;
     ctx.fillStyle = 'rgba(232, 226, 210, 0.9)';
     function tag(text, lat, lon, align, dx, dy) {
-      if (lat == null || lon == null) return;
+      if (city || lat == null || lon == null) return;
       const q = project(lat, lon);
       if (q.py < my + innerY + 1 || q.py > my + mapH - 3) return;
       ctx.textAlign = align;
@@ -15305,7 +15477,7 @@
     const mapLandmarks = (route.landmarks || []).some((l) => l.lat != null)
       ? route.landmarks.filter((l) => l.lat != null)
       : (map.landmarks || []);
-    for (const lm of mapLandmarks) {
+    for (const lm of city ? [] : mapLandmarks) {
       const pt = project(lm.lat, lm.lon);
       if (pt.px < mx + 2 || pt.px > mx + mapW - 2 || pt.py < my + innerY || pt.py > my + mapH - 2) continue;
       const lake = lm.kind === 'pier' || lm.kind === 'beach' || lm.kind === 'oakbeach';
@@ -15408,6 +15580,11 @@
       if (!meta) continue;
       const g = gpsAt(ex.z);
       const pt = project(g[0], g[1]);
+      if (city) {
+        // Places off this part of the map wait at its edge, in their direction
+        pt.px = Math.max(mx + 6 * u, Math.min(mx + mapW - 6 * u, pt.px));
+        pt.py = Math.max(my + innerY + 6 * u, Math.min(my + mapH - 6 * u, pt.py));
+      }
       const isNav = d.navTarget === ex.id;
       const r = (isNav ? 6 : 3.5) * u;
       if (isNav) {
@@ -15428,6 +15605,7 @@
     const here = gpsAt(routeZ);
     const playerPt = project(here[0], here[1]);
     playerPt.px += (d.playerX || 0) * 4 * u;
+    if (city) window.CityBlocks.drawMapNames(city, window.CHICAGO_BLOCKS, { ...near, me: playerPt, landmarks: mapLandmarks });
     ctx.fillStyle = 'rgba(255,255,255,0.25)';
     ctx.beginPath();
     ctx.arc(playerPt.px, playerPt.py, 7 * u, 0, Math.PI * 2);
@@ -15443,10 +15621,10 @@
     ctx.fillStyle = 'rgba(208,162,58,0.9)';
     ctx.font = `700 ${Math.round(11 * u)}px "General Sans", sans-serif`;
     ctx.textAlign = 'left';
-    ctx.fillText(route.name, mx + 10 * u, my + 16 * u);
+    ctx.fillText(city ? window.CityBlocks.whereAt(city, wrapRouteZ(d.z, route.length)) : route.name, mx + 10 * u, my + 16 * u);
 
     const pos = sampleRouteAt(route, d.z, d);
-    if (pos.label) {
+    if (pos.label && !city) {
       ctx.fillStyle = 'rgba(232,220,192,0.7)';
       ctx.font = `600 ${Math.round(9 * u)}px "General Sans", sans-serif`;
       ctx.textAlign = 'right';
@@ -15928,6 +16106,28 @@
     }
   }
 
+  function drawWreck(car, d) {
+    const w = car.wreck;
+    // Where the car is from the camera, and which way the road runs there
+    const seat = (z) => {
+      const p = projectWorld(w.p[0] / 100, 0, z, d);
+      return [(p.x - W / 2) / p.scale, (H * 0.46 - p.y) / p.scale, p.relZ];
+    };
+    const eye = seat(w.p[2]);
+    if (eye[2] < 40 || eye[2] > 1250) return;
+    const on = seat(w.p[2] + 40);
+    const run = Math.hypot(on[0] - eye[0], on[2] - eye[2]) || 1;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, (1250 - eye[2]) / 280, (eye[2] - 40) / 25));
+    ctx.imageSmoothingEnabled = true;
+    window.CarWreck.draw(ctx, w, {
+      cx: W / 2, cy: H * 0.46, fov: 300, eye,
+      at: [w.p[0], w.p[2]],
+      ahead: [(on[0] - eye[0]) / run, (on[2] - eye[2]) / run]
+    }, POLICE_CAR_IMG.complete && POLICE_CAR_IMG.naturalWidth > 0 ? POLICE_CAR_IMG : null);
+    ctx.restore();
+  }
+
   function drawChaserCar(d) {
     const cop = d.chaser;
     if (!cop) return;
@@ -16039,7 +16239,7 @@
     sky.addColorStop(0.8, '#5c564e');
     sky.addColorStop(1, '#807a6e');
     ctx.fillStyle = sky;
-    ctx.fillRect(-30, -30, W + 60, H * 0.55);
+    ctx.fillRect(-60, -60, W + 120, H * 0.55 + 30);
 
     ctx.save();
     ctx.translate(W * 0.42, H * 0.1);
@@ -16258,13 +16458,34 @@
     // behind the lot line is occluded by the greystones in front of it.
     // Landmark depth folds in its real setback (~1.9 z per metre).
     const facadeDepth = (f) => routeSignedDist(d.z, f.z, pathLen) + (f.lm ? (f.setback || 0) * 1.9 : 0);
+    const city = realBlocks();
+    const view = city ? cityView(d) : null;
     const facades = [
       ...d.buildings,
       ...(d.landmarks || []).map((lm) => ({ ...lm, lm: true }))
-    ].sort((a, b) => facadeDepth(b) - facadeDepth(a));
+    ];
+    if (city) {
+      // A long wall counts from its near end, and stays until its far end passes
+      for (const list of [city.lots, city.over]) {
+        for (const l of list) {
+          const s = routeSignedDist(d.z, l.z, pathLen);
+          if (s < window.CityBlocks.SEE && s + (l.z1 - l.z) > -90) facades.push(l);
+        }
+      }
+      for (const c of city.cross) window.CityBlocks.drawCrossRoad(c, view, routeSignedDist(d.z, c.z, pathLen));
+    }
+    facades.sort((a, b) => facadeDepth(b) - facadeDepth(a));
     for (const f of facades) {
-      if (f.lm) drawLandmark(f, d);
+      if (f.block) window.CityBlocks.drawLot(city, f, view, routeSignedDist(d.z, f.z, pathLen));
+      else if (f.over) window.CityBlocks.drawOver(f, view, routeSignedDist(d.z, f.z, pathLen));
+      else if (f.lm) drawLandmark(f, d);
       else drawBuilding(f, d);
+    }
+    if (city) {
+      for (const s of city.subway) window.CityBlocks.drawSubway(s, view, routeSignedDist(d.z, s.z, pathLen));
+      const signs = [...city.cross].sort(byRouteDist);
+      const clearOfExit = (c) => !c.left || !(d.exits || []).some((ex) => !ex.taken && Math.abs(ex.z - 40 - c.z) < 110);
+      for (const c of signs) if (clearOfExit(c)) window.CityBlocks.drawStreetSign(c, view, routeSignedDist(d.z, c.z, pathLen));
     }
 
     const props = [...d.props].sort(byRouteDist);
@@ -16281,6 +16502,10 @@
     // Traffic on the road plane — absolute Z, not loop-wrapped
     const cars = [...d.traffic].sort((a, b) => b.z - a.z);
     for (const car of cars) {
+      if (car.wreck) {
+        if (car.wreck.p[2] >= d.z + 14) drawWreck(car, d);
+        continue;
+      }
       const fly = car.flyY || 0;
       const p = projectWorld(car.x, fly, car.z, d);
       if (p.relZ < 30 || p.relZ > 1250 || p.scale < 0.05) continue;
@@ -16338,6 +16563,9 @@
       wheelSpin: d.wheelSpin || 0,
       flames: playerExhaustIntensity(d)
     });
+
+    // A wreck you've driven past is nearer the camera than you are
+    for (const car of cars) if (car.wreck && car.wreck.p[2] < d.z + 14) drawWreck(car, d);
 
     // Cruiser on your bumper draws over the player (closer to camera)
     if (d.chaser && d.chaser.z < d.z + 14) drawChaserCar(d);
@@ -16780,28 +17008,35 @@
   function fitCanvas() {
     // Widen or narrow the board, then show it at that exact shape. Phones
     // keep their own frame and letterbox; a desktop window fills edge to edge.
-    const next = aspectCols();
-    const dpr = window.devicePixelRatio || 1;
-    const nextW = next * TILE;
-    const shown = Math.min((window.innerWidth || nextW) / nextW, (window.innerHeight || H) / H);
+    const vw = window.innerWidth || W;
+    const vh = window.innerHeight || H;
     // Replay videos keep one size for the whole clip.
-    if (!state.replay.exporting) renderK = Math.max(1, Math.min(renderCap, Math.round(shown * dpr * 4) / 4));
-    if (next !== COLS || canvas.width !== Math.round(nextW * renderK) || canvas.height !== Math.round(H * renderK)) {
-      COLS = next;
+    if (!state.replay.exporting) {
+      const nextW = aspectWidth();
+      const shown = Math.min(vw / nextW, vh / H);
+      renderK = Math.max(1, Math.min(renderCap, Math.round(shown * (window.devicePixelRatio || 1) * 4) / 4));
+      // Video needs an even number of pixels each way.
+      const pxW = Math.round(nextW * renderK / 2) * 2;
+      const pxH = Math.round(H * renderK / 2) * 2;
+      if (canvas.width !== pxW || canvas.height !== pxH) {
+        canvas.width = pxW;
+        canvas.height = pxH;
+      }
       W = nextW;
-      canvas.width = Math.round(W * renderK);
-      canvas.height = Math.round(H * renderK);
-      ctx.setTransform(renderK, 0, 0, renderK, 0, 0);
+      // Whole tiles only, so the walker never stands half off the screen.
+      COLS = Math.floor(W / TILE);
+      ctx.setTransform(pxW / W, 0, 0, pxH / H, 0, 0);
       ctx.imageSmoothingEnabled = true;
       relayoutColumns();
       const f = state.frog;
       if (f) f.col = Math.max(0, Math.min(COLS - 1, f.col));
     }
-    const vw = window.innerWidth || W;
-    const vh = window.innerHeight || H;
     if (!phoneStage()) {
       canvas.style.width = '100%';
       canvas.style.height = '100%';
+      // Rounding can leave the shape a hair off; fill hides that. Keep the bars
+      // only for a window too thin or too wide for the board.
+      canvas.style.objectFit = Math.abs(W / H - vw / vh) < 0.01 ? 'fill' : 'contain';
       canvas.style.transform = 'translate(-50%, -50%)';
       return;
     }
