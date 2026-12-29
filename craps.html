@@ -24,8 +24,8 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="wallet.css?v=20261228">
-  <script src="fresh.js?v=20261230"></script>
-  <script src="wallet.js?v=20270101"></script>
+  <script src="fresh.js?v=20270102"></script>
+  <script src="wallet.js?v=20270102"></script>
   <style>
     :root {
       --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
@@ -3197,6 +3197,7 @@
           return;
         }
         Wallet.takeCash(add);
+        Wallet.notePlay?.();
         state.bets.passOdds += add;
         renderChips(key);
         updateUI();
@@ -3213,6 +3214,7 @@
         }
       }
       Wallet.takeCash(size);
+      Wallet.notePlay?.();
       state.bets[key] += size;
       if (size !== state.chip) showToast(`${purseFmt.format(size)} on the ${key.slice(5)}, so it pays in full`);
       renderChips(key);

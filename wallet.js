@@ -943,12 +943,22 @@
       : 'An account is optional. Create one when you want this purse on the board.';
   }
 
+  // Test browsers, and a device switched off on the stats page, are never counted.
+  function counting() {
+    if (navigator.webdriver) return false;
+    try { return !localStorage.getItem('c4c-nocount'); } catch (_) { return true; }
+  }
+
   function noteInsight(kind, day) {
+    if (!counting()) return;
+    const kinds = [].concat(kind);
+    if (!kinds.length) return;
     fetch('/api/insight', {
       method: 'POST',
       credentials: 'same-origin',
+      keepalive: true,
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind, day })
+      body: JSON.stringify({ kinds, day })
     }).catch(() => {});
   }
 
@@ -1250,6 +1260,7 @@
     paintSession();
     noteInsight('visit');
     countPlayer();
+    watchAction();
     loadSession();
     mountPresence();
     watchHere();
@@ -1263,11 +1274,111 @@
   const PLAYER_KEY = 'c4c-player-days';
   const AWAY_MS = 4 * 60 * 60 * 1000; // playing past midnight is not a return
 
+  function dayToday(now = new Date()) {
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((part) => String(part).padStart(2, '0')).join('-');
+  }
+
+  const GAME_PATHS = {
+    '': 'drive', roulette: 'roulette', craps: 'craps', sheepshead: 'sheepshead', burger: 'grill',
+    liquor: 'liquor', gas: 'gas', hospital: 'hospital', coins: 'coins', bank: 'bank'
+  };
+  const GAME = GAME_PATHS[location.pathname.split('/')[1].replace(/\.html$/, '').replace(/^index$/, '')];
+
+  // A tag on a link we posted (cashforcopper.us/craps?via=flyer) wins over the site it
+  // was opened from. Texts and most phone apps send nothing, so those read as direct.
+  const REFERRERS = [
+    ['google', /(^|\.)google\./], ['bing', /(^|\.)bing\.com$/], ['duckduckgo', /(^|\.)duckduckgo\.com$/],
+    ['yahoo', /(^|\.)yahoo\./], ['facebook', /(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/],
+    ['instagram', /(^|\.)instagram\.com$/], ['threads', /(^|\.)threads\.(net|com)$/],
+    ['reddit', /(^|\.)(reddit\.com|redd\.it)$|^com\.reddit\./], ['x', /(^|\.)(twitter\.com|x\.com|t\.co)$/],
+    ['tiktok', /(^|\.)tiktok\.com$/], ['youtube', /(^|\.)(youtube\.com|youtu\.be)$/],
+    ['discord', /(^|\.)(discord\.com|discordapp\.com)$/], ['whatsapp', /(^|\.)(whatsapp\.com|wa\.me)$/],
+    ['linkedin', /(^|\.)(linkedin\.com|lnkd\.in)$/], ['pinterest', /(^|\.)(pinterest\.[a-z.]+|pin\.it)$/]
+  ];
+
+  function visitSource() {
+    const params = new URLSearchParams(location.search);
+    const tag = (params.get('via') || params.get('utm_source') || '').toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20);
+    if (tag) return `tag-${tag}`;
+    let host = '';
+    let from = '';
+    try { ({ hostname: host, pathname: from } = new URL(document.referrer)); } catch (_) { /* no referrer */ }
+    // Our rules and games pages don't count visits themselves, so they show up as a source.
+    if (host === location.hostname) return /^\/(games|[a-z]+-(rules|odds))(\.html)?$/.test(from) ? 'guides' : '';
+    if (!host) return params.has('fbclid') ? 'facebook' : 'direct';
+    const known = REFERRERS.find(([, pattern]) => pattern.test(host));
+    return known ? known[0] : 'other';
+  }
+
+  // What this browser has already counted today. It resets each day and is never sent.
+  const TODAY_KEY = 'c4c-today';
+
+  function readToday(today) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(TODAY_KEY)); } catch (_) { /* start over */ }
+    return saved && saved.day === today && Array.isArray(saved.done) ? saved : { day: today, done: [] };
+  }
+
+  function countOnce(marks, kindsFor) {
+    if (!counting()) return;
+    try {
+      const today = dayToday();
+      const saved = readToday(today);
+      const unseen = marks.filter((mark) => !saved.done.includes(mark));
+      if (!unseen.length) return;
+      saved.done.push(...unseen);
+      localStorage.setItem(TODAY_KEY, JSON.stringify(saved));
+      noteInsight(unseen.flatMap(kindsFor), today);
+    } catch (_) { /* private mode: not counted */ }
+  }
+
+  function countArrival(isNew) {
+    if (GAME) {
+      countOnce([`open_${GAME}`], (kind) => (isNew ? [kind, `first_${GAME}`] : [kind]));
+    }
+    const source = visitSource();
+    if (source) countOnce([`from_${source}`], (kind) => (isNew ? [kind, `new${kind}`] : [kind]));
+  }
+
+  /** The player really did something here: a bet, a card, a sale, or a stretch at the controls. */
+  function notePlay() {
+    if (!GAME || !counting()) return;
+    countOnce([`play_${GAME}`], (kind) => [kind]);
+    try {
+      const saved = JSON.parse(localStorage.getItem(PLAYER_KEY));
+      if (!saved || saved.played || saved.first !== dayToday()) return;
+      saved.played = true;
+      localStorage.setItem(PLAYER_KEY, JSON.stringify(saved));
+      noteInsight('fresh_play', saved.first);
+    } catch (_) { /* private mode: not counted */ }
+  }
+
+  // These start by themselves, so opening one is not playing it. Ten seconds
+  // between the first and latest press on the game itself is.
+  function watchAction() {
+    if (!['drive', 'grill', 'liquor', 'gas', 'hospital'].includes(GAME)) return;
+    let first = 0;
+    let presses = 0;
+    const onInput = (event) => {
+      if (tillOpen() || event.target?.closest?.('a, input, textarea, .world-nav, .purse-hud-cluster')) return;
+      first ||= performance.now();
+      presses += 1;
+      if (presses < 5 || performance.now() - first < 10000) return;
+      removeEventListener('pointerdown', onInput, true);
+      removeEventListener('keydown', onInput, true);
+      notePlay();
+    };
+    addEventListener('pointerdown', onInput, true);
+    addEventListener('keydown', onInput, true);
+  }
+
   function countPlayer() {
+    if (!counting()) return;
     try {
       const now = new Date();
-      const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-        .map((part) => String(part).padStart(2, '0')).join('-');
+      const today = dayToday(now);
       let saved = null;
       try { saved = JSON.parse(localStorage.getItem(PLAYER_KEY)); } catch (_) { /* start over */ }
       if (!saved || typeof saved !== 'object') {
@@ -1280,11 +1391,11 @@
       const age = saved.first ? Math.round((Date.parse(today) - Date.parse(saved.first)) / 86400000) : 0;
       const isBack = !saved.back && age >= 1 && age <= 7 && now - saved.seen >= AWAY_MS;
       localStorage.setItem(PLAYER_KEY, JSON.stringify({
-        first: saved.first, last: today, seen: now.getTime(), back: saved.back || isBack
+        first: saved.first, last: today, seen: now.getTime(), back: saved.back || isBack, played: !!saved.played
       }));
-      if (isNew) noteInsight('player_new', today);
-      if (countDay) noteInsight('player_day', today);
-      if (isBack) noteInsight('player_back', saved.first);
+      if (countDay) noteInsight(isNew ? ['player_new', 'player_day'] : ['player_day'], today);
+      if (isBack) noteInsight(saved.played ? ['player_back', 'play_back'] : ['player_back'], saved.first);
+      countArrival(isNew);
     } catch (_) { /* private mode: not counted */ }
   }
 
@@ -1358,7 +1469,7 @@
 
   async function sendHere() {
     const visitor = visitorId();
-    if (!visitor || document.hidden) return;
+    if (!visitor || document.hidden || navigator.webdriver) return;
     try {
       const response = await fetch('/api/here', {
         method: 'POST',
@@ -1415,6 +1526,7 @@
     // plumbing
     snapshot, restore, getState, reincarnate, resetTimeline,
     migrateTips, mountHud, mountLogo, updateDisplay, toggleHudExpanded,
-    getInsets, canvasInset, subscribe, tillOpen, setTillOpen
+    getInsets, canvasInset, subscribe, tillOpen, setTillOpen,
+    notePlay, counting
   };
 })(window);

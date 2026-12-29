@@ -4,7 +4,7 @@ import test from 'node:test';
 import { study } from '../scripts/sheepshead-odds.mjs';
 
 const read = (name) => readFile(new URL(`../${name}`, import.meta.url), 'utf8');
-const pages = (await readdir(new URL('..', import.meta.url))).filter((name) => name.endsWith('.html') && name !== '404.html');
+const pages = (await readdir(new URL('..', import.meta.url))).filter((name) => name.endsWith('.html') && !['404.html', 'stats.html'].includes(name));
 const path = (name) => (name === 'index.html' ? '/' : `/${name.replace('.html', '')}`);
 
 test('every page has its own title, description and address, and is in the sitemap', async () => {

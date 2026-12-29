@@ -95,6 +95,17 @@ const DAY_FIELDS = {
   daily_done: 'daily', daily_beat: 'beat', daily_share: 'shared'
 };
 const PLAYER_INSIGHTS = new Set(Object.keys(DAY_FIELDS));
+
+// Where players come from and what they do first, also only as totals per day.
+// open_ and play_ count each browser once per game per day. first_ is the game a
+// new player landed on. fresh_play and play_back are filed under a new player's
+// first day: played that day, then came back within the week. from_ is the site or
+// link tag that sent someone, and newfrom_ is the same for new players only.
+const GAMES = 'drive|roulette|craps|sheepshead|grill|liquor|gas|hospital|coins|bank';
+const SOURCES = 'direct|google|bing|duckduckgo|yahoo|facebook|instagram|threads|reddit|x|tiktok|youtube|discord|whatsapp|linkedin|pinterest|guides|other';
+const COUNTED = new RegExp(`^(?:fresh_play|play_back|(?:open|play|first)_(?:${GAMES})|(?:new)?from_(?:${SOURCES}))$`);
+const TAGGED = /^(?:new)?from_tag-[a-z0-9-]{1,20}$/;
+const TAGS_PER_DAY = 60; // made-up tags must not grow the table without end
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // The player's own calendar day: at most a day ahead of UTC, and never older
@@ -108,7 +119,7 @@ function playerDay(value, now = Date.now()) {
 }
 
 export async function noteInsight(db, kind, onDay) {
-  if (typeof kind !== 'string' || !/^[a-z_]{1,32}$/.test(kind)) return false;
+  if (typeof kind !== 'string' || !/^[a-z0-9_-]{1,40}$/.test(kind)) return false;
   const day = onDay || new Date().toISOString().slice(0, 10);
   await db.prepare(
     `INSERT INTO insights (day, kind, n) VALUES (?, ?, 1)
@@ -471,19 +482,35 @@ export function createBoard(db) {
       };
     },
 
-    async insight(kind, onDay) {
-      if (PLAYER_INSIGHTS.has(kind)) {
-        const day = playerDay(onDay);
-        if (!day) return { status: 400, body: { error: 'day' } };
-        await noteInsight(db, kind, day);
-      } else if (kind != null) {
-        if (!CLIENT_INSIGHTS.has(kind)) return { status: 400, body: { error: 'bad' } };
-        await noteInsight(db, kind);
+    async insight(kinds, onDay) {
+      const list = Array.isArray(kinds) ? kinds : [kinds];
+      if (!list.length || list.length > 12) return { status: 400, body: { error: 'bad' } };
+      const day = playerDay(onDay);
+      for (const kind of list) {
+        if (typeof kind !== 'string') return { status: 400, body: { error: 'bad' } };
+        const dated = PLAYER_INSIGHTS.has(kind) || COUNTED.test(kind) || TAGGED.test(kind);
+        if (!dated && !CLIENT_INSIGHTS.has(kind)) return { status: 400, body: { error: 'bad' } };
+        if (dated && !day) return { status: 400, body: { error: 'day' } };
       }
+      for (const kind of list) {
+        if (CLIENT_INSIGHTS.has(kind)) await noteInsight(db, kind);
+        else if (!TAGGED.test(kind) || await this.roomForTag(kind, day)) await noteInsight(db, kind, day);
+      }
+      return { status: 200, body: { ok: true } };
+    },
+
+    async roomForTag(kind, day) {
+      const row = await db.prepare(`SELECT COUNT(*) AS n, SUM(kind = ?) AS known FROM insights
+        WHERE day = ? AND (kind LIKE 'from\\_tag-%' ESCAPE '\\' OR kind LIKE 'newfrom\\_tag-%' ESCAPE '\\')`).bind(kind, day).first();
+      return Number(row && row.known || 0) > 0 || Number(row && row.n || 0) < TAGS_PER_DAY;
+    },
+
+    // For the private stats page. Nothing here is about any one person.
+    async stats() {
       const listed = await db.prepare('SELECT kind, SUM(n) AS n FROM insights GROUP BY kind').all();
       const counts = {};
       for (const row of listed.results || []) counts[row.kind] = Number(row.n) || 0;
-      const since = new Date(Date.now() - 35 * DAY_MS).toISOString().slice(0, 10);
+      const since = new Date(Date.now() - 63 * DAY_MS).toISOString().slice(0, 10);
       const daily = await db.prepare(`SELECT day, kind, n FROM insights
         WHERE day >= ? AND kind IN (${Object.keys(DAY_FIELDS).map((name) => `'${name}'`).join(', ')}) ORDER BY day`).bind(since).all();
       const byDay = new Map();
@@ -491,7 +518,13 @@ export function createBoard(db) {
         if (!byDay.has(row.day)) byDay.set(row.day, { day: row.day, players: 0, fresh: 0, back: 0, daily: 0, beat: 0, shared: 0 });
         byDay.get(row.day)[DAY_FIELDS[row.kind]] = Number(row.n) || 0;
       }
-      return { status: 200, body: { counts, days: [...byDay.values()] } };
+      const kinds = {};
+      const detail = await db.prepare('SELECT day, kind, n FROM insights WHERE day >= ? ORDER BY day').bind(since).all();
+      for (const row of detail.results || []) {
+        if (!COUNTED.test(row.kind) && !TAGGED.test(row.kind)) continue;
+        (kinds[row.day] ||= {})[row.kind] = Number(row.n) || 0;
+      }
+      return { status: 200, body: { counts, days: [...byDay.values()], kinds } };
     },
 
     async here(token, visitorId) {

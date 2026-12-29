@@ -109,17 +109,18 @@ export async function handleRequest(request, db, env = {}, deps = {}) {
   if (request.method === 'GET' && route === 'google-config') {
     return json({ clientId: clientId || null });
   }
-  if (route === 'insight') {
-    if (request.method === 'GET') {
-      const result = await board.insight();
-      return json(result.body, result.status);
-    }
-    if (request.method === 'POST') {
-      if (!sameOrigin(request)) return json({ error: 'bad' }, 403);
-      const payload = await readJson(request);
-      const result = await board.insight(payload && payload.kind, payload && payload.day);
-      return json(result.body, result.status);
-    }
+  if (request.method === 'GET' && route === 'stats') {
+    const expected = String(env.C4C_STATS_KEY || '');
+    if (!expected) return json({ error: 'offline' }, 503);
+    if (!safeEqual(request.headers.get('x-c4c-stats-key') || '', expected)) return json({ error: 'key' }, 401);
+    const result = await board.stats();
+    return json(result.body, result.status);
+  }
+  if (route === 'insight' && request.method === 'POST') {
+    if (!sameOrigin(request)) return json({ error: 'bad' }, 403);
+    const payload = await readJson(request);
+    const result = await board.insight(payload && (payload.kinds || payload.kind), payload && payload.day);
+    return json(result.body, result.status);
   }
   if (request.method === 'POST' && (route === 'here' || route === 'note' || route === 'daily')) {
     if (!sameOrigin(request)) return json({ error: 'bad' }, 403);

@@ -180,13 +180,66 @@ test('the score funnel counts choices without requiring an account', async () =>
   );
   assert.equal(posted.status, 200);
 
-  const totals = await handleRequest(new Request('https://cashforcopper.us/api/insight'), db);
+  const totals = await readStats(db);
   const counts = (await totals.json()).counts;
   assert.equal(counts.offer_shown, 1);
   assert.equal(counts.offer_dismiss, 1);
   assert.equal(counts.register_ok, 1);
   assert.equal(counts.score_posted, 1);
   assert.equal(counts.register_fail, undefined);
+});
+
+const readStats = (db, key = 'right-key') => handleRequest(
+  new Request('https://cashforcopper.us/api/stats', { headers: key ? { 'x-c4c-stats-key': key } : {} }),
+  db,
+  { C4C_STATS_KEY: 'right-key' }
+);
+
+test('the totals are private', async () => {
+  const db = openBoardDb();
+  await ensureSchema(db);
+  assert.equal((await readStats(db, '')).status, 401);
+  assert.equal((await readStats(db, 'wrong-key')).status, 401);
+  assert.equal((await handleRequest(new Request('https://cashforcopper.us/api/stats'), db)).status, 503);
+  assert.equal((await handleRequest(new Request('https://cashforcopper.us/api/insight'), db)).status, 404);
+  const posted = await handleRequest(
+    new Request('https://cashforcopper.us/api/insight', {
+      method: 'POST',
+      headers: { origin: 'https://cashforcopper.us', 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'visit' })
+    }),
+    db
+  );
+  assert.deepEqual(await posted.json(), { ok: true });
+});
+
+test('games and sources are counted, and made-up ones are not', async () => {
+  const db = openBoardDb();
+  await ensureSchema(db);
+  const day = new Date().toISOString().slice(0, 10);
+  const send = async (kinds, on = day) => (await handleRequest(
+    new Request('https://cashforcopper.us/api/insight', {
+      method: 'POST',
+      headers: { origin: 'https://cashforcopper.us', 'content-type': 'application/json' },
+      body: JSON.stringify({ kinds, day: on })
+    }),
+    db
+  )).status;
+  assert.equal(await send(['open_craps', 'first_craps', 'from_reddit', 'newfrom_reddit']), 200);
+  assert.equal(await send(['open_craps', 'play_craps', 'from_tag-flyer-2']), 200);
+  for (const bad of [['open_poker'], ['from_nowhere'], ['from_tag-'], ['from_tag-<b>'], ['open_craps', 'register_ok'], [], [null], Array(13).fill('visit')]) {
+    assert.equal(await send(bad), 400);
+  }
+  assert.equal(await send(['open_craps'], undefined), 200);
+  assert.equal(await send(['open_craps'], 'today'), 400);
+  for (let i = 0; i < 80; i += 1) await send([`from_tag-junk${i}`]);
+  assert.equal(await send(['from_tag-flyer-2']), 200);
+  const { kinds } = await (await readStats(db)).json();
+  assert.equal(kinds[day].open_craps, 3);
+  assert.equal(kinds[day].play_craps, 1);
+  assert.equal(kinds[day].newfrom_reddit, 1);
+  assert.equal(kinds[day]['from_tag-flyer-2'], 2);
+  assert.equal(Object.keys(kinds[day]).filter((kind) => kind.includes('tag-')).length, 60);
 });
 
 test('the richer purse ranks first', async () => {
@@ -239,7 +292,7 @@ test('return visits are filed under the day a player first came', async () => {
   for (const bad of [undefined, '', 'today', '2026-02-31', day(30), day(-5)]) {
     assert.equal((await send({ kind: 'player_new', day: bad })).status, 400);
   }
-  const totals = await handleRequest(new Request('https://cashforcopper.us/api/insight'), db);
+  const totals = await readStats(db);
   assert.deepEqual((await totals.json()).days, [
     { day: day(3), players: 0, fresh: 2, back: 1, daily: 0, beat: 0, shared: 0 },
     { day: day(0), players: 1, fresh: 0, back: 0, daily: 2, beat: 1, shared: 1 }

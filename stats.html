@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0d1512">
+  <title>Player numbers | Cash 4 Copper</title>
+  <link rel="icon" type="image/png" href="/assets/cash-4-copper-logo.png">
+  <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@700,900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0d1512; --panel: #14221c; --line: #294037; --cream: #f3ead4; --muted: #a9b8ad;
+      --gold: #e8c878; --green: #5f9f80;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0; background: var(--bg); color: var(--cream);
+      font: 500 16px/1.45 'General Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums lining-nums;
+      padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+    main { max-width: 980px; margin: 0 auto; }
+    h1, h2 { font-family: 'Zodiak', Georgia, serif; line-height: 1.15; margin: 0; }
+    h1 { font-size: 1.9rem; font-weight: 900; }
+    h2 { font-size: 1.2rem; font-weight: 700; }
+    p { margin: 0; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    header { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    button, input, select {
+      font: inherit; color: inherit; background: #0f1b16; border: 1px solid var(--line); border-radius: 8px;
+      min-height: 44px; padding: 8px 14px;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--gold); }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    .primary, .ranges button[aria-pressed="true"] { background: var(--gold); color: #1c1606; border-color: var(--gold); font-weight: 600; }
+    .ranges { display: flex; gap: 6px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 14px; }
+    .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
+    .tiles .panel { margin: 0; }
+    .tiles b { display: block; font: 900 2.1rem/1.1 'Zodiak', Georgia, serif; color: var(--gold); margin: 4px 0; }
+    .pair { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; align-items: start; }
+    .pair > * { min-width: 0; }
+    .chart { display: flex; align-items: flex-end; gap: 4px; height: 190px; margin-top: 16px; }
+    .chart div { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }
+    .chart i { display: block; background: var(--green); }
+    .chart i.new { background: var(--gold); border-radius: 3px 3px 0 0; }
+    .chart small { font-size: 0.72rem; color: var(--muted); line-height: 1.5; white-space: nowrap; }
+    .key { display: flex; gap: 16px; margin-top: 8px; }
+    .key span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--green); }
+    .key .new::before { background: var(--gold); }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th { font-weight: 500; font-size: 0.82rem; color: var(--muted); text-align: right; vertical-align: bottom; }
+    th, td { padding: 9px 0 9px 10px; border-bottom: 1px solid var(--line); }
+    td { text-align: right; }
+    th:first-child, td:first-child { text-align: left; padding-left: 0; }
+    tr:last-child td { border-bottom: 0; }
+    form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    form label { flex: 1 1 200px; font-size: 0.88rem; color: var(--muted); }
+    form input, form select { display: block; width: 100%; margin-top: 4px; color: var(--cream); font-size: 1rem; }
+    form button { align-self: flex-end; }
+    output { display: block; margin-top: 12px; color: var(--gold); overflow-wrap: anywhere; }
+    .device { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+    #gate { max-width: 440px; margin: 12vh auto 0; }
+    @media (max-width: 760px) {
+      .tiles { grid-template-columns: 1fr 1fr; }
+      .pair { grid-template-columns: 1fr; gap: 0; }
+      .panel { padding: 15px; }
+      .chart { gap: 2px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <section id="gate" class="panel" hidden>
+    <h1>Player numbers</h1>
+    <form id="keyForm">
+      <label>Key<input id="keyInput" type="password" autocomplete="current-password" required></label>
+      <button class="primary">Open</button>
+    </form>
+    <p id="gateNote" class="muted" role="alert" style="margin-top:12px"></p>
+  </section>
+
+  <div id="board" hidden>
+    <header>
+      <div>
+        <h1>Player numbers</h1>
+        <p id="stamp" class="muted"></p>
+      </div>
+      <div class="ranges" id="ranges">
+        <button data-days="1">Today</button>
+        <button data-days="7">7 days</button>
+        <button data-days="28">28 days</button>
+      </div>
+    </header>
+
+    <div class="tiles" id="tiles"></div>
+
+    <section class="panel">
+      <h2>Players each day</h2>
+      <div class="chart" id="chart"></div>
+      <div class="key muted"><span class="new">New</span><span>Returning</span></div>
+    </section>
+
+    <div class="pair">
+      <section class="panel">
+        <h2>Games</h2>
+        <table id="games"></table>
+      </section>
+      <section class="panel">
+        <h2>Where they came from</h2>
+        <table id="sources"></table>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Make a link you can track</h2>
+      <p class="muted">Use a different name for each place you post it. The name shows up under "Where they came from".</p>
+      <form id="linkForm">
+        <label>Goes to<select id="linkGame"></select></label>
+        <label>Name<input id="linkName" maxlength="20" placeholder="flyer" autocomplete="off" required></label>
+        <button class="primary">Copy link</button>
+      </form>
+      <output id="linkOut"></output>
+    </section>
+
+    <section class="panel device">
+      <div>
+        <h2>This device</h2>
+        <p class="muted" id="deviceNote"></p>
+      </div>
+      <button id="deviceBtn"></button>
+    </section>
+  </div>
+</main>
+<script>
+  const GAMES = {
+    drive: ['Driving', '/'], roulette: ['Roulette', '/roulette'], craps: ['Craps', '/craps'],
+    sheepshead: ['Sheepshead', '/sheepshead'], grill: ['Grill', '/burger'], liquor: ['Liquor store', '/liquor'],
+    gas: ['Gas station', '/gas'], hospital: ['Hospital', '/hospital'], coins: ['Coins', '/coins'], bank: ['Bank', '/bank']
+  };
+  const SOURCES = {
+    direct: 'Typed it in, a text or an app', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo',
+    facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', reddit: 'Reddit', x: 'X', tiktok: 'TikTok',
+    youtube: 'YouTube', discord: 'Discord', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', pinterest: 'Pinterest', guides: 'Our rules and games pages', other: 'Another site'
+  };
+  const KEY = 'c4c-stats-key';
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(name) { try { return localStorage.getItem(name); } catch (_) { return null; } },
+    set(name, value) { try { value ? localStorage.setItem(name, value) : localStorage.removeItem(name); } catch (_) { /* private mode */ } }
+  };
+  const dayName = (ago) => {
+    const at = new Date();
+    at.setDate(at.getDate() - ago);
+    return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+  };
+  const pretty = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const percent = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : '–');
+  const sum = (list, pick) => list.reduce((total, item) => total + (pick(item) || 0), 0);
+  let key = store.get(KEY) || '';
+  let data = null;
+  let range = 7;
+
+  // Text goes in as text, since link names come from whoever opened the link.
+  function fill(table, head, rows, empty) {
+    table.replaceChildren();
+    if (!rows.length) {
+      table.createCaption().textContent = empty;
+      table.caption.className = 'muted';
+      table.caption.style.textAlign = 'left';
+      return;
+    }
+    const top = table.createTHead().insertRow();
+    for (const text of head) top.append(Object.assign(document.createElement('th'), { textContent: text, scope: 'col' }));
+    const body = table.createTBody();
+    for (const row of rows) {
+      const line = body.insertRow();
+      for (const text of row) line.insertCell().textContent = text;
+    }
+  }
+
+  function paint() {
+    const byDay = new Map(data.days.map((row) => [row.day, row]));
+    const span = (from, count) => Array.from({ length: count }, (_, i) => dayName(from + count - 1 - i));
+    const known = data.days.length ? data.days[0].day : dayName(0);
+    const detailFrom = Object.keys(data.kinds).sort()[0];
+    const days = span(0, range);
+    const rows = days.map((day) => byDay.get(day) || { day, players: 0, fresh: 0, back: 0 });
+    const counted = rows.filter((row) => row.day >= known);
+    const total = (kind) => sum(days, (day) => data.kinds[day]?.[kind]);
+
+    const fresh = sum(rows, (row) => row.fresh);
+    const back = sum(rows, (row) => row.back);
+    const average = sum(counted, (row) => row.players) / (counted.length || 1);
+    const before = span(range, range);
+    let change = range === 1 ? 'So far today' : `Average over ${counted.length} ${counted.length === 1 ? 'day' : 'days'}`;
+    if (before[0] >= known) {
+      const was = sum(before, (day) => byDay.get(day)?.players) / range;
+      change = `${was.toFixed(range === 1 ? 0 : 1)} ${range === 1 ? 'yesterday' : `in the ${range} days before`}`;
+    }
+    const freshDetailed = sum(rows, (row) => (detailFrom && row.day >= detailFrom ? row.fresh : 0));
+    const tiles = [
+      [range === 1 ? 'Players' : 'Players a day', range === 1 ? average : average.toFixed(1), change],
+      ['New players', fresh, 'First time on the site'],
+      ['New and played', percent(total('fresh_play'), freshDetailed), `${total('fresh_play')} of ${freshDetailed} on their first day`],
+      ['Came back', percent(back, fresh), `${back} of ${fresh} new players, within a week`]
+    ];
+    $('tiles').replaceChildren(...tiles.map(([name, value, note]) => {
+      const tile = Object.assign(document.createElement('section'), { className: 'panel' });
+      tile.append(name, Object.assign(document.createElement('b'), { textContent: value }),
+        Object.assign(document.createElement('p'), { className: 'muted', textContent: note }));
+      return tile;
+    }));
+
+    const chartDays = span(0, Math.max(range, 14)).map((day) => byDay.get(day) || { day, players: 0, fresh: 0 });
+    const most = Math.max(1, ...chartDays.map((row) => row.players));
+    const every = chartDays.length > 14 ? 7 : innerWidth < 760 ? 3 : 1;
+    $('chart').replaceChildren(...chartDays.map((row, i) => {
+      const bar = document.createElement('div');
+      bar.title = `${pretty(row.day)}: ${row.players} players, ${row.fresh} new`;
+      const newOnes = Math.min(row.fresh, row.players);
+      const part = (count, name) => {
+        const piece = Object.assign(document.createElement('i'), { className: name });
+        piece.style.height = `${(count / most) * 140}px`;
+        return piece;
+      };
+      const marked = (chartDays.length - 1 - i) % every === 0;
+      const label = marked ? pretty(row.day) : '\u00a0';
+      const roomy = innerWidth >= 760 || chartDays.length <= 14;
+      bar.append(Object.assign(document.createElement('small'), { textContent: (roomy || marked) && row.players ? row.players : '', style: 'overflow:visible;display:flex;justify-content:center' }),
+        part(newOnes, 'new'), part(row.players - newOnes, ''),
+        Object.assign(document.createElement('small'), { textContent: label, style: 'overflow:visible;display:flex;justify-content:center' }));
+      return bar;
+    }));
+
+    const games = Object.entries(GAMES).map(([id, [name]]) => ({ name, open: total(`open_${id}`), play: total(`play_${id}`), first: total(`first_${id}`) }))
+      .filter((game) => game.open || game.play).sort((a, b) => b.open - a.open);
+    fill($('games'), ['', 'Opened', 'Played', 'Played of opened', 'New players started here'],
+      games.map((game) => [game.name, game.open, game.play, percent(game.play, game.open), game.first]), 'Nothing counted in these days yet.');
+
+    const sources = new Map();
+    for (const day of days) {
+      for (const [kind, n] of Object.entries(data.kinds[day] || {})) {
+        const match = /^(new)?from_(.+)$/.exec(kind);
+        if (!match) continue;
+        const entry = sources.get(match[2]) || { all: 0, fresh: 0 };
+        entry[match[1] ? 'fresh' : 'all'] += n;
+        sources.set(match[2], entry);
+      }
+    }
+    fill($('sources'), ['', 'Visits', 'New'], [...sources].sort((a, b) => b[1].all - a[1].all)
+      .map(([id, n]) => [id.startsWith('tag-') ? `Your link: ${id.slice(4)}` : SOURCES[id] || id, n.all, n.fresh]), 'Nothing counted in these days yet.');
+
+    $('stamp').textContent = `Each person counts once a day. Counted since ${pretty(known)}${detailFrom && detailFrom > known ? `, games and sources since ${pretty(detailFrom)}` : ''}`;
+    for (const button of $('ranges').children) button.setAttribute('aria-pressed', String(Number(button.dataset.days) === range));
+  }
+
+  function paintDevice() {
+    const off = !!store.get('c4c-nocount');
+    $('deviceNote').textContent = off ? 'Your visits from this browser are left out.' : 'Your visits from this browser are counted.';
+    $('deviceBtn').textContent = off ? 'Count this device' : "Don't count this device";
+  }
+
+  function gate(note = '') {
+    $('board').hidden = true;
+    $('gate').hidden = false;
+    $('gateNote').textContent = note;
+  }
+
+  async function load() {
+    try {
+      const response = await fetch('/api/stats', { headers: { 'x-c4c-stats-key': key } });
+      if (response.status === 401) { store.set(KEY, ''); return gate("That key didn't work."); }
+      if (!response.ok) return gate("The numbers aren't available right now.");
+      data = await response.json();
+    } catch (_) {
+      return gate("Couldn't reach the site. Try again.");
+    }
+    store.set(KEY, key);
+    $('gate').hidden = true;
+    $('board').hidden = false;
+    paint();
+    paintDevice();
+  }
+
+  $('keyForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    key = $('keyInput').value.trim();
+    load();
+  });
+  $('ranges').addEventListener('click', (event) => {
+    if (!event.target.dataset.days) return;
+    range = Number(event.target.dataset.days);
+    paint();
+  });
+  $('deviceBtn').addEventListener('click', () => {
+    store.set('c4c-nocount', store.get('c4c-nocount') ? '' : '1');
+    paintDevice();
+  });
+  for (const [name, path] of Object.values(GAMES)) $('linkGame').append(new Option(name, path));
+  $('linkForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const tag = $('linkName').value.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20);
+    if (!tag) { $('linkOut').textContent = 'Use letters or numbers in the name.'; return; }
+    const link = `https://cashforcopper.us${$('linkGame').value}?via=${tag}`;
+    let copied = true;
+    try { await navigator.clipboard.writeText(link); } catch (_) { copied = false; }
+    $('linkOut').textContent = copied ? `${link} (copied)` : link;
+  });
+
+  if (key) load(); else gate();
+</script>
+</body>
+</html>

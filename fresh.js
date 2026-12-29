@@ -5,7 +5,7 @@
   var BUILD = '20261202';
   var KEY = 'c4c-build';
   var PASS = 'c4c-fresh-pass';
-  var KEEP = { walletV3: 1, walletV2: 1, casinoPurse: 1, grillTipsPending: 1, 'sheepshead-level': 1, 'sheepshead-daily': 1, 'c4c-visitor': 1, 'c4c-player-days': 1 };
+  var KEEP = { walletV3: 1, walletV2: 1, casinoPurse: 1, grillTipsPending: 1, 'sheepshead-level': 1, 'sheepshead-daily': 1, 'c4c-visitor': 1, 'c4c-player-days': 1, 'c4c-nocount': 1, 'c4c-today': 1, 'c4c-stats-key': 1 };
   try {
     if (sessionStorage.getItem(PASS) === BUILD) return;
     if (localStorage.getItem(KEY) === BUILD) return;
