@@ -111,6 +111,18 @@
       </section>
     </div>
 
+    <div class="pair">
+      <section class="panel">
+        <h2>Rules and games pages</h2>
+        <p class="muted">Readers are not included in the player numbers above. Counted since Dec 29.</p>
+        <table id="guides"></table>
+      </section>
+      <section class="panel">
+        <h2>Where readers came from</h2>
+        <table id="readSources"></table>
+      </section>
+    </div>
+
     <section class="panel">
       <h2>Make a link you can track</h2>
       <p class="muted">Use a different name for each place you post it. The name shows up under "Where they came from".</p>
@@ -142,11 +154,13 @@
     facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', reddit: 'Reddit', x: 'X', tiktok: 'TikTok',
     youtube: 'YouTube', discord: 'Discord', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', pinterest: 'Pinterest', 'tag-daily-share': 'Shared Sheepshead results', guides: 'Our rules and games pages', other: 'Another site'
   };
+  const GUIDES = { sheepshead: 'Sheepshead rules', craps: 'Craps rules', roulette: 'Roulette odds', games: 'All games' };
   const $ = (id) => document.getElementById(id);
   const store = {
     get(name) { try { return localStorage.getItem(name); } catch (_) { return null; } },
     set(name, value) { try { value ? localStorage.setItem(name, value) : localStorage.removeItem(name); } catch (_) { /* private mode */ } }
   };
+  const sourceName = (id) => SOURCES[id] || (id.startsWith('tag-') ? `Your link: ${id.slice(4)}` : id);
   const dayName = (ago) => {
     const at = new Date();
     at.setDate(at.getDate() - ago);
@@ -246,7 +260,14 @@
       }
     }
     fill($('sources'), ['', 'Visits', 'New'], [...sources].sort((a, b) => b[1].all - a[1].all)
-      .map(([id, n]) => [SOURCES[id] || (id.startsWith('tag-') ? `Your link: ${id.slice(4)}` : id), n.all, n.fresh]), 'Nothing counted in these days yet.');
+      .map(([id, n]) => [sourceName(id), n.all, n.fresh]), 'Nothing counted in these days yet.');
+
+    const guides = Object.entries(GUIDES).map(([id, name]) => [name, total(`read_${id}`), total(`go_${id}`)]);
+    fill($('guides'), ['', 'Readers', 'Opened a game from it'],
+      guides.filter(([, readers, went]) => readers || went).sort((a, b) => b[1] - a[1]), 'No readers in these days yet.');
+    const readFrom = new Set(days.flatMap((day) => Object.keys(data.kinds[day] || {})).filter((kind) => kind.startsWith('readfrom_')));
+    fill($('readSources'), ['', 'Readers'], [...readFrom].map((kind) => [sourceName(kind.slice(9)), total(kind)])
+      .sort((a, b) => b[1] - a[1]), 'No readers in these days yet.');
 
     $('stamp').textContent = `Each person counts once a day. Counted since ${pretty(known)}${detailFrom && detailFrom > known ? `, games and sources since ${pretty(detailFrom)}` : ''}`;
     for (const button of $('ranges').children) button.setAttribute('aria-pressed', String(Number(button.dataset.days) === range));

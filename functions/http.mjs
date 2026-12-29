@@ -89,6 +89,9 @@ function sameOrigin(request) {
   }
 }
 
+// Search engines and link previews run the page too. Cubot is a phone.
+const CRAWLER = /(?<!cu)bot\b|crawler|spider|slurp|facebookexternalhit|lighthouse/i;
+
 export async function handleRequest(request, db, env = {}, deps = {}) {
   if (!db) return json({ error: 'offline' }, 503);
   const url = new URL(request.url);
@@ -115,6 +118,7 @@ export async function handleRequest(request, db, env = {}, deps = {}) {
   }
   if (route === 'insight' && request.method === 'POST') {
     if (!sameOrigin(request)) return json({ error: 'bad' }, 403);
+    if (CRAWLER.test(request.headers.get('user-agent') || '')) return json({ ok: true });
     const payload = await readJson(request);
     const result = await board.insight(payload && (payload.kinds || payload.kind), payload && payload.day);
     return json(result.body, result.status);

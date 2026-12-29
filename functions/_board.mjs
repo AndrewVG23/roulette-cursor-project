@@ -101,10 +101,12 @@ const PLAYER_INSIGHTS = new Set(Object.keys(DAY_FIELDS));
 // new player landed on. fresh_play and play_back are filed under a new player's
 // first day: played that day, then came back within the week. from_ is the site or
 // link tag that sent someone, and newfrom_ is the same for new players only.
+// read_, readfrom_ and go_ are for the rules, odds and games pages: who read one,
+// what sent them, and who opened a game from it. Readers are not players.
 const GAMES = 'drive|roulette|craps|sheepshead|grill|liquor|gas|hospital|coins|bank';
 const SOURCES = 'direct|google|bing|duckduckgo|yahoo|facebook|instagram|threads|reddit|x|tiktok|youtube|discord|whatsapp|linkedin|pinterest|guides|other';
-const COUNTED = new RegExp(`^(?:fresh_play|play_back|(?:open|play|first)_(?:${GAMES})|(?:new)?from_(?:${SOURCES}))$`);
-const TAGGED = /^(?:new)?from_tag-[a-z0-9-]{1,20}$/;
+const COUNTED = new RegExp(`^(?:fresh_play|play_back|(?:open|play|first)_(?:${GAMES})|(?:read|go)_(?:games|sheepshead|craps|roulette)|(?:new|read)?from_(?:${SOURCES}))$`);
+const TAGGED = /^(?:new|read)?from_tag-[a-z0-9-]{1,20}$/;
 const TAGS_PER_DAY = 60; // made-up tags must not grow the table without end
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -505,7 +507,7 @@ export function createBoard(db) {
 
     async roomForTag(kind, day) {
       const row = await db.prepare(`SELECT COUNT(*) AS n, SUM(kind = ?) AS known FROM insights
-        WHERE day = ? AND (kind LIKE 'from\\_tag-%' ESCAPE '\\' OR kind LIKE 'newfrom\\_tag-%' ESCAPE '\\')`).bind(kind, day).first();
+        WHERE day = ? AND (kind LIKE 'from\\_tag-%' ESCAPE '\\' OR kind LIKE 'newfrom\\_tag-%' ESCAPE '\\' OR kind LIKE 'readfrom\\_tag-%' ESCAPE '\\')`).bind(kind, day).first();
       return Number(row && row.known || 0) > 0 || Number(row && row.n || 0) < TAGS_PER_DAY;
     },
 
