@@ -21,6 +21,8 @@ import {
 
 export const AI_DELAY_MS = 400;
 export const SEAT_HOLD_MS = 60_000;
+export const NIGHT_TURN_MS = 45_000;
+export const NIGHT_AWAY_MS = 3_000;
 export const ROOM_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 const PEOPLE = ['Randy', 'John', 'Marla', 'Tom', 'Mike', 'Jane', 'Sandy', 'Dave', 'Henry', 'Paul', 'Emma', 'Matt', 'Andrew'];
@@ -47,6 +49,23 @@ export function makeRoomId() {
   let id = '';
   for (const byte of bytes) id += ROOM_ALPHABET[byte % 32];
   return id;
+}
+
+// Game night tables are open to anyone with the /sheepshead/night link. Their ids
+// are the day in Chicago and a letter, so everyone that evening finds the same ones.
+const NIGHT_ID = /^CARDN\d{8}[A-HJKMNP-TV-Z]$/;
+export const NIGHT_TABLES = 'ABCDEFGHJKMNPQRSTVWXYZ';
+
+export function isNightRoom(id) {
+  return NIGHT_ID.test(normalizeRoomId(id));
+}
+
+// The day turns over at 5 in the morning, so a late game keeps its tables.
+export function nightRoomIds(now = Date.now()) {
+  const day = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date(now - 5 * 60 * 60 * 1000)).replace(/\D/g, '');
+  return [...NIGHT_TABLES].map((letter) => `CARDN${day}${letter}`);
 }
 
 function serverRng() {
@@ -150,8 +169,18 @@ export function createRoom(roomId) {
     names: shuffleNames(id),
     scores: [0, 0, 0, 0, 0],
     theme: null,
+    night: isNightRoom(id),
     ...emptyHandState()
   };
+}
+
+function seatIsFree(claim, now) {
+  return claim == null
+    || (!claim.connected && claim.disconnectedAt != null && now - claim.disconnectedAt >= SEAT_HOLD_MS);
+}
+
+export function openSeats(room, now = Date.now()) {
+  return room.seatClaims.filter((claim) => seatIsFree(claim, now)).length;
 }
 
 export function claimSeat(room, token, name, now = Date.now()) {
@@ -160,18 +189,17 @@ export function claimSeat(room, token, name, now = Date.now()) {
   if (existing >= 0) {
     room.seatClaims[existing].connected = true;
     room.seatClaims[existing].disconnectedAt = null;
+    room.seatClaims[existing].away = false;
     return existing;
   }
   let seat = room.seatClaims.findIndex((claim) => claim == null);
   if (seat < 0) {
-    seat = room.seatClaims.findIndex((claim) => (
-      claim && !claim.connected && claim.disconnectedAt != null && now - claim.disconnectedAt >= SEAT_HOLD_MS
-    ));
+    seat = room.seatClaims.findIndex((claim) => seatIsFree(claim, now));
   }
   if (seat < 0) return null;
   room.seatClaims[seat] = {
     token,
-    name: cleanName(name, seat),
+    name: room.night ? `Guest ${seat + 1}` : cleanName(name, seat),
     connected: true,
     disconnectedAt: null
   };
@@ -191,10 +219,26 @@ export function markDisconnected(room, seat, now = Date.now()) {
   claim.disconnectedAt = now;
 }
 
+// When the current turn began. Call this after every change to the table.
+export function noteTurn(room, now = Date.now()) {
+  if (!room.night) return;
+  const turn = [room.phase, room.toAct, room.trick.length, room.hands.map((hand) => hand.length).join('')].join(':');
+  if (room.turn === turn) return;
+  room.turn = turn;
+  room.turnAt = now;
+}
+
+// Strangers share game night tables, so one who walks off can't hold up the rest.
+// The computer plays a turn left too long, then plays quickly until they return.
+function turnLeft(room, claim, now) {
+  const limit = claim.away ? NIGHT_AWAY_MS : NIGHT_TURN_MS;
+  return Math.max(0, limit - (now - (room.turnAt ?? now)));
+}
+
 function isLiveHuman(room, seat, now) {
   const claim = room.seatClaims[seat];
   if (!claim) return false;
-  if (claim.connected) return true;
+  if (claim.connected) return !room.night || turnLeft(room, claim, now) > 0;
   if (claim.disconnectedAt == null) return true;
   return now - claim.disconnectedAt < SEAT_HOLD_MS;
 }
@@ -204,7 +248,7 @@ export function nextAiDelay(room, now = Date.now()) {
   if (room.phase === 'lobby' || room.phase === 'done' || room.phase === 'score') return null;
   const claim = room.seatClaims[room.toAct];
   if (!claim) return AI_DELAY_MS;
-  if (claim.connected) return null;
+  if (claim.connected) return room.night ? turnLeft(room, claim, now) : null;
   const gone = now - (claim.disconnectedAt || now);
   if (gone < SEAT_HOLD_MS) return SEAT_HOLD_MS - gone;
   return AI_DELAY_MS;
@@ -235,6 +279,7 @@ export function viewFor(room, seat) {
     stake: room.stake,
     level: LEVELS.includes(room.level) ? room.level : 'hard',
     phase: room.phase,
+    night: Boolean(room.night),
     toAct: room.toAct,
     blindDown: room.phase === 'bid',
     picker: room.picker,
@@ -432,6 +477,7 @@ export function applyAction(room, seat, action) {
     rememberTheme(room, action.theme);
     return;
   }
+  if (seat != null && room.seatClaims[seat]) room.seatClaims[seat].away = false;
   if (action.type === 'stake') {
     if (seat !== 0) throw new RoomError('The host sets the stake.');
     if (room.phase !== 'lobby' && room.phase !== 'done') return;
@@ -447,8 +493,8 @@ export function applyAction(room, seat, action) {
     return;
   }
   if (action.type === 'deal') {
-    if (seat !== 0) throw new RoomError('The host deals.');
-    if (!room.seatClaims[0]) throw new RoomError('Sit down before you deal.');
+    if (seat !== 0 && !room.night) throw new RoomError('The host deals.');
+    if (seat == null || !room.seatClaims[seat]) throw new RoomError('Sit down before you deal.');
     if (room.phase !== 'lobby' && room.phase !== 'done') return;
     startHand(room);
     return;
@@ -489,20 +535,27 @@ export function stepAi(room, now = Date.now()) {
   if (seat == null) return false;
   if (room.phase === 'lobby' || room.phase === 'done' || room.phase === 'score') return false;
   if (isLiveHuman(room, seat, now)) return false;
+  const claim = room.seatClaims[seat];
+  playForSeat(room, seat);
+  if (claim && claim.connected) claim.away = true;
+  return true;
+}
+
+function playForSeat(room, seat) {
   if (room.phase === 'bid') {
     const choice = shouldPick(room.hands[seat], seat, room.dealer, tableLevel(room)) ? 'pick' : 'pass';
     applyAction(room, seat, { type: 'bid', choice });
-    return true;
+    return;
   }
   if (room.phase === 'bury') {
     const codes = chooseBury(room.hands[seat], tableLevel(room)).map(cardCode);
     applyAction(room, seat, { type: 'bury', codes });
-    return true;
+    return;
   }
   if (room.phase === 'call') {
     const call = callForSeat(room, seat);
     applyAction(room, seat, { type: 'call', alone: call.alone, ace: call.ace });
-    return true;
+    return;
   }
   if (room.phase === 'play') {
     const card = room.leaster
@@ -515,7 +568,6 @@ export function stepAi(room, now = Date.now()) {
         level: tableLevel(room)
       });
     applyAction(room, seat, { type: 'play', code: cardCode(card) });
-    return true;
+    return;
   }
-  return false;
 }

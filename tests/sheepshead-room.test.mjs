@@ -2,13 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cardCode, cardFromCode, legalPlays } from '../sheepshead.js';
 import { roomIdFromLocation, validRoomId as validClientId } from '../sheepshead-net.js';
+import { findTable, onRequest as openNight } from '../functions/sheepshead/night.js';
 import {
+  NIGHT_AWAY_MS,
+  NIGHT_TURN_MS,
   SEAT_HOLD_MS,
   applyAction,
   claimSeat,
   createRoom,
   makeRoomId,
   markDisconnected,
+  nextAiDelay,
+  nightRoomIds,
+  noteTurn,
+  openSeats,
   startHand,
   stepAi,
   validRoomId,
@@ -392,4 +399,79 @@ test('the host sets how the computers play', () => {
   assert.throws(() => applyAction(room, 1, { type: 'level', level: 'hard' }), /host/);
   assert.throws(() => applyAction(room, 0, { type: 'level', level: 'wild' }), /easy, medium, or hard/);
   assert.equal(room.level, 'easy');
+});
+
+const token = (n) => String(n % 10).repeat(31) + 'abcdef0123456789'[n % 16];
+
+function nightRooms() {
+  const rooms = new Map();
+  return {
+    rooms,
+    idFromName: (name) => name,
+    get: (name) => ({
+      async fetch() {
+        if (!rooms.has(name)) rooms.set(name, createRoom(name));
+        return Response.json({ ok: true, open: openSeats(rooms.get(name)) });
+      }
+    })
+  };
+}
+
+test('the game night link fills one table, then opens the next', async () => {
+  const now = Date.parse('2027-01-08T01:30:00Z'); // Thursday, January 7, 7:30 PM in Chicago
+  const tables = nightRooms();
+  const seated = [];
+  for (let n = 0; n < 12; n += 1) {
+    const id = await findTable(tables, now);
+    assert.notEqual(claimSeat(tables.rooms.get(id), token(n), '', now), null);
+    seated.push(id);
+  }
+  assert.deepEqual([5, 5, 2], [...tables.rooms.values()].map((room) => 5 - openSeats(room, now)));
+  assert.equal(seated[0], 'CARDN20270107A');
+  assert.equal(seated[5], 'CARDN20270107B');
+  assert.ok(nightRoomIds(now).every((id) => validRoomId(id) && validClientId(id)));
+  assert.equal(nightRoomIds(Date.parse('2027-01-08T09:00:00Z'))[0], 'CARDN20270107A');
+  assert.equal(nightRoomIds(Date.parse('2027-01-08T12:00:00Z'))[0], 'CARDN20270108A');
+});
+
+test('the game night link keeps its tracking tag, and still works when tables are down', async () => {
+  const request = new Request('https://cashforcopper.us/sheepshead/night?via=fb-night');
+  const open = await openNight({ request, env: { SHEEPSHEAD_ROOMS: nightRooms() } });
+  assert.equal(open.status, 302);
+  assert.match(open.headers.get('location'), /^\/sheepshead\/r\/CARDN\d{8}A\?via=fb-night$/);
+  const down = await openNight({ request, env: {} });
+  assert.equal(down.headers.get('location'), '/sheepshead?via=fb-night');
+});
+
+test('at game night anyone seated can deal, and an idle player does not stop the hand', () => {
+  const room = createRoom('CARDN20270107A');
+  let now = 1_000_000;
+  claimSeat(room, HOST, '', now);
+  claimSeat(room, FRIEND, '', now);
+  assert.equal(viewFor(room, 1).names[1], 'Guest 2');
+  assert.throws(() => applyAction(room, null, { type: 'deal' }), /Sit down/);
+  applyAction(room, 1, { type: 'deal' });
+  room.dealer = 4;
+  room.toAct = 0;
+  noteTurn(room, now);
+  assert.equal(nextAiDelay(room, now), NIGHT_TURN_MS);
+  assert.equal(stepAi(room, now + NIGHT_TURN_MS - 1), false);
+  now += NIGHT_TURN_MS;
+  assert.equal(stepAi(room, now), true);
+  assert.equal(room.seatClaims[0].away, true);
+  room.toAct = 0;
+  room.turnAt = now;
+  assert.equal(nextAiDelay(room, now), NIGHT_AWAY_MS);
+  applyAction(room, 0, { type: 'level', level: 'easy' });
+  assert.equal(nextAiDelay(room, now), NIGHT_TURN_MS);
+});
+
+test('a private table still waits for its players, and only its host deals', () => {
+  const room = roomWith(2);
+  assert.throws(() => applyAction(room, 1, { type: 'deal' }), /host deals/);
+  startHand(room);
+  room.toAct = 1;
+  noteTurn(room, 0);
+  assert.equal(nextAiDelay(room, 1e9), null);
+  assert.equal(stepAi(room, 1e9), false);
 });

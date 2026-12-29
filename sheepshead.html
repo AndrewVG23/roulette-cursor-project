@@ -1174,6 +1174,8 @@ let buriedPoints = 0;
 let myBuried = [];
 let handResult = null;
 let netSend = null;
+let nightTable = false;
+const dealsHere = () => mySeat === 0 || (nightTable && mySeat != null);
 const netRoomId = roomIdFromLocation(window.location);
 const netMode = Boolean(netRoomId);
 const dailyMode = !netMode && /\/sheepshead\/daily\/?$/.test(window.location.pathname);
@@ -3695,7 +3697,7 @@ function showJoin(url) {
 function paintNetActions() {
   if (!netMode) return;
   if (phase === 'lobby') {
-    const deal = mySeat === 0 ? '<button class="btn" type="button" data-act="deal">Deal</button>' : '';
+    const deal = dealsHere() ? '<button class="btn" type="button" data-act="deal">Deal</button>' : '';
     setActions(`<button class="btn primary" type="button" data-act="text">Text the link</button>${deal}<button class="btn" type="button" data-act="rules">How to play</button>`);
     return;
   }
@@ -3703,7 +3705,7 @@ function paintNetActions() {
     setActions('');
     return;
   }
-  if (phase === 'done' && mySeat === 0) {
+  if (phase === 'done' && dealsHere()) {
     setActions('<button class="btn primary" type="button" data-act="deal">Next hand</button>');
     return;
   }
@@ -3739,9 +3741,16 @@ function paintNetActions() {
 }
 
 function coachNet() {
-  const nextTip = mySeat === 0
+  const nextTip = dealsHere()
     ? 'Press Next hand. The deal moves to the next player.'
     : 'The host deals the next hand.';
+  if (phase === 'lobby' && nightTable) {
+    coach(
+      'Open table. Press Deal when you’re ready.',
+      'You get 45 seconds a turn, then the computer plays.'
+    );
+    return;
+  }
   if (phase === 'lobby') {
     coach(
       mySeat === 0
@@ -3822,6 +3831,7 @@ function coachNet() {
 
 function applyNetState(view) {
   const previousPhase = phase;
+  nightTable = Boolean(view.night);
   mySeat = view.mySeat == null ? null : view.mySeat;
   dealer = view.dealer;
   stake = view.stake;
@@ -3882,7 +3892,7 @@ function onNetClick(event) {
   const btn = event.target.closest('[data-act]');
   if (!btn || !netSend || mySeat == null) return;
   const act = btn.dataset.act;
-  if (act === 'deal' && mySeat === 0 && (phase === 'lobby' || phase === 'done')) netSend({ type: 'deal' });
+  if (act === 'deal' && dealsHere() && (phase === 'lobby' || phase === 'done')) netSend({ type: 'deal' });
   else if (act === 'pass' && phase === 'bid' && toAct === mySeat) netSend({ type: 'bid', choice: 'pass' });
   else if (act === 'pick' && phase === 'bid' && toAct === mySeat) netSend({ type: 'bid', choice: 'pick' });
   else if (act === 'bury' && phase === 'bury' && toAct === mySeat && buryPick.size === 2) {
@@ -3903,6 +3913,11 @@ function bootNet() {
     onState: applyNetState,
     onError(msg) {
       note = msg && msg.message ? msg.message : 'That play was not allowed.';
+      // Someone took the last seat first: go to the next open table.
+      if (nightTable && mySeat == null && note === 'The table is full.') {
+        note = 'That table just filled up. Finding you another.';
+        setTimeout(() => location.replace('/sheepshead/night'), 400 + Math.random() * 1200);
+      }
       statusEl.textContent = note;
     }
   });

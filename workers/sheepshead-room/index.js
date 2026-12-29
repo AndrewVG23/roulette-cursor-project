@@ -11,6 +11,8 @@ import {
   markDisconnected,
   nextAiDelay,
   normalizeRoomId,
+  noteTurn,
+  openSeats,
   rememberTheme,
   stepAi,
   validRoomId,
@@ -41,7 +43,23 @@ export class SheepsheadRoom extends DurableObject {
   }
 
   async persist() {
-    if (this.room) await this.ctx.storage.put('room', this.room);
+    if (!this.room) return;
+    noteTurn(this.room);
+    await this.ctx.storage.put('room', this.room);
+  }
+
+  // A deploy or restart can drop players without a goodbye. Start their minute now.
+  async dropLost() {
+    const here = new Set(this.ctx.getWebSockets().map((ws) => (ws.deserializeAttachment() || {}).token));
+    let changed = false;
+    this.room.seatClaims.forEach((claim, seat) => {
+      if (!claim || !claim.connected || here.has(claim.token)) return;
+      markDisconnected(this.room, seat, Date.now());
+      changed = true;
+    });
+    if (!changed) return;
+    await this.persist();
+    await this.schedule();
   }
 
   async schedule() {
@@ -72,7 +90,8 @@ export class SheepsheadRoom extends DurableObject {
     await this.ensure(request);
     if (!this.room) return new Response('Bad table', { status: 400 });
     if (request.headers.get('Upgrade') !== 'websocket') {
-      return Response.json({ ok: true, roomId: this.room.roomId }, {
+      await this.dropLost();
+      return Response.json({ ok: true, roomId: this.room.roomId, open: openSeats(this.room) }, {
         headers: { 'cache-control': 'no-store' }
       });
     }
