@@ -336,8 +336,25 @@
     g.restore();
   }
 
+  // True when the browser has no graphics card and draws 3D on the processor
+  function noCard() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+      const lose = gl && gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+      return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+    } catch (_) {
+      return false;
+    }
+  }
+
   function create(canvas, backPhoto) {
-    const gl = canvas && canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
+    // Edge smoothing is most of the work without a card; a slightly bigger
+    // picture shown smaller hides the steps for far less.
+    const bare = noCard();
+    const gl = canvas && canvas.getContext('webgl2', { alpha: true, antialias: !bare, premultipliedAlpha: true });
     if (!gl) return null;
     const program = (vs, fs) => {
       const p = gl.createProgram();
@@ -453,6 +470,7 @@
     const api = {
       onLost: null,
       setDetail(k) {
+        if (bare) k *= 1.35;
         if (k === detail) return;
         detail = k;
         fitCanvas();

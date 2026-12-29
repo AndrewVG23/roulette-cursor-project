@@ -83,7 +83,7 @@
   <script src="orientation.js?v=20261202"></script>
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
-  <script src="phone.js?v=20270105"></script>
+  <script src="phone.js?v=20270106"></script>
   <script src="wreck.js?v=20270103"></script>
   <script src="city-blocks.js?v=20270105"></script>
   <style>
@@ -2669,6 +2669,20 @@
     const sway = -d.curve * 36 - (d.camX || 0) * 3.5;
     // Past about 2:1 a wider window shows more skyline instead of wider towers.
     const focal = (Math.min(W, 1040) / 2) / Math.tan(SKY_HFOV / 2);
+    // Miles away, so it is repainted a few times a second and slides in between
+    const L = skyLayer;
+    const turn = normAngle(L.heading - heading) * focal;
+    const size = `${W}|${renderK}|${liteFx}`;
+    if (L.of !== d || L.size !== size || now - L.at > quality.skyMs || Math.abs(turn) > 1.2
+      || Math.abs(sway - L.sway) > 40 || Math.abs(d.z - L.z) > 60) {
+      Object.assign(L, { of: d, size, at: now, heading, sway, horizonY, z: d.z });
+      paintLayer(L, -48, 0, W + 96, H * 0.5, () => paintGpsSkyline(d, map, here, heading, horizonY, sway, focal));
+      putLayer(L, 0, 0, L.top);
+    } else putLayer(L, turn + sway - L.sway, horizonY - L.horizonY, L.top);
+  }
+
+  const skyLayer = { of: null, size: '', at: 0, heading: 0, sway: 0, horizonY: 0, z: 0 };
+  function paintGpsSkyline(d, map, here, heading, horizonY, sway, focal) {
     const pxPerRad = H * SKY_PX_PER_RAD;
     const maxRel = Math.min(1.45, Math.atan(W / 2 / focal) + 0.35);
 
@@ -2709,6 +2723,8 @@
       list.push({ t, p: { x, w, h, dist, haze, alpha: nearFade * (1 - haze * 0.45) * (t.fill ? 0.9 : 1) } });
     }
     list.sort((a, b) => b.p.dist - a.p.dist);
+    // Highest thing painted, antennas and spires included
+    skyLayer.top = Math.max(0, list.reduce((y, { t, p }) => Math.min(y, horizonY - p.h * (1.15 + ((t.antenna || 0) + (t.spire || 30)) / t.h)), horizonY - 112));
     for (const it of list) drawSkyTower(it.t, it.p, horizonY);
   }
 
@@ -3119,7 +3135,43 @@
   }
 
   const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  let ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  // Paints part of the board (x, y, w, h) onto a sheet of its own, to be laid
+  // down with putLayer until something in it changes.
+  function paintLayer(layer, x, y, w, h, paint) {
+    const board = ctx;
+    if (!layer.g) layer.g = document.createElement('canvas').getContext('2d', { alpha: !layer.solid });
+    const c = layer.g.canvas;
+    const kx = canvas.width / W;
+    const ky = canvas.height / H;
+    const pw = Math.ceil(w * kx);
+    const ph = Math.ceil(h * ky);
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; }
+    layer.g.setTransform(1, 0, 0, 1, 0, 0);
+    layer.g.clearRect(0, 0, pw, ph);
+    layer.g.setTransform(kx, 0, 0, ky, -x * kx, -y * ky);
+    Object.assign(layer, { x, y, kx, ky });
+    ctx = layer.g;
+    try { paint(); } finally { ctx = board; }
+  }
+  // top: skip this many units of empty sheet
+  function putLayer(layer, dx = 0, dy = 0, top = 0) {
+    const c = layer.g.canvas;
+    const { kx, ky } = layer;
+    const m = ctx.getTransform();
+    const skip = Math.max(0, Math.min(c.height - 1, Math.floor(top * ky)));
+    ctx.save();
+    if (Math.abs(m.b) + Math.abs(m.c) < 1e-4) {
+      // Level camera: copy pixel for pixel, which is sharpest and quickest
+      ctx.setTransform(1, 0, 0, 1, Math.round(m.e + (layer.x + dx) * kx), Math.round(m.f + (layer.y + dy) * ky));
+      ctx.imageSmoothingEnabled = false;
+    } else {
+      ctx.translate(layer.x + dx, layer.y + dy);
+      ctx.scale(1 / kx, 1 / ky);
+    }
+    ctx.drawImage(c, 0, skip, c.width, c.height - skip, 0, skip, c.width, c.height - skip);
+    ctx.restore();
+  }
   const touchLite = window.matchMedia('(hover: none), (pointer: coarse)').matches;
   let liteFx = touchLite;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3129,13 +3181,14 @@
   let renderCap = 2;
   // Steps for slower computers, best looking first. cap: sharpness of the board.
   // phone / phoneMs: sharpness of the 3D phone and time between its frames.
+  // skyMs: time between repaints of the skyline.
   // see: how far the street is drawn. rough: how coarse a wall's slices may be.
   const TIERS = [
-    { cap: 2, phone: 2, phoneMs: 0, see: 1500, rough: 1, shine: true },
-    { cap: 1.5, phone: 1.25, phoneMs: 30, see: 1500, rough: 1.5, shine: true },
-    { cap: 1, phone: 1, phoneMs: 45, see: 1250, rough: 1.6, shine: true, lite: true },
-    { cap: 0.8, phone: 0.8, phoneMs: 60, see: 1050, rough: 2, shine: false, lite: true },
-    { cap: 0.62, phone: 0.7, phoneMs: 90, see: 900, rough: 2.4, shine: false, lite: true }
+    { cap: 2, phone: 2, phoneMs: 0, see: 1500, rough: 1, skyMs: 50, shine: true },
+    { cap: 1.5, phone: 1.25, phoneMs: 30, see: 1500, rough: 1.5, skyMs: 90, shine: true },
+    { cap: 1, phone: 1, phoneMs: 45, see: 1250, rough: 1.6, skyMs: 120, shine: true, lite: true },
+    { cap: 0.8, phone: 0.8, phoneMs: 60, see: 1050, rough: 2, skyMs: 160, shine: false, lite: true },
+    { cap: 0.62, phone: 0.7, phoneMs: 90, see: 900, rough: 2.4, skyMs: 200, shine: false, lite: true }
   ];
   let tier = 0;
   let quality = TIERS[0];
@@ -6690,7 +6743,7 @@
   function syncDriveHud(d) {
     const now = performance.now();
     const seen = `${isPhoneOpen()}|${d.navTarget}|${state.replay.playing}|${state.replay.buffer.length >= 2}`;
-    if (seen === hudSeen && now - hudAt < 220) return;
+    if (seen === hudSeen && now - hudAt < (liteFx ? 600 : 300)) return;
     hudSeen = seen;
     hudAt = now;
     updateHUD();
@@ -12137,7 +12190,7 @@
     if (wrxKept.key === key) return wrxKept;
     if (wrxKept.k !== k) {
       wrxKept.k = k;
-      for (const n of ['body', 'lamps', 'shine', 'glow', 'under']) {
+      for (const n of ['body', 'lamps', 'shine', 'glow', 'under', 'gleam']) {
         wrxKept[n] = wrxSheet(Math.round(WRX_W * k), Math.round(WRX_H * k)).getContext('2d');
       }
       const u = wrxKept.under;
@@ -12148,6 +12201,11 @@
     wrxBlend(wrxKept.body, art.body, step);
     wrxBlend(wrxKept.lamps, art.lamps, step);
     wrxBlend(wrxKept.shine, art.shine, step);
+    // Black where it can catch light: adds nothing until a lamp is painted in
+    const b = wrxKept.shine;
+    b.globalCompositeOperation = 'source-in';
+    b.fillStyle = '#000';
+    b.fillRect(0, 0, WRX_W, WRX_H);
     wrxKept.key = key;
     return wrxKept;
   }
@@ -12192,14 +12250,16 @@
     ctx.save();
     const alpha = ctx.globalAlpha;
     ctx.globalCompositeOperation = 'lighter';
-    if (lights.some((l) => !l.wash)) {
-      start(kept.shine);
-      g.globalCompositeOperation = 'source-in';
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, WRX_W, WRX_H);
-      g.globalCompositeOperation = 'source-atop';
-      for (const l of lights) if (!l.wash) paintLight(g, l, l.a);
-      ctx.drawImage(g.canvas, -drawW / 2, top, drawW, drawH);
+    const lamps = lights.filter((l) => !l.wash && l.a > 0.02);
+    if (lamps.length) {
+      const m = kept.gleam;
+      m.setTransform(1, 0, 0, 1, 0, 0);
+      m.globalCompositeOperation = 'copy';
+      m.drawImage(kept.shine.canvas, 0, 0);
+      m.setTransform(k, 0, 0, k, 0, 0);
+      m.globalCompositeOperation = 'source-atop';
+      for (const l of lamps) paintLight(m, l, l.a);
+      ctx.drawImage(m.canvas, -drawW / 2, top, drawW, drawH);
     }
 
     // Lamps: dim while rolling, bright on the brakes.
@@ -12808,115 +12868,179 @@
     ctx.restore();
   }
 
-  function drawLakeStrip(z0, z1, d, fogT) {
-    // LSD water side: curb → green buffer → trail → sand → lake (not road-to-water)
+  // The street as rows across it, near to far. Every surface (asphalt, curb,
+  // sand, water) is then one shape instead of eighty strips. Haze depends only
+  // on distance, which on a flat street means height on screen, so it goes on
+  // as an up-and-down gradient.
+  const HAZE_RGB = [126, 120, 108];
+  function roadRows(d, zStart, segLen, segs) {
+    projectWorld(0, 0, d.z, d); // sets roadCam for this frame
     const wps = activeRouteWaypoints(d);
+    const len = wps[wps.length - 1].z;
+    const camX = d.camX != null ? d.camX : d.playerX;
+    const rows = [];
+    for (let i = 0; i <= segs + 1; i += i < 30 ? 1 : i < 54 ? 2 : 3) {
+      const z = zStart + i * segLen;
+      const zr = wrapRouteZ(z, len);
+      let dz = routeAheadDist(roadCam.z, zr, len);
+      if (dz > len * 0.5) dz -= len;
+      const e = routeEast(wps, zr);
+      const ht = Math.max(0, Math.min(1, (z - d.z) / 680));
+      rows.push({
+        z, e, dz, x: e * d.route.xPerBlock - roadCam.x - camX,
+        drop: (d.camY || 46) - (d.hills || 0) * ht * ht * (3 - 2 * ht) * 0.28
+      });
+    }
+    return rows;
+  }
+  // One line along the street, wx lanes from the middle
+  function roadLine(rows, wx, lift = 0, shift = 0) {
+    const { cos, sin } = roadCam;
+    return rows.map((r) => {
+      const relZ = Math.max(12, r.dz * cos + (r.x + wx) * sin);
+      const scale = 300 / relZ;
+      return {
+        x: W / 2 + (-r.dz * sin + (r.x + wx) * cos) * 100 * scale + shift * scale,
+        y: H * 0.46 + (r.drop - lift) * scale, scale, relZ
+      };
+    });
+  }
+  const ROAD_STOPS = [1, 0.8, 0.62, 0.46, 0.32, 0.2, 0.1, 0];
+  function roadFade(line, colour) {
+    const top = line[line.length - 1].y;
+    const foot = Math.max(top + 1, Math.min(H + 20, line[0].y));
+    const g = ctx.createLinearGradient(0, top, 0, foot);
+    let k = 0;
+    for (const at of ROAD_STOPS) {
+      const y = top + (foot - top) * at * at;
+      while (k < line.length - 2 && line[k + 1].y > y) k++;
+      const a = line[k], b = line[k + 1];
+      const f = Math.max(0, Math.min(1, (a.y - y) / (a.y - b.y || 1)));
+      // Distance goes as one over height
+      g.addColorStop(at * at, colour(1 / (1 / a.relZ + (1 / b.relZ - 1 / a.relZ) * f)));
+    }
+    return g;
+  }
+  function roadShape(a, b) {
+    ctx.moveTo(a[0].x, a[0].y);
+    for (let i = 1; i < a.length; i++) ctx.lineTo(a[i].x, a[i].y);
+    for (let i = b.length - 1; i >= 0; i--) ctx.lineTo(b[i].x, b[i].y);
+    ctx.closePath();
+  }
+  function roadFill(style, ...pairs) {
+    ctx.fillStyle = style;
+    ctx.beginPath();
+    for (const [a, b] of pairs) roadShape(a, b);
+    ctx.fill();
+  }
+  // A wide surface. The nearest part has no haze to speak of and covers most of
+  // the screen, so it is one flat colour, which paints far faster.
+  function roadSurface(line, colour, ...pairs) {
+    let k = 0;
+    while (k < line.length - 2 && line[k + 1].relZ < 105) k++;
+    if (k > 0) {
+      ctx.fillStyle = colour(line[k].relZ);
+      ctx.beginPath();
+      for (const [a, b] of pairs) roadShape(a.slice(0, k + 2), b.slice(0, k + 2));
+      ctx.fill();
+    }
+    roadFill(roadFade(line.slice(k), colour), ...pairs.map(([a, b]) => [a.slice(k), b.slice(k)]));
+  }
+  // A painted line as a ribbon: at least a pixel wide, wider up close
+  function roadStroke(line, width) {
+    const side = (dir) => line.map((p, i) => {
+      const q = line[i + 1] || line[i - 1];
+      const slant = Math.min(5, Math.hypot(p.x - q.x, p.y - q.y) / (Math.abs(p.y - q.y) || 1));
+      return { x: p.x + dir * Math.max(1, width * p.scale) * slant / 2, y: p.y };
+    });
+    return [side(-1), side(1)];
+  }
+
+  function drawRoadway(d, zStart, segLen, segs) {
+    const fogFar = segs * segLen;
+    const rows = roadRows(d, zStart, segLen, segs);
+    const fogAt = (rel) => Math.pow(Math.max(0, Math.min(1, rel / fogFar)), 1.35) * 0.82;
+    const solid = (rgb) => (rel) => hazeMix(rgb, HAZE_RGB, fogAt(rel));
+    const mid = roadLine(rows, 0);
+    const wL = roadLine(rows, -DW.WALK), wR = roadLine(rows, DW.WALK);
+    const pL = roadLine(rows, -DW.ROAD), pR = roadLine(rows, DW.ROAD);
+    const at = (line, x) => line.map((p) => ({ x, y: p.y }));
+    roadSurface(mid, solid([138, 134, 128]), [at(wL, -30), wL], [wR, at(wR, W + 30)]);
+    roadSurface(mid, solid([168, 164, 156]), [wL, pL], [pR, wR]);
+    roadSurface(mid, solid([42, 42, 46]), [pL, pR]);
+    drawLake(d, rows, fogAt);
+    roadFill(roadFade(mid, (rel) => `rgba(210,200,170,${0.26 * (1 - fogAt(rel))})`), roadStroke(pL, 1.4), roadStroke(pR, 1.4));
+
+    // Dashed lane marks — fade at dash boundaries so stripes don't pop
+    const dashPeriod = segLen * 3;
+    const lanes = [roadLine(rows, -DW.LANE), roadLine(rows, DW.LANE)];
+    for (let i = rows.length - 2; i >= 0; i--) {
+      const z0 = rows[i].z;
+      if (Math.floor(z0 / dashPeriod) % 2 !== 0) continue;
+      const phase = (z0 % dashPeriod) / dashPeriod;
+      const dashAlpha = phase < 0.12 ? phase / 0.12 : phase > 0.88 ? (1 - phase) / 0.12 : 1;
+      ctx.strokeStyle = `rgba(200,195,180,${0.2 * (1 - fogAt(mid[i].relZ)) * dashAlpha})`;
+      ctx.lineWidth = Math.max(1, 1.6 * mid[i].scale);
+      ctx.beginPath();
+      for (const lane of lanes) {
+        const a = lane[i], b = lane[i + 1], part = segLen / (rows[i + 1].z - z0);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part);
+      }
+      ctx.stroke();
+    }
+
+    // Double yellow, as ribbons whose edges taper and bend with the lane
+    roadFill(
+      roadFade(mid, solid([188, 146, 46])),
+      [roadLine(rows, -0.042), roadLine(rows, -0.020)],
+      [roadLine(rows, 0.020), roadLine(rows, 0.042)]
+    );
+  }
+
+  // LSD water side: curb → green buffer → trail → sand → lake (not road-to-water)
+  function drawLake(d, all, fogAt) {
     const shore = (d.route.lakeEastOf ?? 2.55) - 0.5;
-    if (!(routeEast(wps, z0) > shore) && !(routeEast(wps, z1) > shore)) return;
-    const parkIn = DW.WALK;
-    const trailIn = DW.WALK + 0.5;
-    const sandIn = DW.WALK + 0.74;
-    const waterIn = DW.WALK + 1.42;
-    const a0 = projectWorld(parkIn, 0, z0, d);
-    if (a0.relZ < 8) return;
-    const FOG = [126, 120, 108];
-    const t = Math.pow(Math.max(0, Math.min(1, a0.relZ / 920)), 1.15) * 0.88;
-    const fog = t * fogT;
+    for (let from = 0; from < all.length - 1; from++) {
+      if (!(all[from].e > shore) && !(all[from + 1].e > shore)) continue;
+      let to = from + 1;
+      while (to < all.length - 1 && (all[to].e > shore || all[to + 1].e > shore)) to++;
+      const rows = all.slice(from, to + 1);
+      from = to;
+      const parkIn = DW.WALK;
+      const trailIn = DW.WALK + 0.5;
+      const sandIn = DW.WALK + 0.74;
+      const waterIn = DW.WALK + 1.42;
+      const line = (wx, lift, shift) => roadLine(rows, wx, lift, shift);
+      const park = line(parkIn), trail = line(trailIn), sand = line(sandIn), water = line(waterIn);
+      const tAt = (rel) => Math.pow(Math.max(0, Math.min(1, rel / 920)), 1.15) * 0.88;
+      const solid = (rgb, k = 1) => roadFade(park, (rel) => hazeMix(rgb, HAZE_RGB, tAt(rel) * fogAt(rel) * k));
+      const clear = (rgb, a, k = 1) => roadFade(park, (rel) => `rgba(${rgb},${a * (1 - tAt(rel) * k)})`);
 
-    function band(xA, xB, rgb, alpha = 1) {
-      const p0 = projectWorld(xA, 0, z0, d);
-      const p1 = projectWorld(xA, 0, z1, d);
-      const q0 = projectWorld(xB, 0, z0, d);
-      const q1 = projectWorld(xB, 0, z1, d);
-      ctx.fillStyle = hazeMix(rgb, FOG, fog);
-      if (alpha < 1) ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(q0.x, q0.y);
-      ctx.lineTo(q1.x, q1.y);
-      ctx.lineTo(p1.x, p1.y);
-      ctx.closePath();
-      ctx.fill();
-      if (alpha < 1) ctx.globalAlpha = 1;
-      return p0;
+      // Park lawn + soft tree canopy tint, then the Lakefront Trail
+      roadFill(solid([52, 92, 58]), [park, trail]);
+      roadFill(clear('34,78,48', 0.16), [line(parkIn + 0.12, 5), line(trailIn - 0.08, 7)]);
+      roadFill(solid([168, 166, 158]), [trail, sand]);
+      roadFill(clear('198,196,186', 0.35), [line(trailIn + 0.04), line(sandIn - 0.04)]);
+      // Wide sandy shelf before the water (Oak / North Ave style)
+      roadFill(solid([186, 168, 132]), [sand, water]);
+      roadFill(clear('235,220,185', 0.1), [line(sandIn + 0.18), line(waterIn - 0.1, 1.5)]);
+      // Lake Michigan — teal near shore, deeper navy offshore
+      const far = water.map((p) => ({ x: Math.max(W + 50, p.x), y: p.y + 2 }));
+      roadFill(solid([48, 122, 132]), [water, far]);
+      const deep = water.map((p) => ({ x: p.x + Math.max(40, (W - p.x) * 0.38), y: p.y }));
+      roadFill(clear('32,67,97', 0.42, 0.5), [deep, far]);
+      // Soft surf line + light chop
+      roadFill(clear('220,240,245', 0.12), [line(waterIn + 0.02, 1.2), line(waterIn + 0.02, 0, 10)]);
+      if (liteFx) continue;
+      for (let i = rows.length - 2; i >= 0; i--) {
+        const p = water[i];
+        if (p.x > W) continue;
+        ctx.fillStyle = `rgba(170,220,230,${0.08 * (1 - tAt(p.relZ))})`;
+        const waveY = p.y - 3 * p.scale - Math.sin(rows[i].z * 0.08) * 2 * p.scale;
+        ctx.fillRect(p.x + 8 * p.scale, waveY, Math.max(18, (W - p.x) * 0.28), 1.6 * p.scale);
+      }
     }
-
-    // Park lawn + soft tree canopy tint (green buffer beside the drive)
-    band(parkIn, trailIn, [52, 92, 58]);
-    ctx.fillStyle = `rgba(34,78,48,${0.16 * (1 - t)})`;
-    {
-      const g0 = projectWorld(parkIn + 0.12, 0, z0, d);
-      const g1 = projectWorld(parkIn + 0.12, 0, z1, d);
-      const h0 = projectWorld(trailIn - 0.08, 0, z0, d);
-      const h1 = projectWorld(trailIn - 0.08, 0, z1, d);
-      ctx.beginPath();
-      ctx.moveTo(g0.x, g0.y - 5 * g0.scale);
-      ctx.lineTo(h0.x, h0.y - 7 * h0.scale);
-      ctx.lineTo(h1.x, h1.y - 7 * h1.scale);
-      ctx.lineTo(g1.x, g1.y - 5 * g1.scale);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Lakefront Trail — pale concrete path between trees and beach
-    band(trailIn, sandIn, [168, 166, 158]);
-    band(trailIn + 0.04, sandIn - 0.04, [198, 196, 186], 0.35 * (1 - t));
-
-    // Wide sandy shelf before the water (Oak / North Ave style)
-    band(sandIn, waterIn, [186, 168, 132]);
-    ctx.fillStyle = `rgba(235,220,185,${0.1 * (1 - t)})`;
-    {
-      const s0 = projectWorld(sandIn + 0.18, 0, z0, d);
-      const s1 = projectWorld(sandIn + 0.18, 0, z1, d);
-      const e0 = projectWorld(waterIn - 0.1, 0, z0, d);
-      ctx.beginPath();
-      ctx.moveTo(s0.x, s0.y);
-      ctx.lineTo(e0.x, e0.y - 1.5 * e0.scale);
-      ctx.lineTo(projectWorld(waterIn - 0.1, 0, z1, d).x, s1.y - 1.5 * s1.scale);
-      ctx.lineTo(s1.x, s1.y);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Lake Michigan — teal near shore, deeper navy offshore
-    const w0 = projectWorld(waterIn, 0, z0, d);
-    const w1 = projectWorld(waterIn, 0, z1, d);
-    const SHOAL = [48, 122, 132];
-    const DEEP = [22, 58, 96];
-    ctx.fillStyle = hazeMix(SHOAL, FOG, fog);
-    ctx.beginPath();
-    ctx.moveTo(w0.x, w0.y);
-    ctx.lineTo(W + 50, w0.y + 2);
-    ctx.lineTo(W + 50, w1.y + 2);
-    ctx.lineTo(w1.x, w1.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = hazeMix(DEEP, FOG, fog * 0.85);
-    ctx.globalAlpha = 0.42 * (1 - t * 0.5);
-    ctx.beginPath();
-    const midX = w0.x + Math.max(40, (W - w0.x) * 0.38);
-    ctx.moveTo(midX, w0.y);
-    ctx.lineTo(W + 50, w0.y + 2);
-    ctx.lineTo(W + 50, w1.y + 2);
-    ctx.lineTo(w1.x + Math.max(40, (W - w1.x) * 0.38), w1.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = 1;
-
-    // Soft surf line + light chop
-    ctx.fillStyle = `rgba(220,240,245,${0.12 * (1 - t)})`;
-    const surf0 = projectWorld(waterIn + 0.02, 0, z0, d);
-    const surf1 = projectWorld(waterIn + 0.02, 0, z1, d);
-    ctx.beginPath();
-    ctx.moveTo(surf0.x, surf0.y - 1.2 * surf0.scale);
-    ctx.lineTo(surf0.x + 10 * surf0.scale, surf0.y);
-    ctx.lineTo(surf1.x + 10 * surf1.scale, surf1.y);
-    ctx.lineTo(surf1.x, surf1.y - 1.2 * surf1.scale);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = `rgba(170,220,230,${0.08 * (1 - t)})`;
-    const waveY = w0.y - 3 * w0.scale - Math.sin(z0 * 0.08) * 2 * w0.scale;
-    ctx.fillRect(w0.x + 8 * w0.scale, waveY, Math.max(18, (W - w0.x) * 0.28), 1.6 * w0.scale);
   }
 
   // Roof heights (world units) matching each kind's drawing routine.
@@ -16005,6 +16129,9 @@
     ctx.restore();
   }
 
+  const dialLayer = { size: '' };
+  let lettersIn = false;
+  document.fonts?.ready.then(() => { lettersIn = true; });
   function drawDriveGauges(d) {
     const fuelPct = Math.max(0, Math.min(1, (d.fuel ?? 0) / (d.maxFuel || Wallet.GAS_TANK_GAL)));
     const speed = Math.max(0, d.speed);
@@ -16147,6 +16274,16 @@
     // --- Fuel gauge ---
     const fArc0 = Math.PI * 0.82;
     const fArc1 = Math.PI * 2.0;
+    const sArc0 = Math.PI * 0.72;
+    const sArc1 = Math.PI * 2.28;
+    // Rims, faces and numbers never change; only the needles do
+    const size = `${W}|${renderK}|${lift}|${lettersIn}`;
+    if (dialLayer.size !== size) {
+      dialLayer.size = size;
+      paintLayer(dialLayer, fcx - fr - 12, scy - sr - 12, W - (fcx - fr - 12), sr * 2 + 26, paintDials);
+    }
+    putLayer(dialLayer);
+    function paintDials() {
     drawBezel(fcx, fcy, fr);
     drawFace(fcx, fcy, fr, fArc0, fArc1);
     const fSpan = fArc1 - fArc0;
@@ -16167,6 +16304,12 @@
     ctx.textBaseline = 'middle';
     ctx.fillText('E', fcx + Math.cos(fArc0 + 0.08) * (fr - 24), fcy + Math.sin(fArc0 + 0.08) * (fr - 24));
     ctx.fillText('F', fcx + Math.cos(fArc1 - 0.08) * (fr - 24), fcy + Math.sin(fArc1 - 0.08) * (fr - 24));
+    drawBezel(scx, scy, sr);
+    drawFace(scx, scy, sr, sArc0, sArc1);
+    drawTicks(scx, scy, sr, sArc0, sArc1, dialMax, 20, 20, 120);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = BMW_TICK;
     ctx.font = '600 8px "General Sans", sans-serif';
     ctx.fillText(`${Math.ceil(d.fuel ?? 0)}/${d.maxFuel || Wallet.GAS_TANK_GAL}`, fcx, fcy + 8);
@@ -16182,11 +16325,6 @@
     }
 
     // --- Speedometer ---
-    const sArc0 = Math.PI * 0.72;
-    const sArc1 = Math.PI * 2.28;
-    drawBezel(scx, scy, sr);
-    drawFace(scx, scy, sr, sArc0, sArc1);
-    drawTicks(scx, scy, sr, sArc0, sArc1, dialMax, 20, 20, 120);
     const needleAng = sArc0 + (sArc1 - sArc0) * speedPct;
     drawNeedle(scx, scy, sr, needleAng, speedPct > 0.88 ? '#e04038' : BMW_ORANGE);
 
@@ -16333,7 +16471,8 @@
     ctx.stroke();
   }
 
-  function drawNightSky(d, st) {
+  const nightLayer = { size: '', solid: true };
+  function paintNightSky() {
     const sky = ctx.createLinearGradient(0, 0, 0, H * 0.52);
     sky.addColorStop(0, '#070b18');
     sky.addColorStop(0.28, '#12182e');
@@ -16341,7 +16480,7 @@
     sky.addColorStop(0.8, '#5c564e');
     sky.addColorStop(1, '#807a6e');
     ctx.fillStyle = sky;
-    ctx.fillRect(-60, -60, W + 120, H * 0.55 + 30);
+    ctx.fillRect(-60, -60, W + 120, H * 0.55 + 90);
 
     ctx.save();
     ctx.translate(W * 0.42, H * 0.1);
@@ -16353,6 +16492,15 @@
     ctx.fillStyle = band;
     ctx.fillRect(-W * 0.28, -26, W * 0.72, 52);
     ctx.restore();
+  }
+
+  function drawNightSky(d, st) {
+    const size = `${W}|${renderK}`;
+    if (nightLayer.size !== size) {
+      nightLayer.size = size;
+      paintLayer(nightLayer, -60, -60, W + 120, H * 0.55 + 90, paintNightSky);
+    }
+    putLayer(nightLayer);
 
     const sway = (d.curve || 0) * 18;
     const moonX = W * 0.72 + sway * 0.35;
@@ -16387,39 +16535,6 @@
     drawMoon(moonX, moonY, moonR);
   }
 
-  function drawCenterStripes(d, zNear, zFar, fogFar) {
-    const FOG = [126, 120, 108];
-    const YELLOW = [188, 146, 46];
-    const stripes = [[-0.042, -0.020], [0.020, 0.042]];
-    const span = zFar - zNear;
-    const n = Math.max(2, Math.ceil(span / 5));
-    const samples = new Array(n + 1);
-    for (let i = 0; i <= n; i++) {
-      const z = zNear + (i / n) * span;
-      samples[i] = stripes.map((edge) => [
-        projectWorld(edge[0], 0, z, d),
-        projectWorld(edge[1], 0, z, d)
-      ]);
-    }
-    for (let s = 0; s < stripes.length; s++) {
-      for (let i = n - 1; i >= 0; i--) {
-        const farE = samples[i + 1][s];
-        const nearE = samples[i][s];
-        const rel = nearE[0].relZ;
-        if (rel < 14) continue;
-        const fogT = Math.pow(Math.max(0, Math.min(1, rel / fogFar)), 1.35) * 0.82;
-        ctx.fillStyle = hazeMix(YELLOW, FOG, fogT);
-        ctx.beginPath();
-        ctx.moveTo(farE[0].x, farE[0].y);
-        ctx.lineTo(farE[1].x, farE[1].y);
-        ctx.lineTo(nearE[1].x, nearE[1].y);
-        ctx.lineTo(nearE[0].x, nearE[0].y);
-        ctx.closePath();
-        ctx.fill();
-      }
-    }
-  }
-
   function drawDrive() {
     const d = state.drive;
     ctx.clearRect(0, 0, W, H);
@@ -16444,110 +16559,8 @@
     ctx.fillStyle = hazeBand;
     ctx.fillRect(-30, H * 0.3, W + 60, H * 0.17);
 
-    // Smooth ground base
-    const nearGround = projectWorld(0, 0, d.z - 40, d);
-    ctx.fillStyle = '#5a564e';
-    ctx.fillRect(-30, nearGround.y - 4, W + 60, H);
-
-    // Continuous road mesh — anchor to camera, never snap to a Z grid (that caused visible jumps)
-    const camZ = d.z - (d.camBack || 110);
-    const segLen = 14;
-    const segs = 78;
-    const zStart = camZ + 6;
-    const fogFar = segs * segLen;
-    const FOG = [126, 120, 108];
-    const ASPHALT = [42, 42, 46];
-    const WALKC = [138, 134, 128];
-    const CURBC = [168, 164, 156];
-    const dashPeriod = segLen * 3;
-    for (let i = segs; i >= -3; i--) {
-      const z0 = zStart + i * segLen;
-      const z1 = z0 + segLen;
-      const pL = projectWorld(-DW.ROAD, 0, z0, d);
-      const pR = projectWorld(DW.ROAD, 0, z0, d);
-      const qL = projectWorld(-DW.ROAD, 0, z1, d);
-      const qR = projectWorld(DW.ROAD, 0, z1, d);
-      if (pL.relZ < 8) continue;
-      const wL = projectWorld(-DW.WALK, 0, z0, d);
-      const wR = projectWorld(DW.WALK, 0, z0, d);
-      const vL = projectWorld(-DW.WALK, 0, z1, d);
-      const vR = projectWorld(DW.WALK, 0, z1, d);
-      const fogT = Math.pow(Math.max(0, Math.min(1, pL.relZ / fogFar)), 1.35) * 0.82;
-      const paintA = 1 - fogT;
-
-      ctx.fillStyle = hazeMix(WALKC, FOG, fogT);
-      ctx.beginPath();
-      ctx.moveTo(-20, wL.y);
-      ctx.lineTo(wL.x, wL.y);
-      ctx.lineTo(vL.x, vL.y);
-      ctx.lineTo(-20, vL.y);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(W + 20, wR.y);
-      ctx.lineTo(wR.x, wR.y);
-      ctx.lineTo(vR.x, vR.y);
-      ctx.lineTo(W + 20, vR.y);
-      ctx.fill();
-
-      ctx.fillStyle = hazeMix(CURBC, FOG, fogT);
-      ctx.beginPath();
-      ctx.moveTo(wL.x, wL.y);
-      ctx.lineTo(pL.x, pL.y);
-      ctx.lineTo(qL.x, qL.y);
-      ctx.lineTo(vL.x, vL.y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(wR.x, wR.y);
-      ctx.lineTo(pR.x, pR.y);
-      ctx.lineTo(qR.x, qR.y);
-      ctx.lineTo(vR.x, vR.y);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = hazeMix(ASPHALT, FOG, fogT);
-      ctx.beginPath();
-      ctx.moveTo(pL.x, pL.y);
-      ctx.lineTo(pR.x, pR.y);
-      ctx.lineTo(qR.x, qR.y);
-      ctx.lineTo(qL.x, qL.y);
-      ctx.closePath();
-      ctx.fill();
-
-      drawLakeStrip(z0, z1, d, fogT);
-
-      ctx.strokeStyle = `rgba(210,200,170,${0.26 * paintA})`;
-      ctx.lineWidth = Math.max(1, 1.4 * pL.scale);
-      ctx.beginPath();
-      ctx.moveTo(pL.x, pL.y);
-      ctx.lineTo(qL.x, qL.y);
-      ctx.moveTo(pR.x, pR.y);
-      ctx.lineTo(qR.x, qR.y);
-      ctx.stroke();
-
-      // Dashed lane marks — fade at dash boundaries so stripes don't pop
-      const dashPhase = (z0 % dashPeriod) / dashPeriod;
-      const dashAlpha = dashPhase < 0.12 ? dashPhase / 0.12
-        : dashPhase > 0.88 ? (1 - dashPhase) / 0.12
-        : 1;
-      if (Math.floor(z0 / dashPeriod) % 2 === 0) {
-        ctx.strokeStyle = `rgba(200,195,180,${0.2 * paintA * dashAlpha})`;
-        ctx.lineWidth = Math.max(1, 1.6 * pL.scale);
-        for (const lane of [-DW.LANE, DW.LANE]) {
-          const a = projectWorld(lane, 0, z0, d);
-          const bpt = projectWorld(lane, 0, z1, d);
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(bpt.x, bpt.y);
-          ctx.stroke();
-        }
-      }
-    }
-
-    // Double yellow as road-space ribbons. Width comes from the projected
-    // edges, so the pair tapers and bends with the lane instead of stepping
-    // in screen-pixel strokes.
-    drawCenterStripes(d, zStart - 3 * segLen, zStart + (segs + 1) * segLen, fogFar);
+    // Anchored to the camera, never snapped to a Z grid (that caused visible jumps)
+    drawRoadway(d, d.z - (d.camBack || 110) + 6, 14, 78);
 
     // Intersections — cross streets + crosswalks at 90° turns
     const pathLen = d.route.length;
