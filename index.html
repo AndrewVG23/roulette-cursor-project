@@ -85,7 +85,7 @@
   <script src="rhyme-gloss.js?v=20261202"></script>
   <script src="phone.js?v=20270106"></script>
   <script src="wreck.js?v=20270103"></script>
-  <script src="city-blocks.js?v=20270105"></script>
+  <script src="city-blocks.js?v=20270107"></script>
   <style>
     :root, [data-theme="light"] {
       --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
@@ -3175,27 +3175,28 @@
   const touchLite = window.matchMedia('(hover: none), (pointer: coarse)').matches;
   let liteFx = touchLite;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Real pixels drawn per game pixel. The board is 560 tall, so a phone or a
-  // retina screen would otherwise stretch it soft. Slow machines step down.
+  // Real pixels drawn per game pixel, set in fitCanvas
   let renderK = 1;
-  let renderCap = 2;
-  // Steps for slower computers, best looking first. cap: sharpness of the board.
+  // Steps for slower computers, best looking first. Sharpness goes last: the
+  // first step down only trims things you would not notice.
+  // dots: pixels drawn per screen point (the screen's own count is the limit).
+  // mp: most pixels in all, in millions. fine: detail in the walls.
   // phone / phoneMs: sharpness of the 3D phone and time between its frames.
   // skyMs: time between repaints of the skyline.
   // see: how far the street is drawn. rough: how coarse a wall's slices may be.
   const TIERS = [
-    { cap: 2, phone: 2, phoneMs: 0, see: 1500, rough: 1, skyMs: 50, shine: true },
-    { cap: 1.5, phone: 1.25, phoneMs: 30, see: 1500, rough: 1.5, skyMs: 90, shine: true },
-    { cap: 1, phone: 1, phoneMs: 45, see: 1250, rough: 1.6, skyMs: 120, shine: true, lite: true },
-    { cap: 0.8, phone: 0.8, phoneMs: 60, see: 1050, rough: 2, skyMs: 160, shine: false, lite: true },
-    { cap: 0.62, phone: 0.7, phoneMs: 90, see: 900, rough: 2.4, skyMs: 200, shine: false, lite: true }
+    { dots: 3, mp: 6.5, fine: 3, phone: 2, phoneMs: 0, see: 1500, rough: 1, skyMs: 50, shine: true },
+    { dots: 3, mp: 4.6, fine: 2, phone: 1.5, phoneMs: 30, see: 1500, rough: 1.5, skyMs: 90, shine: true },
+    { dots: 1.5, mp: 3, fine: 2, phone: 1.25, phoneMs: 40, see: 1400, rough: 1.6, skyMs: 110, shine: true },
+    { dots: 1, mp: 2.1, fine: 1.5, phone: 1, phoneMs: 45, see: 1250, rough: 1.8, skyMs: 120, shine: true, lite: true },
+    { dots: 0.85, mp: 0.42, fine: 0.8, phone: 0.8, phoneMs: 60, see: 1050, rough: 2, skyMs: 160, shine: false, lite: true },
+    { dots: 0.7, mp: 0.24, fine: 0.6, phone: 0.7, phoneMs: 90, see: 900, rough: 2.4, skyMs: 200, shine: false, lite: true }
   ];
   let tier = 0;
   let quality = TIERS[0];
   function setTier(n) {
     tier = Math.max(0, Math.min(TIERS.length - 1, n));
     quality = TIERS[tier];
-    renderCap = quality.cap;
     liteFx = touchLite || !!quality.lite;
     if (solidPhone) solidPhone.setDetail(quality.phone);
   }
@@ -7014,7 +7015,13 @@
     if (!clip || clip.length < 2) throw new Error('Nothing to share yet');
     if (!canShareReplayVideo()) throw new Error('MP4 recording is not supported in this browser');
 
-    const encoder = await createDriveMp4Encoder(canvas);
+    fitCanvas(true);
+    let encoder = null;
+    try {
+      encoder = await createDriveMp4Encoder(canvas);
+    } finally {
+      if (!encoder) fitCanvas();
+    }
     if (!encoder) throw new Error('MP4 recording is not supported in this browser');
 
     return new Promise((resolve, reject) => {
@@ -14404,7 +14411,7 @@
   function cityView(d) {
     return {
       ctx, W, H, z: d.z, camZ: d.z - (d.camBack || 110), base: ctx.getTransform(), sharp: renderK,
-      rough: Math.max(quality.rough, touchLite ? 2 : 1), see: quality.see, fine: quality.cap < 1 ? 0.6 : 1,
+      rough: Math.max(quality.rough, touchLite ? 2 : 1), see: quality.see, fine: Math.min(quality.fine, touchLite ? 2 : 3),
       at: (x, z) => projectWorld(x, 0, z, d)
     };
   }
@@ -16822,12 +16829,12 @@
 
   // Watches the frame rate while driving and moves between TIERS. The step that
   // worked is remembered, so the next visit starts there.
-  const PACE_KEY = 'c4c-drive-pace';
-  const pace = { frames: 0, time: 0, slow: 0, smooth: 0, from: null, tried: 99, stay: false, locked: false };
+  const PACE_KEY = 'c4c-drive-level';
+  const pace = { frames: 0, time: 0, slow: 0, smooth: 0, from: null, warm: 0, tried: 99, stay: false, locked: false };
   function startTier() {
     try {
       const saved = JSON.parse(localStorage.getItem(PACE_KEY) || 'null');
-      if (saved && Date.now() - saved.at < 14 * 864e5) return saved.tier;
+      if (saved && Date.now() - saved.at < 2 * 864e5) return saved.tier;
     } catch (_) { /* private window */ }
     // No graphics hardware: the browser paints every pixel on the processor
     let card = '';
@@ -16837,9 +16844,9 @@
       card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
       if (!gl && !touchLite) card = 'software';
     } catch (_) { /* keep the default */ }
-    if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) return 3;
+    if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card)) return 4;
     const small = (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2;
-    return small && !touchLite ? 2 : 0;
+    return small && !touchLite ? 3 : 0;
   }
   function moveTier(n) {
     setTier(n);
@@ -16849,6 +16856,8 @@
   }
   function watchFrameRate(dt) {
     if (state.mode !== 'drive' || state.replay.exporting || dt > 0.6 || pace.locked) return;
+    // The first seconds are spent loading, which says nothing about the computer
+    if (pace.warm < 4) { pace.warm += dt; return; }
     pace.frames++;
     pace.time += dt;
     if (pace.time < 1) return;
@@ -16858,7 +16867,7 @@
     if (fps < 42) {
       pace.smooth = 0;
       pace.slow += fps < 24 ? 2 : 1;
-      if (pace.slow < 2) return;
+      if (pace.slow < 4) return;
       // Two steps down and no faster: the browser is holding the rate itself
       // (battery saver), so give the picture back and leave it alone.
       if (pace.from && tier - pace.from.tier >= 2 && fps < pace.from.fps * 1.08) {
@@ -16875,10 +16884,10 @@
     }
     pace.slow = 0;
     pace.from = null;
-    // Half a minute of smooth driving earns a try at the next step up, so a
+    // A quarter minute of smooth driving earns a try at the next step up, so a
     // short slowdown from something else does not stick
     pace.smooth = fps > 56 ? pace.smooth + 1 : 0;
-    if (tier > 0 && !pace.stay && pace.smooth >= 30) {
+    if (tier > 0 && !pace.stay && pace.smooth >= 15) {
       pace.tried = 0;
       moveTier(tier - 1);
     }
@@ -17177,7 +17186,7 @@
     startGame();
   });
 
-  function fitCanvas() {
+  function fitCanvas(forVideo) {
     // Widen or narrow the board, then show it at that exact shape. Phones
     // keep their own frame and letterbox; a desktop window fills edge to edge.
     const vw = window.innerWidth || W;
@@ -17186,10 +17195,16 @@
     if (!state.replay.exporting) {
       const nextW = aspectWidth();
       const shown = Math.min(vw / nextW, vh / H);
-      renderK = Math.min(renderCap, Math.max(1, Math.round(shown * (window.devicePixelRatio || 1) * 4) / 4));
-      // Video needs an even number of pixels each way.
-      const pxW = Math.round(nextW * renderK / 2) * 2;
-      const pxH = Math.round(H * renderK / 2) * 2;
+      const dpr = window.devicePixelRatio || 1;
+      const most = Math.sqrt((touchLite ? Math.min(2.6, quality.mp) : quality.mp) * 1e6 / (nextW * H));
+      renderK = Math.max(0.5, Math.min(shown * Math.min(dpr, quality.dots), most));
+      if (forVideo === true) renderK = Math.min(2, Math.max(1, renderK));
+      // One drawn pixel for each screen pixel stays perfectly sharp, so match
+      // the count exactly. Video needs an even number each way.
+      const exact = forVideo !== true && renderK > shown * dpr - 0.001;
+      const px = (n) => (exact ? Math.round(n * renderK) : Math.round(n * renderK / 2) * 2);
+      const pxW = px(nextW);
+      const pxH = px(H);
       if (canvas.width !== pxW || canvas.height !== pxH) {
         canvas.width = pxW;
         canvas.height = pxH;
@@ -17223,7 +17238,7 @@
     canvas.style.height = `${dispH}px`;
     canvas.style.transform = 'translate(-50%, -50%)';
   }
-  window.addEventListener('resize', fitCanvas);
+  window.addEventListener('resize', () => fitCanvas());
   setTier(startTier());
   fitCanvas();
 

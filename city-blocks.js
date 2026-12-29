@@ -71,12 +71,9 @@
   // One picture per wall: the front, or the plain end that faces the driver.
   function picture(city, l, end, v) {
     const key = l.id * 2 + (end ? 1 : 0);
-    if (city.fine !== v.fine) {
-      city.fine = v.fine;
-      city.pictures.clear();
-    }
     let pic = city.pictures.get(key);
-    if (pic) {
+    // After a change of detail the old picture stays up until its turn comes
+    if (pic && (pic.fine === v.fine || v.made >= 3)) {
       city.pictures.delete(key);
       city.pictures.set(key, pic);
       return pic;
@@ -88,8 +85,9 @@
     const bays = Math.max(2, Math.min(end ? 9 : 26, Math.round(wide / BAY)));
     const w = bays * PX.bay, h = PX.ground + (l.floors - 1) * PX.floor;
     const c = root.document.createElement('canvas');
-    c.width = Math.ceil(w * v.fine);
-    c.height = Math.ceil(h * v.fine);
+    const fine = Math.min(v.fine, Math.max(0.6, Math.sqrt(1.1e6 / (w * h))));
+    c.width = Math.ceil(w * fine);
+    c.height = Math.ceil(h * fine);
     const g = c.getContext('2d');
     g.scale(c.width / w, c.height / h);
     const [wall, trim, glass, style] = LOOKS[l.look] || LOOKS.tan;
@@ -197,7 +195,7 @@
       g.fillRect(0, 4, w, 1.5);
       for (let x = 1; x < w; x += 5) g.fillRect(x, 1.5, 2, 2.5);
     }
-    pic = { c, w: c.width, h: c.height };
+    pic = { c, w: c.width, h: c.height, fine: v.fine };
     city.pictures.set(key, pic);
     if (city.pictures.size > KEEP) city.pictures.delete(city.pictures.keys().next().value);
     return pic;
@@ -238,7 +236,7 @@
         const seen = (p) => (Math.min(v.H, p.foot) - Math.max(0, p.top)) / (p.foot - p.top || 1);
         const change = Math.abs((a.foot - a.top) - (b.foot - b.top)) * Math.max(0, seen(a), seen(b));
         const recede = Math.abs(Math.log(b.k / a.k));
-        const n = Math.max(1, Math.min(90, Math.ceil(Math.abs(span) / (3 + v.rough)), Math.ceil(Math.max(change * v.sharp / (2.4 * v.rough), recede / (0.1 * v.rough)))));
+        const n = Math.max(1, Math.min(v.sharp > 1.5 ? 170 : 90, Math.ceil(Math.abs(span) / (3 + v.rough) * Math.max(1, v.sharp / 1.3)), Math.ceil(Math.max(change * v.sharp / (2.4 * v.rough), recede / (0.1 * v.rough)))));
         const slopeTop = (b.top - a.top) / span, slopeFoot = (b.foot - a.foot) / span;
         const ka = a.k, kb = b.k;
         for (let k = 0; k < n; k++) {
@@ -253,7 +251,7 @@
           const left = Math.min(xa, xb) - 0.35, width = Math.abs(xb - xa) + 0.7, tall = foot - top;
           // Lean to match a spot low in the part you can see: the sidewalk edge
           // is where a step would show most
-          const seenTop = Math.max(0, top), low = seenTop + (Math.min(v.H, foot) - seenTop) * 0.85;
+          const seenTop = Math.max(0, top), low = seenTop + (Math.min(v.H, foot) - seenTop) * 0.75;
           const lean = slopeTop + (slopeFoot - slopeTop) * Math.max(0, Math.min(1, (low - top) / (tall || 1))), y = top - lean * width / 2;
           ctx.setTransform(B.a + B.c * lean, B.b + B.d * lean, B.c, B.d, B.a * left + B.c * y + B.e, B.b * left + B.d * y + B.f);
           ctx.drawImage(pic.c, s0, 0, Math.max(0.5, s1 - s0), sh, 0, 0, width, tall);
@@ -448,9 +446,10 @@
   function board(s) {
     if (s.pic) return s.pic;
     const c = root.document.createElement('canvas');
-    c.width = 256;
-    c.height = 52;
+    c.width = 768;
+    c.height = 156;
     const g = c.getContext('2d'), [back, ink] = SIGNS[s.kind] || SIGNS.shop;
+    g.scale(3, 3);
     g.fillStyle = back;
     g.fillRect(0, 0, 256, 52);
     g.fillStyle = 'rgba(255,255,255,0.10)';
@@ -460,7 +459,7 @@
     g.textBaseline = 'middle';
     fit(g, s.name, 34, 238);
     g.fillText(s.name, 128, 28);
-    s.pic = { c, w: 256, h: 52 };
+    s.pic = { c, w: 768, h: 156 };
     return s.pic;
   }
 
