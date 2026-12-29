@@ -53,8 +53,10 @@ test('an account keeps its best net worth', async () => {
 
 test('google sign-in keeps one player and a readable name', async () => {
   assert.equal(googleBoardName({ name: 'Andrew Van Gilder', given_name: 'Andrew' }), 'Andrew');
-  assert.equal(googleBoardName({ name: 'Ada Lovelace' }), 'Ada Lovelace');
-  assert.equal(googleBoardName({ email: 'a.b@example.com' }), 'a b');
+  assert.equal(googleBoardName({ name: 'Ada Lovelace' }), 'Ada');
+  assert.equal(googleBoardName({ name: 'Ada Lovelace', given_name: 'Ada Lovelace' }), 'Ada');
+  assert.equal(googleBoardName({ name: 'A Lovelace', given_name: 'A' }), 'Player');
+  assert.equal(googleBoardName({ email: 'a.b@example.com' }), 'Player');
   assert.equal(googleBoardName({}), 'Player');
 
   const db = openBoardDb();
@@ -189,18 +191,12 @@ test('the score funnel counts choices without requiring an account', async () =>
   assert.equal(counts.register_fail, undefined);
 });
 
-const readStats = (db, key = 'right-key') => handleRequest(
-  new Request('https://cashforcopper.us/api/stats', { headers: key ? { 'x-c4c-stats-key': key } : {} }),
-  db,
-  { C4C_STATS_KEY: 'right-key' }
-);
+const readStats = (db) => handleRequest(new Request('https://cashforcopper.us/api/stats'), db);
 
-test('the totals are private', async () => {
+test('anyone can open the totals, and counting a visit does not return them', async () => {
   const db = openBoardDb();
   await ensureSchema(db);
-  assert.equal((await readStats(db, '')).status, 401);
-  assert.equal((await readStats(db, 'wrong-key')).status, 401);
-  assert.equal((await handleRequest(new Request('https://cashforcopper.us/api/stats'), db)).status, 503);
+  assert.equal((await readStats(db)).status, 200);
   assert.equal((await handleRequest(new Request('https://cashforcopper.us/api/insight'), db)).status, 404);
   const posted = await handleRequest(
     new Request('https://cashforcopper.us/api/insight', {

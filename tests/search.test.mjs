@@ -40,3 +40,10 @@ test('the picking odds on the rules page still match the game', async () => {
     assert.ok(Math.abs(100 * byTrump[n].wins / byTrump[n].hands - shown) < 2.5, `${n} trump`);
   }
 });
+
+test('the privacy page has a real address to write to, and the sign-up form links to it', async () => {
+  const html = await read('privacy.html');
+  assert.match(html, /href="mailto:[^"@\s]+@[^"@\s]+\.[a-z]+"/);
+  assert.ok(!html.includes('CONTACT_EMAIL'));
+  assert.ok((await read('wallet.js')).includes('href="/privacy"'));
+});

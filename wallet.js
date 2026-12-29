@@ -1218,7 +1218,7 @@
       '<p class="board-or" id="boardOr" hidden>or</p>',
       '<label>Name <input name="name" autocomplete="off" maxlength="16" required></label>',
       '<label>Password <input name="password" type="password" autocomplete="new-password" maxlength="64" required></label>',
-      '<p class="board-hint">Create an account to post this score. Sign in if you already have one. The password does not have to match your name.</p>',
+      '<p class="board-hint">Create an account to post this score. Sign in if you already have one. The password does not have to match your name. Your name on the board is public. <a href="/privacy" style="color:inherit">Privacy</a></p>',
       '<p class="board-error" id="boardError" role="alert"></p>',
       '<div class="board-actions">',
       '<button type="submit">Create account</button>',

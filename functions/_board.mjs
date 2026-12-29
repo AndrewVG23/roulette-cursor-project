@@ -191,17 +191,11 @@ export function googleBoardName(profile) {
     .replace(/[^\p{L}\p{N} ]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const full = clean(profile && profile.name);
-  const given = clean(profile && profile.given_name);
-  const emailName = clean(String((profile && profile.email) || '').split('@')[0]);
-  const preferred = [full, given, full.split(' ')[0], emailName].filter(Boolean);
-  for (const option of preferred) {
-    if (Array.from(option).length > 16) continue;
-    const named = normalizeName(option);
-    if (named.ok) return named.name;
-  }
-  for (const option of preferred) {
-    const named = normalizeName(Array.from(option).slice(0, 16).join('').trim());
+  // The board is public, so only a first name goes on it: never a last name or
+  // any part of the email address.
+  for (const source of [profile && profile.given_name, profile && profile.name]) {
+    const first = clean(source).split(' ')[0];
+    const named = normalizeName(Array.from(first).slice(0, 16).join(''));
     if (named.ok) return named.name;
   }
   return 'Player';
@@ -505,7 +499,7 @@ export function createBoard(db) {
       return Number(row && row.known || 0) > 0 || Number(row && row.n || 0) < TAGS_PER_DAY;
     },
 
-    // For the private stats page. Nothing here is about any one person.
+    // For the open stats page. Nothing here is about any one person.
     async stats() {
       const listed = await db.prepare('SELECT kind, SUM(n) AS n FROM insights GROUP BY kind').all();
       const counts = {};

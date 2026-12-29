@@ -75,11 +75,8 @@
 <main>
   <section id="gate" class="panel" hidden>
     <h1>Player numbers</h1>
-    <form id="keyForm">
-      <label>Key<input id="keyInput" type="password" autocomplete="current-password" required></label>
-      <button class="primary">Open</button>
-    </form>
-    <p id="gateNote" class="muted" role="alert" style="margin-top:12px"></p>
+    <p id="gateNote" class="muted" role="alert" style="margin:12px 0"></p>
+    <button id="retryBtn" class="primary">Try again</button>
   </section>
 
   <div id="board" hidden>
@@ -145,7 +142,6 @@
     facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', reddit: 'Reddit', x: 'X', tiktok: 'TikTok',
     youtube: 'YouTube', discord: 'Discord', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', pinterest: 'Pinterest', guides: 'Our rules and games pages', other: 'Another site'
   };
-  const KEY = 'c4c-stats-key';
   const $ = (id) => document.getElementById(id);
   const store = {
     get(name) { try { return localStorage.getItem(name); } catch (_) { return null; } },
@@ -159,7 +155,6 @@
   const pretty = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const percent = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : '–');
   const sum = (list, pick) => list.reduce((total, item) => total + (pick(item) || 0), 0);
-  let key = store.get(KEY) || '';
   let data = null;
   let range = 7;
 
@@ -263,7 +258,7 @@
     $('deviceBtn').textContent = off ? 'Count this device' : "Don't count this device";
   }
 
-  function gate(note = '') {
+  function gate(note) {
     $('board').hidden = true;
     $('gate').hidden = false;
     $('gateNote').textContent = note;
@@ -271,25 +266,19 @@
 
   async function load() {
     try {
-      const response = await fetch('/api/stats', { headers: { 'x-c4c-stats-key': key } });
-      if (response.status === 401) { store.set(KEY, ''); return gate("That key didn't work."); }
+      const response = await fetch('/api/stats');
       if (!response.ok) return gate("The numbers aren't available right now.");
       data = await response.json();
     } catch (_) {
-      return gate("Couldn't reach the site. Try again.");
+      return gate("Couldn't reach the site.");
     }
-    store.set(KEY, key);
     $('gate').hidden = true;
     $('board').hidden = false;
     paint();
     paintDevice();
   }
 
-  $('keyForm').addEventListener('submit', (event) => {
-    event.preventDefault();
-    key = $('keyInput').value.trim();
-    load();
-  });
+  $('retryBtn').addEventListener('click', load);
   $('ranges').addEventListener('click', (event) => {
     if (!event.target.dataset.days) return;
     range = Number(event.target.dataset.days);
@@ -310,7 +299,7 @@
     $('linkOut').textContent = copied ? `${link} (copied)` : link;
   });
 
-  if (key) load(); else gate();
+  load();
 </script>
 </body>
 </html>

@@ -110,9 +110,6 @@ export async function handleRequest(request, db, env = {}, deps = {}) {
     return json({ clientId: clientId || null });
   }
   if (request.method === 'GET' && route === 'stats') {
-    const expected = String(env.C4C_STATS_KEY || '');
-    if (!expected) return json({ error: 'offline' }, 503);
-    if (!safeEqual(request.headers.get('x-c4c-stats-key') || '', expected)) return json({ error: 'key' }, 401);
     const result = await board.stats();
     return json(result.body, result.status);
   }

@@ -1,8 +1,7 @@
-// C4C_STATS_KEY=... npm run players: how many people play each day, and how many new ones return.
+// npm run players: how many people play each day, and how many new ones return.
 // The same numbers, with games and sources, are at /stats.
 const site = process.argv[2] || 'https://cashforcopper.us';
-const response = await fetch(`${site}/api/stats`, { headers: { 'x-c4c-stats-key': process.env.C4C_STATS_KEY || '' } });
-if (response.status === 401) throw new Error('Set C4C_STATS_KEY to the key for the stats page.');
+const response = await fetch(`${site}/api/stats`);
 if (!response.ok) throw new Error(`${site} answered ${response.status}`);
 const { days = [] } = await response.json();
 const today = Date.now();
