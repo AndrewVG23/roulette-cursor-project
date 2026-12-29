@@ -5,7 +5,7 @@ import * as S from '../sheepshead.js';
 import {
   DEAL_COUNT, FIRST_DAY, dailyDeal, dealNumber, finishSave, localDay, openSave, replayDeal, shareText, verdict
 } from '../sheepshead-daily.js';
-import { ensureSchema } from '../functions/_board.mjs';
+import { createBoard, ensureSchema } from '../functions/_board.mjs';
 import { handleRequest } from '../functions/http.mjs';
 import { openBoardDb } from '../scripts/sqlite-d1.mjs';
 import { dailyPage } from '../functions/sheepshead/daily.js';
@@ -135,31 +135,57 @@ test('the daily board works out the score itself and keeps the first one', async
   const ann = 'a'.repeat(32);
   const bob = 'b'.repeat(32);
 
-  assert.equal((await call('daily', { day, visitor: ann, moves: first })).body.needName, true);
-  assert.equal((await call('daily', { day, visitor: ann, moves: first, name: '<b>' })).body.error, 'name');
+  assert.equal((await call('daily', { day, visitor: ann })).body.players, 0);
   assert.equal((await call('daily', { day, visitor: ann, moves: ['x'], name: 'Ann' })).body.error, 'moves');
-  const posted = await call('daily', { day, visitor: ann, moves: first, name: 'Ann', points: 120 });
+  // Finishing is enough to be listed.
+  const guest = (await call('daily', { day, visitor: ann, moves: first, points: 120 })).body;
+  assert.match(guest.you.name, /^Guest \d{4}$/);
+  assert.equal(guest.you.points, score);
+  assert.equal(guest.needName, true);
+  assert.equal(guest.nameError, '');
+  const typo = (await call('daily', { day, visitor: ann, moves: first, name: '<b>' })).body;
+  assert.equal(typo.nameError, 'name');
+  assert.equal(typo.you.name, guest.you.name);
+  const posted = await call('daily', { day, visitor: ann, moves: other, name: 'Ann' });
   assert.deepEqual(posted.body.you, { rank: 1, name: 'Ann', points: score });
+  assert.equal(posted.body.needName, false);
   assert.deepEqual(posted.body.best, [{ rank: 1, name: 'Ann', you: true, margin: score - deal.score, number: deal.number }]);
-  assert.equal((await call('daily', { day, visitor: ann, moves: other, name: 'Annie' })).body.you.points, score);
-  assert.equal((await call('daily', { day, visitor: bob, moves: other, name: 'ann' })).body.error, 'taken');
+  // A chosen name stays, and nobody else gets it that day.
+  assert.equal((await call('daily', { day, visitor: ann, moves: other, name: 'Annie' })).body.you.name, 'Ann');
+  const clash = (await call('daily', { day, visitor: bob, moves: other, name: 'ann' })).body;
+  assert.equal(clash.nameError, 'taken');
+  assert.match(clash.you.name, /^Guest \d{4}$/);
+  assert.equal(clash.players, 2);
 
   const cy = await call('register', { name: 'Cy', password: 'copper' });
-  assert.equal((await call('daily', { day, visitor: bob, moves: other, name: 'Cy' })).body.error, 'taken');
+  assert.equal((await call('daily', { day, visitor: bob, moves: other, name: 'Cy' })).body.nameError, 'taken');
   const signed = await call('daily', { day, visitor: 'c'.repeat(32), moves: first }, cy.cookie);
   assert.equal(signed.body.you.name, 'Cy');
-  assert.equal(signed.body.you.rank, 1);
-  assert.equal(signed.body.players, 2);
+  // Bob counts as a guest, so a better score from him comes first.
+  assert.equal(signed.body.you.rank, clash.you.points > score ? 2 : 1);
+  assert.equal(signed.body.players, 3);
   assert.equal(JSON.stringify(signed.body).includes(ann), false);
-  // Signing in on a browser that already posted does not add a second row.
-  assert.equal((await call('daily', { day, visitor: bob, moves: other, name: 'Bob' })).body.players, 3);
+  // Signing in on a browser that already posted names its row and does not add a second.
   const dee = await call('register', { name: 'Dee', password: 'copper' });
   const again = await call('daily', { day, visitor: bob, moves: first }, dee.cookie);
   assert.equal(again.body.players, 3);
-  assert.equal(again.body.you.name, 'Bob');
+  assert.equal(again.body.you.name, 'Dee');
 
   for (const bad of [dayAt(-400), '2026-02-31', undefined]) {
     assert.equal((await call('daily', { day: bad, visitor: ann })).status, 400);
   }
   assert.equal((await call('daily', { day, visitor: 'nope' })).status, 400);
+});
+
+test('choosing a name also names the guest days before it', async () => {
+  const db = openBoardDb();
+  await ensureSchema(db);
+  const board = createBoard(db);
+  const visitor = 'd'.repeat(32);
+  const [before, today] = [1, 0].map((ago) => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10));
+  const finish = (day, name) => board.daily('', { day, visitor, name, moves: someMoves(dailyDeal(S, day)) });
+  const guest = (await finish(before)).body.you.name;
+  assert.equal((await finish(today)).body.you.name, guest);
+  await finish(today, 'Flo');
+  assert.equal((await board.daily('', { day: before, visitor })).body.you.name, 'Flo');
 });

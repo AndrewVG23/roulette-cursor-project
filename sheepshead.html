@@ -3465,7 +3465,7 @@ function closeDaily() {
 function showDailyIntro() {
   showDaily(
     `Daily deal #${daily.number}`,
-    `<p>Everyone gets these same cards today, and you are the picker.</p><p class="daily-points">${daily.score}<small>points to beat</small></p><p>That is what the Hard computer made with your hand. Your first try counts.</p>`,
+    `<p>Everyone gets these same cards today, and you are the picker.</p><p class="daily-points">${daily.score}<small>points to beat</small></p><p>That is what the Hard computer made with your hand. Your first try counts and goes on the board.</p>`,
     '<button class="btn primary" type="button" data-act="daily-start">Start</button><button class="btn" type="button" data-act="rules">How to play</button>'
   );
 }
@@ -3507,18 +3507,12 @@ async function loadDailyBoard(name) {
     const data = await response.json();
     if (response.ok) {
       dailyBoard = data;
-      if (data.you && name) {
+      if (data.you && !data.needName && name) {
         dailySave.name = data.you.name;
         writeDaily();
       }
-      paintDailyBoard();
+      paintDailyBoard(DAILY_ERRORS[data.nameError], name || dailySave.name);
       return;
-    }
-    if (DAILY_ERRORS[data.error]) {
-      // A saved name someone else used first today: ask for another.
-      if (!dailyBoard) dailyBoard = { today: [], best: [], players: 0, you: null };
-      dailyBoard.needName = true;
-      error = DAILY_ERRORS[data.error];
     }
   } catch (_) { /* offline */ }
   paintDailyBoard(error, name || dailySave.name);
@@ -3533,7 +3527,7 @@ function paintDailyBoard(error = '', typed = '') {
   }
   const { today, best, you, players, needName } = dailyBoard;
   const form = needName
-    ? `<form class="daily-name" id="dailyName"><label for="dailyNameInput">Name for the high score board</label><input id="dailyNameInput" name="name" maxlength="16" autocomplete="nickname" required value="${escapeText(typed)}"><button class="btn primary" type="submit">Add my score</button><p role="alert">${error}</p></form>`
+    ? `<form class="daily-name" id="dailyName"><label for="dailyNameInput">You are on the board as ${escapeText(you.name)}. Want your name there?</label><input id="dailyNameInput" name="name" maxlength="16" autocomplete="nickname" required value="${escapeText(typed)}"><button class="btn primary" type="submit">Use this name</button><p role="alert">${error}</p></form>`
     : (error ? `<p class="daily-note">${error}</p>` : '');
   const tab = (key, label) => `<button class="btn chip${dailyTab === key ? ' active' : ''}" type="button" data-act="daily-tab" data-tab="${key}" aria-pressed="${dailyTab === key}">${label}</button>`;
   const rows = (dailyTab === 'today' ? today : best).map((row) => {

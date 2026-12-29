@@ -424,29 +424,38 @@ export function createBoard(db) {
       const mine = () => db.prepare('SELECT who, name, points FROM daily_scores WHERE day = ? AND who IN (?, ?) ORDER BY created_at LIMIT 1')
         .bind(day, who, visitor).first();
       let posted = await mine();
-      let needName = false;
+      const isGuest = (row) => /^Guest \d{4}$/.test(row.name);
+      let nameError = '';
       if (!posted && input.moves != null) {
         const deal = dailyDeal(Sheepshead, day);
         const result = replayDeal(Sheepshead, deal, input.moves);
         if (!result) return { status: 400, body: { error: 'moves' } };
-        let named = player ? { ok: true, name: player.name, key: player.name_key } : null;
-        if (!named && input.name) {
-          named = normalizeName(input.name);
-          if (!named.ok) return { status: 400, body: { error: 'name' } };
-          const owner = await db.prepare('SELECT id FROM players WHERE name_key = ?').bind(named.key).first();
-          if (owner) return { status: 409, body: { error: 'taken' } };
-        }
-        if (!named) needName = true;
-        else {
-          const used = await db.prepare('SELECT who FROM daily_scores WHERE day = ? AND name_key = ?')
-            .bind(day, named.key).first();
-          if (used) return { status: 409, body: { error: 'taken' } };
+        // Every finish goes on the board, under a guest name until there is a better one.
+        for (let n = 0; n < 5 && !posted; n += 1) {
+          const guest = `Guest ${1000 + parseInt((await sha256Hex(`${visitor}:${n}`)).slice(0, 8), 16) % 9000}`;
+          if (await db.prepare('SELECT id FROM players WHERE name_key = ?').bind(guest.toLowerCase()).first()) continue;
           await db.prepare(`INSERT OR IGNORE INTO daily_scores
             (day, who, name, name_key, points, margin, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-            .bind(day, who, named.name, named.key, result.points, result.points - deal.score, now).run();
+            .bind(day, who, guest, guest.toLowerCase(), result.points, result.points - deal.score, now).run();
           posted = await mine();
-          if (!posted) return { status: 409, body: { error: 'taken' } };
         }
+        if (!posted) return { status: 409, body: { error: 'taken' } };
+      }
+      // A guest row takes the account's name, or else the name typed in.
+      const wanted = [player && player.name, input.name].filter(Boolean);
+      for (const raw of posted && isGuest(posted) ? wanted : []) {
+        const named = normalizeName(raw);
+        nameError = named.ok ? '' : 'name';
+        if (nameError) continue;
+        const owner = await db.prepare('SELECT id FROM players WHERE name_key = ?').bind(named.key).first();
+        if (!owner || (player && owner.id === player.id)) {
+          // Earlier guest days on this browser get the name too, unless someone used it that day.
+          await db.prepare(`UPDATE OR IGNORE daily_scores SET name = ?, name_key = ?
+            WHERE who = ? AND name_key GLOB 'guest [0-9][0-9][0-9][0-9]'`).bind(named.name, named.key, posted.who).run();
+          posted = await mine();
+        }
+        if (posted.name === named.name) break;
+        nameError = 'taken';
       }
       const isMe = (row) => row.who === who || row.who === visitor;
       // Equal scores share a rank.
@@ -467,7 +476,8 @@ export function createBoard(db) {
       return {
         status: 200,
         body: {
-          needName,
+          needName: Boolean(posted && isGuest(posted)),
+          nameError,
           you,
           players: Number(count && count.n || 0),
           today: ranked(today, 'points').map((row, i) => ({ ...row, points: today[i].points })),
