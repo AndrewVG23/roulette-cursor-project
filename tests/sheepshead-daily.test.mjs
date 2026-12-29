@@ -71,7 +71,7 @@ test('the first finish counts, and a streak needs the day before', () => {
 
 test('the shared result shows the score and the link, not the cards', () => {
   const text = shareText(12, { points: 83, tricks: [true, false, true, true, true, true], streak: 3 }, 74);
-  assert.equal(text, 'Daily Sheepshead #12\n83 points, beat the computer by 9\n🟩⬛🟩🟩🟩🟩\n3 days in a row\nhttps://cashforcopper.us/sheepshead/daily');
+  assert.equal(text, 'Daily Sheepshead #12\n83 points, beat the computer by 9\n🟩⬛🟩🟩🟩🟩\n3 days in a row\nhttps://cashforcopper.us/sheepshead/daily?via=daily-share');
   assert.equal(verdict(74, 74), 'You tied the computer at 74.');
   assert.equal(verdict(70, 74), 'The computer made 74 and beat you by 4.');
 });

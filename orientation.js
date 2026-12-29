@@ -72,6 +72,7 @@
       'border:1px solid rgba(238,194,97,.3);background:rgba(20,53,40,.9);',
       'color:#d0a23a;font:inherit;font-size:.85rem;font-weight:600;cursor:pointer;',
       'min-height:44px;min-width:44px;}',
+      '.rotate-hint-link{display:flex;align-items:center;min-height:44px;color:#f4dfa0;font-size:.95rem;font-weight:600;}',
       '@keyframes rotate-hint-tip{0%,100%{transform:rotate(-12deg);}50%{transform:rotate(72deg);}}',
       '@media (prefers-reduced-motion: reduce){.rotate-hint-icon{animation:none;}}'
     ].join('');
@@ -91,7 +92,9 @@
       '<div class="rotate-hint-sub">This one is built ',
       want === 'landscape' ? 'wide' : 'tall',
       ' — rotating keeps it from squashing.</div>',
-      '<button class="rotate-hint-btn" type="button">Play anyway</button>'
+      '<button class="rotate-hint-btn" type="button">Play anyway</button>',
+      // The front page is where most people land, and this game plays upright.
+      global.location.pathname === '/' ? '<a class="rotate-hint-link" href="/sheepshead/daily">Play today\u2019s Sheepshead hand instead</a>' : ''
     ].join('');
     el.querySelector('.rotate-hint-btn').addEventListener('click', () => {
       dismissed = true;

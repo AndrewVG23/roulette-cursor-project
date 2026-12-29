@@ -171,5 +171,5 @@ export function shareText(number, save, score) {
   const how = gap > 0 ? `beat the computer by ${gap}` : (gap === 0 ? 'tied the computer' : `${-gap} short of the computer`);
   const streak = save.streak > 1 ? `\n${save.streak} days in a row` : '';
   const row = save.tricks.map((won) => (won ? '\u{1F7E9}' : '\u2B1B')).join('');
-  return `Daily Sheepshead #${number}\n${save.points} points, ${how}\n${row}${streak}\nhttps://cashforcopper.us/sheepshead/daily`;
+  return `Daily Sheepshead #${number}\n${save.points} points, ${how}\n${row}${streak}\nhttps://cashforcopper.us/sheepshead/daily?via=daily-share`;
 }

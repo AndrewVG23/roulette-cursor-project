@@ -140,7 +140,7 @@
   const SOURCES = {
     direct: 'Typed it in, a text or an app', google: 'Google', bing: 'Bing', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo',
     facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', reddit: 'Reddit', x: 'X', tiktok: 'TikTok',
-    youtube: 'YouTube', discord: 'Discord', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', pinterest: 'Pinterest', guides: 'Our rules and games pages', other: 'Another site'
+    youtube: 'YouTube', discord: 'Discord', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', pinterest: 'Pinterest', 'tag-daily-share': 'Shared Sheepshead results', guides: 'Our rules and games pages', other: 'Another site'
   };
   const $ = (id) => document.getElementById(id);
   const store = {
@@ -246,7 +246,7 @@
       }
     }
     fill($('sources'), ['', 'Visits', 'New'], [...sources].sort((a, b) => b[1].all - a[1].all)
-      .map(([id, n]) => [id.startsWith('tag-') ? `Your link: ${id.slice(4)}` : SOURCES[id] || id, n.all, n.fresh]), 'Nothing counted in these days yet.');
+      .map(([id, n]) => [SOURCES[id] || (id.startsWith('tag-') ? `Your link: ${id.slice(4)}` : id), n.all, n.fresh]), 'Nothing counted in these days yet.');
 
     $('stamp').textContent = `Each person counts once a day. Counted since ${pretty(known)}${detailFrom && detailFrom > known ? `, games and sources since ${pretty(detailFrom)}` : ''}`;
     for (const button of $('ranges').children) button.setAttribute('aria-pressed', String(Number(button.dataset.days) === range));

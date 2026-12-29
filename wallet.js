@@ -714,6 +714,14 @@
     const games = till.querySelector('#tillGames');
     if (guide) games.append(...[...guide.children].map((node) => node.cloneNode(true)));
 
+    if (!/^\/sheepshead\/daily\/?$/.test(location.pathname)) {
+      const daily = document.createElement('a');
+      daily.className = 'till-daily';
+      daily.href = '/sheepshead/daily';
+      daily.textContent = 'Today\u2019s Sheepshead hand';
+      games.prepend(daily);
+    }
+
     document.body.append(btn, till);
     document.body.classList.add('has-till');
     btn.addEventListener('click', () => setTillOpen(!tillIsOpen));

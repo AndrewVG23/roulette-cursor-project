@@ -666,6 +666,17 @@ html.till-compact[data-till="center"] .purse-hud-cluster { display: none; }
 .till-games p { margin: 0 0 8px; color: #d7c9aa; }
 .till-games nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .till-games a { padding: 10px 0; color: #efbb49; font-weight: 650; text-decoration: none; }
+.till-games .till-daily {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-bottom: 14px;
+  padding: 0 12px;
+  border: 1px solid rgba(232, 200, 120, 0.5);
+  border-radius: 999px;
+  color: #f4dfa0;
+}
 @media (prefers-reduced-motion: reduce) {
   .till, .till-drawer { transition: none; }
 }

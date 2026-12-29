@@ -77,10 +77,10 @@
   }
   </script>
   <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=zodiak@400,500,700,900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="wallet.css?v=20261228">
+  <link rel="stylesheet" href="wallet.css?v=20261229">
   <script src="fresh.js?v=20270102"></script>
-  <script src="wallet.js?v=20270103"></script>
-  <script src="orientation.js?v=20261202"></script>
+  <script src="wallet.js?v=20270104"></script>
+  <script src="orientation.js?v=20261229"></script>
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
   <script src="phone.js?v=20270106"></script>
@@ -219,6 +219,27 @@
     .game-guide-card p { margin: 0 0 10px; color: var(--color-text-muted); line-height: 1.45; }
     .game-guide-card nav { display: flex; flex-wrap: wrap; gap: 6px 10px; }
     .game-guide-card a { color: #efbb49; }
+    .daily-pill {
+      position: fixed;
+      z-index: 9999; /* under the purse, which opens over it */
+      top: calc(var(--purse-hud-top) + var(--purse-panel-height) + 10px);
+      right: var(--purse-hud-right);
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid rgba(232, 200, 120, 0.5);
+      border-radius: 999px;
+      background: rgba(12, 26, 21, 0.92);
+      color: #f4dfa0;
+      font-size: 0.85rem;
+      font-weight: 650;
+      text-decoration: none;
+      touch-action: manipulation;
+    }
+    .daily-pill:hover { border-color: #f4dfa0; }
+    .daily-pill:focus-visible { outline: 2px solid #f4dfa0; outline-offset: 2px; }
+    .daily-pill[hidden] { display: none; }
     .stats {
       display: none;
       gap: var(--space-2);
@@ -1765,6 +1786,24 @@
           </div>
         </details>
 
+        <a class="daily-pill" id="dailyPill" href="/sheepshead/daily">Today&rsquo;s Sheepshead hand</a>
+        <script>
+          (function () {
+            var pill = document.getElementById('dailyPill');
+            // Gone once today's hand is finished. Checked again on the way back from it.
+            function sync() {
+              try {
+                var now = new Date();
+                var day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(function (n) { return String(n).padStart(2, '0'); }).join('-');
+                var save = JSON.parse(localStorage.getItem('sheepshead-daily'));
+                pill.hidden = !!save && save.day === day && save.points != null;
+              } catch (_) { /* private mode */ }
+            }
+            sync();
+            addEventListener('pageshow', sync);
+          })();
+        </script>
+
         <div class="canvas-wrap" id="canvasWrap">
           <canvas id="game" width="960" height="540" aria-label="Night drive"></canvas>
           <div class="map-nav" id="mapNav" hidden aria-label="Destinations"></div>
@@ -1948,7 +1987,7 @@
     { id: 'casino', name: 'CASINO', href: '/roulette', blurb: 'Back to the tables.' },
     { id: 'grill', name: 'GRILL', href: '/burger', blurb: 'Late-night burgers on the line.' },
     { id: 'craps', name: 'CRAPS', href: '/craps', blurb: 'The craps pit.' },
-    { id: 'sheepshead', name: 'SHEEPSHEAD', href: '/sheepshead', blurb: 'Five-handed sheepshead.' }
+    { id: 'sheepshead', name: 'SHEEPSHEAD', href: '/sheepshead', blurb: 'Sheepshead for five. Call an ace.' }
   ];
 
   const ESTABLISHMENTS = {
@@ -1967,7 +2006,7 @@
     { id: 'grill', name: 'GRILL', href: '/burger', blurb: 'Night Shift Grill — back on the line.' },
     { id: 'casino', name: 'CASINO', href: '/roulette', blurb: 'The casino — back to the tables.' },
     { id: 'craps', name: 'CRAPS', href: '/craps', blurb: 'The craps pit.' },
-    { id: 'sheepshead', name: 'SHEEPSHEAD', href: '/sheepshead', blurb: 'Five-handed sheepshead.' },
+    { id: 'sheepshead', name: 'SHEEPSHEAD', href: '/sheepshead', blurb: 'Sheepshead for five. Call an ace.' },
     { id: 'hospital', name: 'ER', href: '/hospital', blurb: 'County General — patch up and get back out there.' },
     { id: 'liquor', name: 'LIQUOR', href: '/liquor', blurb: 'Corner liquor — night shift bottle run.' },
     { id: 'gas', name: 'GAS', href: '/gas', blurb: 'Quik-Fill 64 — top off the tank.' },
@@ -2071,7 +2110,7 @@
     ],
     exits: [
       { n: 900, e: 2.30, side: -1, id: 'casino', name: 'CASINO', mapLabel: 'Casino', href: '/roulette', blurb: 'The casino — back to the tables.' },
-      { n: 780, e: 2.18, side: -1, id: 'sheepshead', name: 'SHEEPSHEAD', mapLabel: 'Sheepshead', href: '/sheepshead', blurb: 'Five-handed sheepshead.' },
+      { n: 780, e: 2.18, side: -1, id: 'sheepshead', name: 'SHEEPSHEAD', mapLabel: 'Sheepshead', href: '/sheepshead', blurb: 'Sheepshead for five. Call an ace.' },
       { n: 1000, e: -2.10, side: -1, id: 'hospital', name: 'ER', mapLabel: 'Hospital', href: '/hospital', blurb: 'County General — patch up and get back out there.' },
       { n: 1200, e: 0.25, side: -1, id: 'grill', name: 'GRILL', mapLabel: 'Burgers', href: '/burger', blurb: 'Night Shift Grill — back on the line.' },
       { n: 820, e: -2.10, side: -1, id: 'liquor', name: 'LIQUOR', mapLabel: 'Liquor', href: '/liquor', blurb: 'Corner liquor — night shift bottle run.' },
