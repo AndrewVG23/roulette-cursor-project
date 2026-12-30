@@ -84,7 +84,7 @@
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
   <script src="phone.js?v=20270106"></script>
-  <script src="wreck.js?v=20270103"></script>
+  <script src="wreck.js?v=20270109"></script>
   <script src="foliage.js?v=20261230"></script>
   <script src="city-blocks.js?v=20270107"></script>
   <style>
@@ -8810,12 +8810,20 @@
   // it gets thrown. Without that file it keeps the old flat tumble.
   function startWreck(car, side, intensity, mph) {
     if (car.kind !== 'police' || !window.CarWreck) return;
+    // Slow computers only follow the newest officer
+    if (liteFx) {
+      for (const c of state.drive.traffic) if (c.wreck) Object.assign(c.wreck, { officer: false, cop: null });
+    }
+    // Pieces on the road at once, shared with any wrecks still in view
+    const lying = state.drive.traffic.reduce((n, c) => n + (c.wreck ? c.wreck.loose.length : 0), 0);
+    const room = (liteFx ? 24 : tier > 0 ? 34 : 56) - lying;
     car.wreck = window.CarWreck.create({
       x: car.x * 100,
       z: car.z,
       side,
       force: Math.min(1.5, intensity),
-      speed: mph * DW.MPH_Z
+      speed: mph * DW.MPH_Z,
+      most: Math.max(9, Math.min(liteFx ? 14 : tier > 0 ? 20 : 26, room))
     });
     car.flyY = 0;
   }
@@ -8829,7 +8837,11 @@
 
   function updateWreck(d, car, dt) {
     const w = car.wreck;
-    const events = window.CarWreck.step(w, dt, wreckWalls(d, w.p[2]));
+    // What the officer has to dodge: you, then the traffic
+    const cars = [{ x: d.playerX * 100, z: d.z + 14, v: d.speed * DW.MPH_Z, half: DW.CAR_HALF_W * 100 }];
+    for (const c of d.traffic) if (!c.smashed) cars.push({ x: c.x * 100, z: c.z, v: c.speed * DW.MPH_Z, half: c.halfW * 100 });
+    if (d.chaser) cars.push({ x: d.chaser.x * 100, z: d.chaser.z, v: d.chaser.speed * DW.MPH_Z, half: d.chaser.halfW * 100 });
+    const events = window.CarWreck.step(w, dt, wreckWalls(d, w.p[2]), cars);
     car.hitQuiet = Math.max(0, (car.hitQuiet || 0) - dt);
 
     // Your car, or another one, running into it knocks it on down the road.
@@ -8841,6 +8853,11 @@
     if (ram(d.playerX, d.z + 10, DW.CAR_LEN, DW.CAR_HALF_W, d.speed)) {
       d.camShake = Math.max(d.camShake, 4);
       d.speed *= 0.94;
+    }
+    // Loose doors and wheels scatter when you drive through them
+    for (const at of window.CarWreck.kick(w, { x: d.playerX * 100, half: DW.CAR_HALF_W * 100, z0: d.z + 8, z1: d.z + 14 + DW.CAR_LEN }, d.speed * DW.MPH_Z)) {
+      events.push({ kind: 'part', at, speed: 60, n: 1 });
+      d.camShake = Math.max(d.camShake, 2.5);
     }
     for (const other of d.traffic) {
       if (other.smashed) continue;
@@ -8856,6 +8873,16 @@
     car.speed = w.v[2] / DW.MPH_Z;
     for (const e of events) wreckEffect(d, car, e);
 
+    // With the hood torn off, the engine trails smoke until it stops
+    if (!w.asleep && w.gone.hood && Math.random() < dt * 9 * blastShare()) {
+      const p = projectWorld(w.p[0] / 100, w.p[1] + 6, w.p[2] + 16, d);
+      if (p.relZ > 40 && p.relZ < 900) {
+        state.particles.push({
+          type: 'smoke', x: p.x, y: p.y, vx: randRange(-18, 18), vy: -randRange(24, 56),
+          life: randRange(0.6, 1), maxLife: 1.1, size: 15 * Math.min(2, p.scale), color: '#6e6a64', soft: 0.2
+        });
+      }
+    }
     // A thin thread of steam once it has stopped
     if (w.asleep && Math.random() < dt * 5) {
       const p = projectWorld(w.p[0] / 100, 12, w.p[2] + 20, d);
@@ -8891,6 +8918,30 @@
       spark(12, 150, ['#a9c6d6', '#7f9fb2', '#d3e2ea'], 0.5);
       beep(2600, 0.05, 'triangle', 0.02);
       beep(3400, 0.08, 'triangle', 0.014);
+      return;
+    }
+    if (e.kind === 'cop') {
+      // A yelp on the way out, a thump on landing
+      if (e.what === 'land') {
+        beep(92, 0.07, 'sine', 0.05);
+        for (let i = 0; i < 3; i++) {
+          state.particles.push({
+            type: 'smoke', x: p.x + randRange(-8, 8) * k, y: p.y, vx: randRange(-50, 50) * k, vy: -randRange(6, 20),
+            life: 0.45, maxLife: 0.6, size: 9 * k, color: '#a49d90', soft: 0.2
+          });
+        }
+      } else {
+        const high = e.what === 'pop' ? 620 : 760;
+        beep(high, 0.09, 'triangle', 0.04);
+        setTimeout(() => beep(high * 1.45, 0.14, 'triangle', 0.04), 80);
+      }
+      return;
+    }
+    if (e.kind === 'part') {
+      // Something tore off: a clang, and a spray of sparks where it went
+      spark(Math.round((4 + e.n * 3) * blastShare()), 210, ['#ffb35a', '#ffd9a0', '#dfe6ee'], 0.45);
+      beep(randRange(300, 620), 0.07, 'square', 0.018);
+      beep(randRange(900, 1500), 0.05, 'triangle', 0.016);
       return;
     }
     const hard = Math.min(1, e.speed / 130);
@@ -9239,9 +9290,10 @@
       other.z += 8;
       // A police car is knocked away from you, at about the speed you hit it.
       startWreck(other, -dir, intensity, d.speed * 0.95);
-      // Slow-mo / punch — vary so every wreck feels different (no full-screen flash)
+      // Vary the punch so every wreck feels different (no full-screen flash)
       const boom = 0.75 + Math.random() * 0.85;
-      d.slowMo = Math.max(d.slowMo || 0, randRange(0.45, 0.95) * boom);
+      // Only police cars get slow motion. Other traffic just goes flying.
+      if (isCop) d.slowMo = Math.max(d.slowMo || 0, randRange(0.45, 0.95) * boom);
       d.zoomPunch = Math.max(d.zoomPunch || 0, randRange(1.2, 2.4) * boom);
       const hitP = projectWorld(other.x, 0, other.z, d);
       spawnExplosion(hitP.x, hitP.y - 12 * hitP.scale, dir, intensity, {
@@ -9765,7 +9817,9 @@
         }
       }
     }
-    d.traffic = d.traffic.filter(c => c.z > d.z - 80 && c.z < d.z + 1800);
+    // A wreck stays while any of its pieces are still ahead of you
+    d.traffic = d.traffic.filter(c => c.z < d.z + 1800
+      && (c.z > d.z - 80 || (c.wreck && c.wreck.loose.concat(c.wreck.cop || []).some(b => b.p[2] > d.z - 60))));
 
     // Chase cop — spawns behind you, lunges to ram, can be dodged and smashed
     updateChaser(d, dt);
@@ -16527,23 +16581,29 @@
     }
   }
 
-  function drawWreck(car, d) {
+  // Drawn twice a frame: first what lies beyond your car, then what is nearer.
+  function drawWreck(car, d, nearer) {
     const w = car.wreck;
-    // Where the car is from the camera, and which way the road runs there
-    const seat = (z) => {
-      const p = projectWorld(w.p[0] / 100, 0, z, d);
+    const line = d.z + 14;
+    const keep = (z) => (z < line) === nearer;
+    if (!keep(w.p[2]) && !w.loose.concat(w.cop || []).some((b) => keep(b.p[2]))) return;
+    // Where the wreck is from the camera, and which way the road runs there. Once
+    // you have passed the body, measure from a spot still in view.
+    const z = Math.max(w.p[2], d.z + 10);
+    const seat = (at) => {
+      const p = projectWorld(w.p[0] / 100, 0, at, d);
       return [(p.x - W / 2) / p.scale, (H * 0.46 - p.y) / p.scale, p.relZ];
     };
-    const eye = seat(w.p[2]);
+    const eye = seat(z);
     if (eye[2] < 40 || eye[2] > 1250) return;
-    const on = seat(w.p[2] + 40);
+    const on = seat(z + 40);
     const run = Math.hypot(on[0] - eye[0], on[2] - eye[2]) || 1;
     ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, (1250 - eye[2]) / 280, (eye[2] - 40) / 25));
+    ctx.globalAlpha = Math.max(0, Math.min(1, (1250 - eye[2]) / 280));
     ctx.imageSmoothingEnabled = true;
     window.CarWreck.draw(ctx, w, {
-      cx: W / 2, cy: H * 0.46, fov: 300, eye,
-      at: [w.p[0], w.p[2]],
+      cx: W / 2, cy: H * 0.46, fov: 300, eye, keep,
+      at: [w.p[0], z],
       ahead: [(on[0] - eye[0]) / run, (on[2] - eye[2]) / run]
     }, POLICE_CAR_IMG.complete && POLICE_CAR_IMG.naturalWidth > 0 ? POLICE_CAR_IMG : null);
     ctx.restore();
@@ -16807,7 +16867,7 @@
     const cars = [...d.traffic].sort((a, b) => b.z - a.z);
     for (const car of cars) {
       if (car.wreck) {
-        if (car.wreck.p[2] >= d.z + 14) drawWreck(car, d);
+        drawWreck(car, d, false);
         continue;
       }
       const fly = car.flyY || 0;
@@ -16868,8 +16928,8 @@
       flames: playerExhaustIntensity(d)
     });
 
-    // A wreck you've driven past is nearer the camera than you are
-    for (const car of cars) if (car.wreck && car.wreck.p[2] < d.z + 14) drawWreck(car, d);
+    // Wreckage you've driven past is nearer the camera than you are
+    for (const car of cars) if (car.wreck) drawWreck(car, d, true);
 
     // Cruiser on your bumper draws over the player (closer to camera)
     if (d.chaser && d.chaser.z < d.z + 14) drawChaserCar(d);

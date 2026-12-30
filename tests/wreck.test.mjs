@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import '../wreck.js';
 
-const { create, step, shove, copy, axes, HALF_LEN } = globalThis.CarWreck;
+const { create, step, shove, kick, copy, axes, HALF_LEN } = globalThis.CarWreck;
 
 // The same dice every run.
 function dice(seed) {
@@ -83,4 +83,55 @@ test('a replay copy does not move with the real one', () => {
   const was = JSON.stringify(kept);
   for (let i = 0; i < 60; i++) step(w, 1 / 60);
   assert.equal(JSON.stringify(kept), was);
+});
+
+test('a police car falls to pieces, and the pieces stay on the road', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const { w, walls } = crash(seed, [-178, 178]);
+    assert.ok(Object.keys(w.gone).length >= 4, `seed ${seed} held together at the hit`);
+    for (let i = 0; i < 900; i++) {
+      step(w, 1 / 60, walls);
+      for (const b of w.loose) {
+        assert.ok(b.p.every(Number.isFinite), `seed ${seed} lost a ${b.kind}`);
+        assert.ok(b.p[1] > -3 && b.p[1] < 400, `seed ${seed} ${b.kind} at height ${b.p[1]}`);
+      }
+    }
+    assert.ok(Object.keys(w.gone).length >= 8, `seed ${seed} only lost ${Object.keys(w.gone)}`);
+    assert.ok(w.loose.every((b) => b.asleep), `seed ${seed} still has pieces twitching`);
+  }
+});
+
+test('slow computers get fewer pieces', () => {
+  const w = create({ x: 0, z: 0, side: 1, force: 1.5, speed: 500, most: 14, random: dice(6) });
+  for (let i = 0; i < 600; i++) step(w, 1 / 60);
+  assert.ok(w.loose.length <= 14);
+});
+
+test('driving through loose pieces scatters them', () => {
+  const { w } = crash(8);
+  for (let i = 0; i < 900; i++) step(w, 1 / 60);
+  const piece = w.loose[0];
+  const hits = kick(w, { x: piece.p[0], half: 20, z0: piece.p[2] - 20, z1: piece.p[2] + 20 }, 400);
+  assert.ok(hits.length > 0 && !piece.asleep && piece.v[2] > 0);
+});
+
+test('the officer gets out, and nobody ever runs him over', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const { w, walls } = crash(seed, [-178, 178]);
+    // You, at a steady speed, steering at him the whole way
+    const you = { x: 0, z: 30, v: 250 + (seed % 7) * 95, half: 20 };
+    const acts = new Set();
+    for (let i = 0; i < 900; i++) {
+      step(w, 1 / 60, walls, [you]);
+      you.z += you.v / 60;
+      if (!w.cop) continue;
+      acts.add(w.cop.act);
+      you.x += Math.max(-1.2, Math.min(1.2, w.cop.p[0] - you.x));
+      you.x = Math.max(-80, Math.min(80, you.x));
+      const touching = Math.abs(w.cop.p[2] - you.z) < 14 && Math.abs(w.cop.p[0] - you.x) < 24 && w.cop.p[1] < 18;
+      assert.ok(!touching, `seed ${seed} hit him while he was in "${w.cop.act}"`);
+    }
+    assert.ok(acts.has('run'), `seed ${seed}: he never ran, only ${[...acts]}`);
+    assert.ok(Math.abs(w.cop.p[0]) > 120, `seed ${seed} left him in the road at ${w.cop.p[0]}`);
+  }
 });
