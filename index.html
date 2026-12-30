@@ -89,7 +89,9 @@
   <script src="foliage.js?v=20261231"></script>
   <script src="pavement.js?v=20261230"></script>
 <script src="metallic.js?v=20261230"></script>
-  <script src="city-blocks.js?v=20270108"></script>
+  <script src="facades.js?v=20270110"></script>
+  <script src="city-blocks.js?v=20270110"></script>
+  <script src="skyline.js?v=20270110"></script>
   <style>
     :root, [data-theme="light"] {
       --text-xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
@@ -1946,7 +1948,8 @@
   }
   </script>
   <script src="assets/gold-coast-map.js"></script>
-  <script src="assets/chicago-blocks.js?v=20270104"></script>
+  <script src="assets/chicago-blocks.js?v=20270110"></script>
+  <script src="assets/chicago-skyline.js?v=20270110"></script>
   <script>if (window.CHICAGO_BLOCKS && window.GOLD_COAST_MAP) window.GOLD_COAST_MAP.route = window.CHICAGO_BLOCKS.route;</script>
   <script>
 (() => {
@@ -2381,83 +2384,6 @@
     ctx.restore();
   }
 
-  // Real Chicago towers placed by GPS. The skyline is projected from the
-  // player's true position and heading, so it swings through the corners and
-  // grows as you close in. h = roof height (m), w = width across (m).
-  const SKY_TOWERS = [
-    { id: 'willis', lat: 41.8787, lon: -87.6360, h: 442, w: 68, style: 'willis', color: '#1c2026', antenna: 85 },
-    { id: 'trump', lat: 41.8889, lon: -87.6265, h: 357, w: 52, style: 'spire', spire: 66, color: '#4a5a6a', lit: 0.5 },
-    { id: 'aon', lat: 41.8853, lon: -87.6216, h: 346, w: 58, style: 'box', color: '#d6d2c9', lit: 0.2 },
-    { id: 'stregis', lat: 41.8872, lon: -87.6173, h: 363, w: 60, style: 'stregis', color: '#4c5e6e', lit: 0.4 },
-    { id: 'franklin', lat: 41.8803, lon: -87.6346, h: 307, w: 55, style: 'spires', color: '#2a2e36', lit: 0.3 },
-    { id: 'twopru', lat: 41.8854, lon: -87.6227, h: 275, w: 45, style: 'spire', spire: 28, color: '#4a4e58', lit: 0.3 },
-    { id: 'wacker311', lat: 41.8775, lon: -87.6359, h: 293, w: 52, style: 'crown', color: '#3a3e48', lit: 0.3 },
-    { id: 'chase', lat: 41.8817, lon: -87.6302, h: 259, w: 72, style: 'flare', color: '#3e4650', lit: 0.3 },
-    { id: 'aqua', lat: 41.8863, lon: -87.6199, h: 262, w: 48, style: 'box', color: '#5a6672', lit: 0.35 },
-    { id: 'bcbs', lat: 41.8847, lon: -87.6199, h: 243, w: 55, style: 'box', color: '#3f4a56', lit: 0.35 },
-    { id: 'crain', lat: 41.8848, lon: -87.6250, h: 177, w: 40, style: 'diamond', color: '#3a4048', lit: 0.25 },
-    { id: 'hancock', lat: 41.8988, lon: -87.6230, h: 344, w: 50, style: 'hancock', color: '#141820', antenna: 110 },
-    { id: 'ninehundred', lat: 41.8996, lon: -87.6257, h: 265, w: 46, style: 'lanterns', color: '#cfc8bc', lit: 0.25 },
-    { id: 'wtplace', lat: 41.8979, lon: -87.6224, h: 262, w: 44, style: 'box', color: '#c8c2b7', lit: 0.3 },
-    { id: 'parktower', lat: 41.8971, lon: -87.6254, h: 257, w: 36, style: 'box', color: '#c4b7a3', lit: 0.3 },
-    { id: 'onemag', lat: 41.9004, lon: -87.6248, h: 205, w: 42, style: 'steps', color: '#cfc3ae', lit: 0.25 },
-    { id: 'palmolive', lat: 41.8998, lon: -87.6235, h: 172, w: 34, style: 'beacon', color: '#4a4540', lit: 0.3 },
-    { id: 'onechicago', lat: 41.8962, lon: -87.6290, h: 296, w: 46, style: 'box', color: '#4a5058', lit: 0.4 },
-    { id: 'marina', lat: 41.8881, lon: -87.6288, h: 179, w: 36, style: 'marina', color: '#8a8378' },
-    { id: 'wrigley', lat: 41.8897, lon: -87.6248, h: 130, w: 40, style: 'clock', color: '#e8e4dc' },
-    { id: 'tribune', lat: 41.8906, lon: -87.6233, h: 141, w: 34, style: 'gothic', color: '#4a4540' },
-    { id: 'nbc', lat: 41.8899, lon: -87.6210, h: 152, w: 40, style: 'gothic', color: '#5a5048', lit: 0.3 },
-    { id: 'lakepoint', lat: 41.8915, lon: -87.6128, h: 197, w: 44, style: 'box', color: '#3a4450', lit: 0.35 },
-    { id: 'lsd1000', lat: 41.9032, lon: -87.6243, h: 112, w: 50, style: 'box', color: '#5c5248', lit: 0.3 },
-    { id: 'lsd1350', lat: 41.9084, lon: -87.6262, h: 93, w: 60, style: 'box', color: '#4f4a44', lit: 0.25 },
-    { id: 'lsd1550', lat: 41.9112, lon: -87.6270, h: 115, w: 48, style: 'box', color: '#56514a', lit: 0.3 },
-    { id: 'lpw1960', lat: 41.9166, lon: -87.6349, h: 110, w: 46, style: 'box', color: '#4e4a44', lit: 0.3 },
-    { id: 'lakeview2400', lat: 41.9256, lon: -87.6392, h: 122, w: 44, style: 'box', color: '#4a4c50', lit: 0.3 },
-    { id: 'lsd2800', lat: 41.9330, lon: -87.6395, h: 135, w: 50, style: 'box', color: '#45474c', lit: 0.3 },
-    { id: 'belmont3150', lat: 41.9395, lon: -87.6398, h: 128, w: 48, style: 'box', color: '#4a4846', lit: 0.25 }
-  ];
-
-  // Anonymous mid-rises per district, seeded so they sit still between frames.
-  const SKY_FILL_DISTRICTS = [
-    { s: 41.8760, n: 41.8890, w: -87.6400, e: -87.6180, count: 26, hMin: 70, hMax: 190, color: '#2e333c' },
-    { s: 41.8890, n: 41.9000, w: -87.6330, e: -87.6150, count: 18, hMin: 55, hMax: 150, color: '#353a44' },
-    { s: 41.9000, n: 41.9125, w: -87.6320, e: -87.6240, count: 12, hMin: 45, hMax: 110, color: '#4a443c' },
-    { s: 41.9125, n: 41.9260, w: -87.6450, e: -87.6300, count: 8, hMin: 25, hMax: 55, color: '#3a4038' }
-  ];
-  let skyFillCache = null;
-  function skyFillBuildings() {
-    if (skyFillCache) return skyFillCache;
-    let seed = 1337;
-    const rnd = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    const out = [];
-    const real = (window.CHICAGO_BLOCKS && window.CHICAGO_BLOCKS.tall) || [];
-    for (const [lat, lon, h, w] of real) {
-      const tone = ['#353a44', '#4a443c', '#3f4650', '#524b42', '#2e333c'][(rnd() * 5) | 0];
-      out.push({ id: `tall${out.length}`, lat, lon, h, w, style: 'box', color: tone, lit: 0.14 + rnd() * 0.2, fill: true });
-    }
-    for (const dz of SKY_FILL_DISTRICTS) {
-      if (real.length && dz.s >= 41.8890 && dz.s < 41.9125) continue;
-      for (let i = 0; i < dz.count; i++) {
-        out.push({
-          id: `fill${out.length}`,
-          lat: dz.s + (dz.n - dz.s) * rnd(),
-          lon: dz.w + (dz.e - dz.w) * rnd(),
-          h: dz.hMin + (dz.hMax - dz.hMin) * rnd(),
-          w: 28 + rnd() * 26,
-          style: 'box',
-          color: shade(dz.color, Math.round((rnd() - 0.5) * 16)),
-          lit: rnd() < 0.6 ? 0.15 + rnd() * 0.25 : 0,
-          fill: true
-        });
-      }
-    }
-    skyFillCache = out;
-    return out;
-  }
-
   function normAngle(a) {
     while (a > Math.PI) a -= Math.PI * 2;
     while (a < -Math.PI) a += Math.PI * 2;
@@ -2466,232 +2392,6 @@
 
   // Horizontal field of view used to spread the skyline across the frame.
   const SKY_HFOV = 84 * Math.PI / 180;
-  const SKY_PX_PER_RAD = 1.15;
-
-  // Accepts '#rrggbb' or 'rgb(r,g,b)'.
-  function parseRgb(c) {
-    if (c[0] === '#') return hexToRgb(c);
-    const m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(c);
-    return m ? [+m[1], +m[2], +m[3]] : [80, 88, 100];
-  }
-
-  function mixHex(color, towardRgb, t) {
-    const [r, g, b] = parseRgb(color);
-    return `rgb(${Math.round(r + (towardRgb[0] - r) * t)},${Math.round(g + (towardRgb[1] - g) * t)},${Math.round(b + (towardRgb[2] - b) * t)})`;
-  }
-
-  function drawSkyTower(t, p, horizonY) {
-    const { x, w, h, alpha, haze } = p;
-    const bw = Math.max(1.6, w);
-    const bh = h;
-    const bx = x - bw / 2;
-    const by = horizonY - bh;
-    // Night haze pulls far towers toward the dusk blue, never toward white.
-    const base = mixHex(t.color, [50, 52, 62], 0.25 + haze * 0.7);
-    const darker = mixHex(shade(t.color, -18), [42, 45, 55], 0.25 + haze * 0.7);
-    const lighter = mixHex(t.color, [96, 100, 112], 0.1 + haze * 0.25);
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = base;
-    switch (t.style) {
-      case 'willis': {
-        // Bundled tubes: three setbacks, two antennas.
-        const tiers = [[1, 0.5], [0.72, 0.78], [0.42, 1]];
-        for (const [tw, th] of tiers) {
-          const ww = bw * tw;
-          ctx.fillRect(x - ww / 2, horizonY - bh * th, ww, bh * th);
-        }
-        ctx.fillStyle = darker;
-        ctx.fillRect(x - bw * 0.21, horizonY - bh, bw * 0.06, bh);
-        if (t.antenna) {
-          const ah = bh * (t.antenna / t.h);
-          ctx.fillStyle = '#9aa2ad';
-          ctx.fillRect(x - bw * 0.12, by - ah, Math.max(1, bw * 0.035), ah);
-          ctx.fillRect(x + bw * 0.1, by - ah * 0.92, Math.max(1, bw * 0.035), ah * 0.92);
-        }
-        break;
-      }
-      case 'hancock': {
-        // Tapered trunk, X-braces, two antennas.
-        ctx.beginPath();
-        ctx.moveTo(bx, horizonY);
-        ctx.lineTo(bx + bw, horizonY);
-        ctx.lineTo(x + bw * 0.3, by);
-        ctx.lineTo(x - bw * 0.3, by);
-        ctx.closePath();
-        ctx.fill();
-        if (bw > 7) {
-          ctx.strokeStyle = 'rgba(120,130,142,0.5)';
-          ctx.lineWidth = Math.max(0.6, bw * 0.03);
-          const tiers = 5;
-          for (let i = 0; i < tiers; i++) {
-            const y0 = horizonY - (bh * i) / tiers;
-            const y1 = horizonY - (bh * (i + 1)) / tiers;
-            const hw0 = bw * (0.5 - 0.2 * (i / tiers));
-            const hw1 = bw * (0.5 - 0.2 * ((i + 1) / tiers));
-            ctx.beginPath();
-            ctx.moveTo(x - hw0, y0); ctx.lineTo(x + hw1, y1);
-            ctx.moveTo(x + hw0, y0); ctx.lineTo(x - hw1, y1);
-            ctx.stroke();
-          }
-        }
-        if (t.antenna) {
-          const ah = bh * (t.antenna / t.h);
-          ctx.fillStyle = '#9aa2ad';
-          ctx.fillRect(x - bw * 0.16, by - ah, Math.max(1, bw * 0.04), ah);
-          ctx.fillRect(x + bw * 0.12, by - ah, Math.max(1, bw * 0.04), ah);
-          const blink = Math.floor(performance.now() / 700) % 2 === 0;
-          if (blink) {
-            ctx.fillStyle = 'rgba(255,70,60,0.9)';
-            ctx.fillRect(x - bw * 0.16 - 0.5, by - ah - 1.5, Math.max(1.5, bw * 0.06), 1.5);
-          }
-        }
-        break;
-      }
-      case 'spire': {
-        ctx.fillRect(bx, by, bw, bh);
-        const sh = bh * ((t.spire || 30) / t.h);
-        ctx.fillStyle = mixHex('#aab2bc', [92, 104, 124], haze * 0.7);
-        ctx.fillRect(x - Math.max(0.6, bw * 0.03), by - sh, Math.max(1.2, bw * 0.06), sh);
-        break;
-      }
-      case 'spires': {
-        ctx.fillRect(bx, by, bw, bh);
-        const sh = bh * 0.12;
-        ctx.fillStyle = darker;
-        ctx.fillRect(x - bw * 0.3, by - sh, Math.max(1, bw * 0.06), sh);
-        ctx.fillRect(x + bw * 0.24, by - sh, Math.max(1, bw * 0.06), sh);
-        break;
-      }
-      case 'stregis': {
-        // Three undulating stems.
-        const stems = [[-0.33, 0.86], [0, 1], [0.33, 0.78]];
-        for (const [ox, th] of stems) {
-          ctx.fillStyle = ox === 0 ? base : darker;
-          ctx.fillRect(x + ox * bw - bw * 0.17, horizonY - bh * th, bw * 0.34, bh * th);
-        }
-        break;
-      }
-      case 'crown': {
-        ctx.fillRect(bx, by + bh * 0.08, bw, bh * 0.92);
-        ctx.beginPath();
-        ctx.moveTo(bx, by + bh * 0.08);
-        ctx.lineTo(x - bw * 0.18, by);
-        ctx.lineTo(x + bw * 0.18, by);
-        ctx.lineTo(bx + bw, by + bh * 0.08);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      }
-      case 'flare': {
-        ctx.beginPath();
-        ctx.moveTo(bx - bw * 0.18, horizonY);
-        ctx.lineTo(bx + bw * 1.18, horizonY);
-        ctx.lineTo(bx + bw, by);
-        ctx.lineTo(bx, by);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      }
-      case 'diamond': {
-        ctx.beginPath();
-        ctx.moveTo(bx, horizonY);
-        ctx.lineTo(bx + bw, horizonY);
-        ctx.lineTo(bx + bw, by + bh * 0.22);
-        ctx.lineTo(bx, by);
-        ctx.closePath();
-        ctx.fill();
-        break;
-      }
-      case 'lanterns': {
-        ctx.fillRect(bx, by, bw, bh);
-        ctx.fillStyle = 'rgba(255,214,150,0.7)';
-        for (let i = 0; i < 4; i++) {
-          const lx = bx + bw * (0.14 + i * 0.24);
-          ctx.fillRect(lx, by - bh * 0.03, Math.max(1, bw * 0.07), bh * 0.03);
-        }
-        break;
-      }
-      case 'steps': {
-        const tiers = [[1, 0.6], [0.7, 0.82], [0.42, 1]];
-        for (const [tw, th] of tiers) {
-          ctx.fillRect(x - bw * tw * 0.5, horizonY - bh * th, bw * tw, bh * th);
-        }
-        break;
-      }
-      case 'beacon': {
-        ctx.beginPath();
-        ctx.moveTo(bx, horizonY);
-        ctx.lineTo(bx + bw, horizonY);
-        ctx.lineTo(x + bw * 0.28, by);
-        ctx.lineTo(x - bw * 0.28, by);
-        ctx.closePath();
-        ctx.fill();
-        const sweep = (performance.now() / 1800) % 1;
-        if (sweep < 0.12 && bh > 10) {
-          ctx.fillStyle = 'rgba(255,245,200,0.75)';
-          ctx.beginPath();
-          ctx.arc(x, by - 1.5, Math.max(1, bw * 0.08), 0, Math.PI * 2);
-          ctx.fill();
-        }
-        break;
-      }
-      case 'marina': {
-        const tw = bw * 0.44;
-        for (const ox of [-0.28, 0.28]) {
-          ctx.fillStyle = base;
-          ctx.fillRect(x + ox * bw - tw / 2, by, tw, bh);
-          if (bh > 14) {
-            ctx.fillStyle = 'rgba(20,22,26,0.4)';
-            const n = Math.min(14, Math.floor(bh / 4));
-            for (let i = 1; i < n; i++) ctx.fillRect(x + ox * bw - tw / 2, by + (bh * i) / n, tw, 0.8);
-          }
-        }
-        break;
-      }
-      case 'clock': {
-        ctx.fillRect(bx, by + bh * 0.1, bw, bh * 0.9);
-        ctx.fillRect(x - bw * 0.22, by, bw * 0.44, bh * 0.12);
-        if (bw > 6) {
-          ctx.fillStyle = '#2a3038';
-          ctx.beginPath();
-          ctx.arc(x, by + bh * 0.07, bw * 0.1, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        break;
-      }
-      case 'gothic': {
-        ctx.fillRect(bx, by + bh * 0.12, bw, bh * 0.88);
-        ctx.fillStyle = lighter;
-        ctx.beginPath();
-        ctx.moveTo(bx, by + bh * 0.14);
-        ctx.lineTo(x, by);
-        ctx.lineTo(bx + bw, by + bh * 0.14);
-        ctx.closePath();
-        ctx.fill();
-        for (let i = 0; i < 3; i++) {
-          ctx.fillRect(bx + bw * (0.15 + i * 0.33), by + bh * 0.04, Math.max(0.8, bw * 0.06), bh * 0.1);
-        }
-        break;
-      }
-      default:
-        ctx.fillRect(bx, by, bw, bh);
-    }
-
-    if (t.lit && bw >= 5 && bh >= 12 && haze < 0.85 && !(t.fill && liteFx)) {
-      ctx.fillStyle = `rgba(214,186,118,${(0.18 + t.lit * 0.35) * (1 - haze * 0.6)})`;
-      const cols = Math.max(1, Math.floor(bw / 5));
-      const rows = Math.max(2, Math.floor(bh / 7));
-      const seed = Math.floor(t.lat * 10000 + t.lon * 1000);
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          if ((r * 7 + c * 3 + seed) % 5 < 2) continue;
-          ctx.fillRect(bx + 1.5 + c * ((bw - 3) / cols), by + 2 + r * ((bh - 4) / rows), 1.4, 2);
-        }
-      }
-    }
-    ctx.restore();
-  }
 
   function drawGpsSkyline(d, map) {
     const route = d.route;
@@ -2709,72 +2409,62 @@
     }
     const heading = d.skyHeading;
 
-    const horizonY = H * 0.42 - (d.hills || 0) * 0.08;
+    const horizonY = H * 0.46 - (d.hills || 0) * 0.08; // where the road's own horizon is
     const sway = -d.curve * 36 - (d.camX || 0) * 3.5;
     // Past about 2:1 a wider window shows more skyline instead of wider towers.
     const focal = (Math.min(W, 1040) / 2) / Math.tan(SKY_HFOV / 2);
-    // Miles away, so it is repainted a few times a second and slides in between
-    const L = skyLayer;
-    const turn = normAngle(L.heading - heading) * focal;
+    // Miles away, so it is repainted a few times a second and slides in between.
+    // A new one is painted a little each frame on the back sheet, then swapped in.
     const size = `${W}|${renderK}|${liteFx}`;
-    if (L.of !== d || L.size !== size || now - L.at > quality.skyMs || Math.abs(turn) > 1.2
-      || Math.abs(sway - L.sway) > 40 || Math.abs(d.z - L.z) > 60) {
-      Object.assign(L, { of: d, size, at: now, heading, sway, horizonY, z: d.z });
-      paintLayer(L, -48, 0, W + 96, H * 0.5, () => paintGpsSkyline(d, map, here, heading, horizonY, sway, focal));
-      putLayer(L, 0, 0, L.top);
-    } else putLayer(L, turn + sway - L.sway, horizonY - L.horizonY, L.top);
+    const L = skyFront, slid = (l) => normAngle(l.heading - heading) * focal;
+    const fresh = L.of === d && L.size === size && Math.abs(d.z - L.z) < 700;
+    let B = skyBack;
+    if (B.job && (B.of !== d || B.size !== size || Math.abs(slid(B)) > 40)) B.job = null;
+    if (!B.job && (!fresh || now - L.at > quality.skyMs && (now - L.at > 900 || Math.abs(slid(L)) > 0.6 || Math.abs(d.z - L.z) > 12) || Math.abs(slid(L)) > 24 || Math.abs(sway - L.sway) > 40)) {
+      Object.assign(B, { of: d, size, at: now, heading, sway, horizonY, z: d.z });
+      paintLayer(B, -48, 0, W + 96, H * 0.53, () => { B.job = beginSkyline(d, map, here, heading, horizonY, sway, focal); });
+      B.top = B.job.top;
+    }
+    if (B.job) {
+      // Round a corner the view swings too fast to wait
+      const hurry = !fresh || Math.abs(slid(L)) > 24;
+      const board = ctx;
+      ctx = B.g;
+      try { if (window.Skyline.step(ctx, B.job, hurry ? Infinity : liteFx ? 1.2 : 2)) B.job = null; } finally { ctx = board; }
+      if (!B.job) { skyFront = B; skyBack = L; }
+    }
+    const F = skyFront;
+    putLayer(F, slid(F) + sway - F.sway, horizonY - F.horizonY, F.top);
   }
 
-  const skyLayer = { of: null, size: '', at: 0, heading: 0, sway: 0, horizonY: 0, z: 0 };
-  function paintGpsSkyline(d, map, here, heading, horizonY, sway, focal) {
-    const pxPerRad = H * SKY_PX_PER_RAD;
-    const maxRel = Math.min(1.45, Math.atan(W / 2 / focal) + 0.35);
-
-    // Lake Michigan: east of the shore. Paint it where east actually is.
-    const env = routeEnvAt(d, d.z);
-    const lakeOpen = env.onLakefront || (Math.abs(normAngle(Math.PI / 2 - heading)) < 0.6 && env.e > -0.5);
-    if (lakeOpen) {
-      const r0 = normAngle((35 * Math.PI) / 180 - heading);
-      const r1 = normAngle((150 * Math.PI) / 180 - heading);
-      if (r0 < r1 && r1 > -maxRel && r0 < maxRel) {
-        const x0 = W / 2 + Math.tan(Math.max(-maxRel, r0)) * focal + sway;
-        const x1 = W / 2 + Math.tan(Math.min(maxRel, r1)) * focal + sway;
-        const lakeGrad = ctx.createLinearGradient(x0, horizonY - 100, x1, horizonY + 20);
-        lakeGrad.addColorStop(0, 'rgba(20,34,52,0.1)');
-        lakeGrad.addColorStop(0.5, 'rgba(16,28,46,0.3)');
-        lakeGrad.addColorStop(1, 'rgba(12,22,40,0.4)');
-        ctx.fillStyle = lakeGrad;
-        ctx.fillRect(x0, horizonY - 110, x1 - x0, 140);
-      }
+  const skySheet = () => ({ of: null, size: '', at: 0, heading: 0, sway: 0, horizonY: 0, z: 0, top: 0, job: null });
+  let skyFront = skySheet(), skyBack = skySheet();
+  let skyCity = null;
+  function beginSkyline(d, map, here, heading, horizonY, sway, focal) {
+    if (!skyCity) skyCity = window.Skyline.create(window.CHICAGO_SKYLINE, map.route.map((r) => r.pts));
+    const len = d.route.length, real = !!realBlocks();
+    // The street and its landmarks draw some of these towers up close. Each one
+    // hands over as it nears, so the same tower never stands twice.
+    const near = {};
+    for (const lm of d.landmarks || []) {
+      const s = routeSignedDist(d.z, lm.z, len);
+      if (s > -120 && s < 2400) near[lm.kind] = Math.max(near[lm.kind] || 0, Math.min(1, (2400 - s) / 620));
     }
-
-    const towers = SKY_TOWERS.concat(skyFillBuildings());
-    const list = [];
-    for (const t of towers) {
-      const de = (t.lon - here[1]) * map.mLon;
-      const dn = (t.lat - here[0]) * map.mLat;
-      const dist = Math.hypot(de, dn);
-      if (dist < 120 || dist > 9000) continue;
-      const rel = normAngle(Math.atan2(de, dn) - heading);
-      if (Math.abs(rel) > maxRel) continue;
-      // Close towers are drawn as 3D landmarks beside the road; fade these out.
-      const nearFade = Math.max(0, Math.min(1, (dist - 260) / 260));
-      if (nearFade <= 0) continue;
-      const haze = Math.max(0, Math.min(1, (dist - 600) / 6500));
-      const x = W / 2 + Math.tan(rel) * focal + sway;
-      const h = Math.min(H * 0.52, pxPerRad * Math.atan(t.h / dist));
-      const w = Math.max(1.6, (focal * t.w) / dist);
-      list.push({ t, p: { x, w, h, dist, haze, alpha: nearFade * (1 - haze * 0.45) * (t.fill ? 0.9 : 1) } });
-    }
-    list.sort((a, b) => b.p.dist - a.p.dist);
-    // Highest thing painted, antennas and spires included
-    skyLayer.top = Math.max(0, list.reduce((y, { t, p }) => Math.min(y, horizonY - p.h * (1.15 + ((t.antenna || 0) + (t.spire || 30)) / t.h)), horizonY - 112));
-    for (const it of list) drawSkyTower(it.t, it.p, horizonY);
+    const hide = (t) => {
+      if (t.hero) return near[t.hero] || 0;
+      if (t.z == null || !real) return 0;
+      const s = routeSignedDist(d.z, t.z, len);
+      return s < -260 ? 0 : Math.max(0, Math.min(1, (quality.see * 1.05 - s) / 260));
+    };
+    return window.Skyline.begin(ctx, skyCity, {
+      W, H, y: horizonY, sway, focal, heading, here, mLat: map.mLat, mLon: map.mLon,
+      px: canvas.height / H, lite: liteFx, time: reduceMotion ? 0 : performance.now() / 1000, hide
+    });
   }
 
   function drawLocationSkyline(d) {
     const gpsMap = window.GOLD_COAST_MAP;
-    if (gpsMap && gpsMap.route && gpsMap.route.length && d.route) {
+    if (gpsMap && gpsMap.route && gpsMap.route.length && d.route && window.Skyline && window.CHICAGO_SKYLINE) {
       drawGpsSkyline(d, gpsMap);
       return;
     }
@@ -3231,10 +2921,10 @@
   const TIERS = [
     { dots: 3, mp: 6.5, fine: 3, phone: 2, phoneMs: 0, see: 1500, rough: 1, skyMs: 50, shine: true },
     { dots: 3, mp: 4.6, fine: 2, phone: 1.5, phoneMs: 30, see: 1500, rough: 1.5, skyMs: 90, shine: true },
-    { dots: 1.5, mp: 3, fine: 2, phone: 1.25, phoneMs: 40, see: 1400, rough: 1.6, skyMs: 110, shine: true },
-    { dots: 1, mp: 2.1, fine: 1.5, phone: 1, phoneMs: 45, see: 1250, rough: 1.8, skyMs: 120, shine: true, lite: true },
-    { dots: 0.85, mp: 0.42, fine: 0.8, phone: 0.8, phoneMs: 60, see: 1050, rough: 2, skyMs: 160, shine: false, lite: true },
-    { dots: 0.7, mp: 0.24, fine: 0.6, phone: 0.7, phoneMs: 90, see: 900, rough: 2.4, skyMs: 200, shine: false, lite: true }
+    { dots: 1.5, mp: 3, fine: 2, phone: 1.25, phoneMs: 40, see: 1400, rough: 1.6, skyMs: 130, shine: true },
+    { dots: 1, mp: 2.1, fine: 1.5, phone: 1, phoneMs: 45, see: 1250, rough: 1.8, skyMs: 170, shine: true, lite: true },
+    { dots: 0.85, mp: 0.42, fine: 0.8, phone: 0.8, phoneMs: 60, see: 1050, rough: 2, skyMs: 210, shine: false, lite: true },
+    { dots: 0.7, mp: 0.24, fine: 0.6, phone: 0.7, phoneMs: 90, see: 900, rough: 2.4, skyMs: 260, shine: false, lite: true }
   ];
   let tier = 0;
   let quality = TIERS[0];
@@ -13333,23 +13023,25 @@
     const heroT = heroRaw * heroRaw * (3 - 2 * heroRaw);
     // Stretch only as far as needed to lift the crown toward the sky line
     // under the HUD, so the signature silhouette always stays in frame.
-    const crownReal = projectWorld(xWorld, roofH, lm.z, d);
+    // The street's own buildings stand at 16 units a storey, so the towers behind
+    // them are drawn to match and still rise above their neighbours.
+    const grow = isTall && realBlocks() ? 1.5 : 1;
+    const crownReal = projectWorld(xWorld, roofH * grow, lm.z, d);
     // Taller icons reach higher so the exaggerated skyline keeps its hierarchy
     const skyTarget = H * (0.2 + 0.15 * (1 - Math.min(1, roofH / 520)));
-    let heroH = 1;
+    let heroH = grow;
     if (heroT > 0 && crownReal.y > skyTarget) {
       const wantY = crownReal.y + (skyTarget - crownReal.y) * heroT;
       const wantH = (d.camY || 46) + (H * 0.46 - wantY) / ground.scale;
-      heroH = Math.max(1, Math.min(isTall ? 1.75 : isLow ? 1.15 : 1.45, wantH / roofH));
+      heroH = Math.max(grow, Math.min(isTall ? 1.75 : isLow ? 1.15 : 1.45, wantH / roofH));
     }
-    const heroW = 1 + (heroH - 1) * 0.4;
+    // They stand blocks back, so they stop growing before the roof, or the
+    // Hancock's masts, would run off the top of the screen.
+    if (isTall) heroH = Math.min(heroH, ((d.camY || 46) + H * 0.35 / ground.scale) / (roofH * (lm.kind === 'hancock' ? 1.42 : 1)));
+    const heroW = 1 + Math.max(0, heroH - 1) * 0.4;
 
     ctx.save();
     ctx.globalAlpha = fade;
-    const topClip = H * ((ground.relZ < 160 ? 0.29 : 0.24) - 0.1 * heroT);
-    ctx.beginPath();
-    ctx.rect(-40, topClip, W + 80, H - topClip + 40);
-    ctx.clip();
     const s = ground.scale * heroW;
     const gx = ground.x;
     const gy = ground.y;
@@ -16915,11 +16607,11 @@
     // Location-aware Chicago skyline (LSD, Mag Mile, Clark, etc.)
     drawLocationSkyline(d);
     // Ground haze band swallowing the skyline bases
-    const hazeBand = ctx.createLinearGradient(0, H * 0.3, 0, H * 0.46);
-    hazeBand.addColorStop(0, 'rgba(64,60,63,0)');
-    hazeBand.addColorStop(1, 'rgba(64,60,63,0.72)');
+    const hazeBand = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.46);
+    hazeBand.addColorStop(0, 'rgba(58,54,57,0)');
+    hazeBand.addColorStop(1, 'rgba(58,54,57,0.5)');
     ctx.fillStyle = hazeBand;
-    ctx.fillRect(-30, H * 0.3, W + 60, H * 0.17);
+    ctx.fillRect(-30, H * 0.34, W + 60, H * 0.13);
 
     // Anchored to the camera, never snapped to a Z grid (that caused visible jumps)
     drawRoadway(d, d.z - (d.camBack || 110) + 6, 14, 78);
@@ -16941,7 +16633,8 @@
     const facadeDepth = (f) => routeSignedDist(d.z, f.z, pathLen) + (f.lm ? (f.setback || 0) * 1.9 : 0);
     const facades = [
       ...d.buildings,
-      ...(d.landmarks || []).map((lm) => ({ ...lm, lm: true }))
+      // The Drake and One Mag Mile stand on this street as buildings of their own
+      ...(d.landmarks || []).filter((lm) => !city || (lm.kind !== 'drake' && lm.kind !== 'onemag')).map((lm) => ({ ...lm, lm: true }))
     ];
     if (city) {
       // A long wall counts from its near end, and stays until its far end passes

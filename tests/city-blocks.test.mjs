@@ -8,6 +8,7 @@ const box = createContext({ window: {} });
 runInContext(read('assets/gold-coast-map.js'), box);
 const oldRoute = box.window.GOLD_COAST_MAP.route;
 runInContext(read('assets/chicago-blocks.js'), box);
+runInContext(read('facades.js'), box);
 runInContext(read('city-blocks.js'), box);
 const data = box.window.CHICAGO_BLOCKS;
 const city = box.window.CityBlocks.create(data);
@@ -74,4 +75,59 @@ test('the map names the street you are on', () => {
 test('OpenStreetMap is credited', () => {
   assert.match(data.credit, /OpenStreetMap/);
   assert.match(read('city-blocks.js'), /© OpenStreetMap/);
+});
+
+test('every building has a way to be drawn, and heights that were wrong stay fixed', () => {
+  const { LOOKS, heightOf } = box.window.Facades;
+  for (const l of city.lots) {
+    assert.ok(LOOKS[l.look], `${l.name}: ${l.look}`);
+    assert.equal(l.h, heightOf(l.floors));
+    if (l.tower) assert.ok(LOOKS[l.tower.look] && l.tower.h > l.h && l.tower.z0 > l.z0 && l.tower.z1 < l.z1, l.name);
+  }
+  const floors = (name) => city.lots.find((l) => l.name === name).floors;
+  assert.equal(floors('The Drake Hotel'), 13);
+  assert.equal(floors('Drake Tower'), 30);
+  assert.equal(floors('Bush Temple of Music'), 5);
+  assert.ok(floors('355 East Ohio Street') > 50);
+});
+
+test('the City of Chicago notice is on the site', () => {
+  assert.match(read('privacy.html'), /data that has been modified for use from its original source, www\.cityofchicago\.org/);
+});
+
+test('the skyline has the real towers in the right places', () => {
+  runInContext(read('assets/chicago-skyline.js'), box);
+  const sky = box.window.CHICAGO_SKYLINE;
+  const tower = (name) => sky.towers.find((t) => t.name === name);
+  assert.ok(sky.towers.length > 900);
+  assert.equal(tower('Willis Tower').h, 442);
+  assert.ok(tower('Willis Tower').boxes.length > 6, 'Willis steps back');
+  assert.equal(tower('875 N Michigan').h, 344);
+  // Downtown lies south of the drive, and nothing stands in the lake
+  assert.ok(tower('Aon Center').at[0] < 41.888);
+  for (const t of sky.towers) assert.ok(t.at[1] < -87.605 && t.h >= 30 && t.h <= 443 && t.boxes.length, JSON.stringify(t.at));
+  assert.equal(new Set(sky.blocks.rows.map((r) => r.length)).size, 1);
+  assert.match(read('assets/chicago-skyline.js').slice(0, 400), /OpenStreetMap contributors[\s\S]*City of Chicago/);
+});
+
+test('the skyline paints in all four directions without covering the title bar', () => {
+  const calls = { n: 0, top: Infinity };
+  const pen = new Proxy({}, {
+    get: (o, k) => (k in o ? o[k] : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : (...a) => {
+      calls.n++;
+      if (k === 'fillRect') { assert.ok(a.every(Number.isFinite), `fillRect ${a}`); if (calls.on) calls.top = Math.min(calls.top, a[1]); }
+    }),
+    set: (o, k, v) => { o[k] = v; return true; }
+  });
+  box.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+  box.performance = performance;
+  runInContext(read('skyline.js'), box);
+  const city2 = box.window.Skyline.create(box.window.CHICAGO_SKYLINE, data.route.map((r) => r.pts));
+  calls.on = true;
+  for (const heading of [0, 1.57, 3.14, -1.57]) {
+    calls.n = 0; calls.top = Infinity;
+    box.window.Skyline.paint(pen, city2, { W: 1280, H: 800, y: 368, sway: 0, focal: 577, heading, here: [41.8985, -87.6312], mLat: 110540, mLon: 82850, px: 1, time: 1, hide: () => 0 });
+    assert.ok(calls.n > 100, `something to see at ${heading}`);
+    assert.ok(calls.top > 60, `nothing above ${calls.top}`);
+  }
 });

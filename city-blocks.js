@@ -7,34 +7,19 @@
 (function (root) {
   'use strict';
 
-  const GROUND = 30;   // height of the street floor
-  const FLOOR = 11;    // every floor above it
-  const BAY = 14;      // width of one window bay
+  const Fronts = root.Facades;
+  const GROUND = Fronts.GROUND;
   const FACE = 1.78;   // lot line
-  const PX = { floor: 14, bay: 14, ground: 38 };
   const SEE = 1500;
   const KEEP = 130;    // pictures held at once
   const HAZE = '64,60,63';
-
-  // wall, trim, glass, window style
-  const LOOKS = {
-    brick: ['#543229', '#7a6552', '#161a22', 'hole'],
-    tan: ['#665540', '#85745b', '#171b22', 'hole'],
-    limestone: ['#747066', '#928d80', '#181c24', 'hole'],
-    granite: ['#6b5148', '#8a7064', '#15181f', 'arch'],
-    concrete: ['#5d5b57', '#777469', '#1a2029', 'band'],
-    glass: ['#26343f', '#3f5260', '#1a2731', 'curtain'],
-    darkglass: ['#1d2329', '#353d44', '#141b22', 'curtain'],
-    steel: ['#131417', '#2c2e33', '#18202a', 'curtain'],
-    bronze: ['#54392b', '#6e4d3a', '#1d1a1a', 'curtain'],
-    parking: ['#55534f', '#6d6a64', '#0d0e11', 'deck'],
-    vacant: ['#4a4238', '#5f5547', '#4b3d2c', 'board']
-  };
   const SIGNS = {
     bar: ['#1d2a22', '#ead9a8'], food: ['#3a1f1b', '#f0e2c6'], hotel: ['#20232c', '#e8e2d2'],
     shop: ['#24282d', '#e6e3dc'], car: ['#1b1d21', '#dfe3e6'], church: ['#4d4a42', '#efe9da']
   };
   const AWNINGS = { bar: '#27402f', food: '#5d2a24', shop: '#2c3946' };
+
+  const clock = () => (root.performance ? root.performance.now() : 0);
 
   function seeded(n) {
     let s = (n * 2654435761) >>> 0 || 1;
@@ -43,8 +28,14 @@
 
   function create(data) {
     const lots = data.lots.map((r, i) => {
-      const [z0, z1, side, floors, set, depth, look, roof, home, name] = r;
-      return { block: true, id: i, z: z0, z0, z1, side, floors, set, depth, look, roof, home, name, h: GROUND + Math.max(0, floors - 1) * FLOOR, shops: [] };
+      const [z0, z1, side, floors, set, depth, look, roof, home, name, tower] = r;
+      const lot = { block: true, id: i, z: z0, z0, z1, side, floors, set, depth, look, roof, home, name, h: Fronts.heightOf(floors), shops: [] };
+      if (tower) {
+        // A narrower tower rising out of the middle of the building
+        const mid = (z0 + z1) / 2, half = (z1 - z0) * tower[1] / 2;
+        lot.tower = { ...lot, id: data.lots.length + i, z: mid - half, z0: mid - half, z1: mid + half, floors: tower[0], h: Fronts.heightOf(tower[0]), set: set + 0.12, depth: depth * 0.5, roof: tower[2] || '', home: 0, shops: [], endFrom: Fronts.heightOf(floors) };
+      }
+      return lot;
     });
     const shops = data.shops.map(([z, side, half, name, kind, addr]) => ({ z, side, half, name, kind, addr }));
     for (const s of shops) {
@@ -79,130 +70,45 @@
       return pic;
     }
     // A few new pictures a frame; until its turn comes a wall is one flat colour
-    if (v.made >= 3 && city.started > 3) return { fill: (LOOKS[l.look] || LOOKS.tan)[0] };
+    if (v.made >= 3 && city.started > 3) return { fill: Fronts.wallOf(l) };
     v.made = (v.made || 0) + 1;
+    const began = clock();
     const wide = end ? l.depth * 100 : l.z1 - l.z0;
-    const bays = Math.max(2, Math.min(end ? 9 : 26, Math.round(wide / BAY)));
-    const w = bays * PX.bay, h = PX.ground + (l.floors - 1) * PX.floor;
+    const w = Math.max(12, Math.min(end ? 150 : 440, wide)), h = l.h;
     const c = root.document.createElement('canvas');
-    const fine = Math.min(v.fine, Math.max(0.6, Math.sqrt(1.1e6 / (w * h))));
+    const fine = Math.min(v.fine * (v.fine >= 2 && w * h < 14000 ? 1.5 : 1), Math.max(0.6, Math.sqrt(1.2e6 / (w * h))));
     c.width = Math.ceil(w * fine);
     c.height = Math.ceil(h * fine);
     const g = c.getContext('2d');
     g.scale(c.width / w, c.height / h);
-    const [wall, trim, glass, style] = LOOKS[l.look] || LOOKS.tan;
     const rnd = seeded(l.id * 2 + 11 + (end ? 1 : 0));
-    g.fillStyle = wall;
-    g.fillRect(0, 0, w, h);
-    // Weathering: slightly different courses, darker toward the roof
-    for (let y = 0; y < h; y += 7) {
-      g.fillStyle = `rgba(0,0,0,${(rnd() * 0.07).toFixed(3)})`;
-      g.fillRect(0, y, w, 7);
-    }
     // Anything that glows is kept back and painted after the night goes on
-    const glows = [];
+    let glows = [];
     const glow = (colour, x, y, wide, high, a = 1, bar = false) => glows.push([colour, x, y, wide, high, a, bar]);
-    const lit = l.look === 'vacant' ? 0 : l.home ? 0.27 : 0.15;
-    const warm = ['#c99a58', '#b98a52', '#d6b27a', '#8f7a5c', '#a7a08c'];
-    for (let f = 1; f < l.floors; f++) {
-      const y = h - PX.ground - f * PX.floor;
-      if (style === 'band') {
-        g.fillStyle = trim;
-        g.fillRect(0, y + PX.floor - 3, w, 3);
-      } else if (style === 'curtain') {
-        g.fillStyle = trim;
-        g.fillRect(0, y + PX.floor - 1.5, w, 1.5);
-      } else if (style === 'deck') {
-        g.fillStyle = glass;
-        g.fillRect(0, y + 2, w, PX.floor - 7);
-        g.fillStyle = 'rgba(214,190,140,0.16)';
-        g.fillRect(0, y + 2, w, 2);
-        continue;
-      }
-      for (let b = 0; b < bays; b++) {
-        const x = b * PX.bay, on = rnd() < lit;
-        const inset = style === 'curtain' ? 1 : style === 'band' ? 1.5 : 3.5;
-        const ww = PX.bay - inset * 2, wy = y + (style === 'curtain' ? 1 : 2), wh = style === 'curtain' ? PX.floor - 3 : style === 'band' ? PX.floor - 6 : PX.floor - 5;
-        const shine = on ? [warm[(rnd() * warm.length) | 0], 0.6 + rnd() * 0.4] : null;
-        if (on && style !== 'arch') glow(shine[0], x + inset, wy, ww, wh, shine[1], style === 'hole' || style === 'board');
-        g.fillStyle = on && style === 'arch' ? shine[0] : glass;
-        if (style === 'arch') {
-          g.beginPath();
-          g.arc(x + PX.bay / 2, wy + ww / 2, ww / 2, Math.PI, 0);
-          g.lineTo(x + inset + ww, wy + wh + 1);
-          g.lineTo(x + inset, wy + wh + 1);
-          g.fill();
-        } else g.fillRect(x + inset, wy, ww, wh);
-        g.globalAlpha = 1;
-        if (!on) {
-          g.fillStyle = 'rgba(150,170,195,0.10)';
-          g.fillRect(x + inset, wy, ww, 2);
-        }
-        if (style === 'hole' || style === 'board') {
-          g.fillStyle = trim;
-          g.fillRect(x + inset - 1, wy + wh, ww + 2, 1.2);
-          g.fillStyle = 'rgba(0,0,0,0.35)';
-          g.fillRect(x + PX.bay / 2 - 0.5, wy, 1, wh);
-        }
-      }
-    }
-    // Street floor
-    const gy = h - PX.ground;
-    g.fillStyle = trim;
-    g.fillRect(0, gy, w, 3);
-    if (end) {
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.fillRect(0, gy + 3, w, PX.ground);
-    } else if (l.look === 'vacant') {
-      for (let b = 0; b < bays; b++) {
-        g.fillStyle = b % 2 ? '#5a4a34' : '#54452f';
-        g.fillRect(b * PX.bay + 1.5, gy + 9, PX.bay - 3, PX.ground - 13);
-      }
-    } else if (l.look === 'parking') {
-      g.fillStyle = '#0c0d10';
-      g.fillRect(3, gy + 10, w - 6, PX.ground - 10);
-      g.fillStyle = 'rgba(214,190,140,0.2)';
-      g.fillRect(3, gy + 10, w - 6, 3);
-    } else {
-      const small = l.home && l.floors < 7;
-      g.fillStyle = 'rgba(0,0,0,0.28)';
-      g.fillRect(0, gy + 3, w, PX.ground);
-      const door = (bays / 2) | 0;
-      for (let b = 0; b < bays; b++) {
-        const x = b * PX.bay;
-        const open = small ? rnd() < 0.3 : b === door || (!l.home && rnd() < 0.5);
-        g.fillStyle = '#1b2027';
-        const pane = small ? [x + 4, gy + 11, PX.bay - 8, 13] : [x + 1.5, gy + 11, PX.bay - 3, PX.ground - 14];
-        g.fillRect(...pane);
-        if (open && b !== door) glow('#b38c58', ...pane, 0.85);
-        if (b === door) {
-          g.fillStyle = small ? '#2a1a14' : '#c39e68';
-          g.fillRect(x + 4, gy + 14, PX.bay - 8, PX.ground - 14);
-          if (!small) glow('#d8b27a', x + 4, gy + 14, PX.bay - 8, PX.ground - 14);
-        }
-      }
+    Fronts.paint({
+      g, w, h, rnd, glow, fine,
+      dropGlowsBelow: (y) => { glows = glows.filter((r) => r[2] + r[4] < y); },
+      dropGlowsIn: (x, y, ww, hh) => { glows = glows.filter((r) => r[1] + r[3] < x || r[1] > x + ww || r[2] + r[4] < y || r[2] > y + hh); }
+    }, l, end);
+    const gy = h - GROUND;
+    if (!end) {
       for (const s of l.shops) {
         const mid = (s.z - l.z0) / (l.z1 - l.z0) * w, hw = s.half / (l.z1 - l.z0) * w;
+        // Nothing upstairs may shine through the shop front
+        glows = glows.filter((r) => r[2] < gy || r[1] + r[3] < mid - hw || r[1] > mid + hw);
         g.fillStyle = '#121418';
-        g.fillRect(mid - hw, gy + 3, hw * 2, PX.ground - 3);
+        g.fillRect(mid - hw, gy + 3, hw * 2, GROUND - 3);
         const n = Math.max(2, Math.round(hw / 6));
         for (let i = 0; i < n; i++) {
-          glow(i === (n >> 1) ? '#8e7048' : ['#d2a566', '#deb478', '#c09764'][i % 3], mid - hw + 1.5 + i * (hw * 2 - 3) / n, gy + 16, (hw * 2 - 3) / n - 1.2, PX.ground - 19);
+          glow(i === (n >> 1) ? '#8e7048' : ['#d2a566', '#deb478', '#c09764'][i % 3], mid - hw + 1.5 + i * (hw * 2 - 3) / n, gy + 18, (hw * 2 - 3) / n - 1.2, GROUND - 21, 0.92);
         }
-        for (let i = 0; i < n * 2; i++) glow('#14100e', mid - hw + 2 + rnd() * (hw * 2 - 5), h - 9 - rnd() * 6, 2.4, 9, 0.45);
+        for (let i = 0; i < n * 2; i++) glow('#14100e', mid - hw + 2 + rnd() * (hw * 2 - 5), h - 10 - rnd() * 7, 2.4, 10, 0.45);
       }
     }
-    if (l.roof === 'cornice' || l.roof === 'mansard') {
-      g.fillStyle = trim;
-      g.fillRect(0, 0, w, 4);
-      g.fillStyle = 'rgba(0,0,0,0.4)';
-      g.fillRect(0, 4, w, 1.5);
-      for (let x = 1; x < w; x += 5) g.fillRect(x, 1.5, 2, 2.5);
-    }
     // Night: street lamps reach the first few floors, the rest is dim and blue
-    const span = Math.max(h, 190), night = g.createLinearGradient(0, h, 0, h - span);
+    const span = Math.max(h, 260), night = g.createLinearGradient(0, h, 0, h - span);
     const dim = end ? 0.8 : 1;
-    for (const [px, r, gr, b] of [[0, 255, 226, 190], [34, 240, 210, 178], [78, 186, 172, 164], [140, 138, 142, 160], [190, 122, 130, 156]]) {
+    for (const [px, r, gr, b] of [[0, 242, 220, 194], [44, 230, 207, 182], [104, 186, 174, 167], [186, 142, 145, 162], [260, 122, 130, 156]]) {
       night.addColorStop(px / span, `rgb(${[r, gr, b].map((c) => Math.round(c * dim))})`);
     }
     g.globalCompositeOperation = 'multiply';
@@ -218,11 +124,30 @@
       g.fillRect(x + wide / 2 - 0.5, y, 1, high);
     }
     g.globalAlpha = 1;
-    pic = { c, w: c.width, h: c.height, fine: v.fine };
+    pic = { c, w: c.width, h: c.height, fine: v.fine, copies: [] };
+    // A slow computer paints one of these a frame, a quick one up to three
+    if (clock() - began > 4) v.made = 3;
     city.pictures.set(key, pic);
     if (city.pictures.size > KEEP) city.pictures.delete(city.pictures.keys().next().value);
     return pic;
   }
+
+  // Copies of a picture, halved i times across and j times down, made when
+  // first needed. A wall running away from you is squeezed far more across than
+  // down; drawn from the full picture it skips windows, and glitters as you move.
+  function copy(pic, i, j) {
+    if (!i && !j) return pic.c;
+    const key = i * 8 + j;
+    if (pic.copies[key]) return pic.copies[key];
+    const from = i ? copy(pic, i - 1, j) : copy(pic, i, j - 1);
+    const to = root.document.createElement('canvas');
+    to.width = i ? Math.max(1, Math.ceil(from.width / 2)) : from.width;
+    to.height = i ? from.height : Math.max(1, Math.ceil(from.height / 2));
+    to.getContext('2d').drawImage(from, 0, 0, to.width, to.height);
+    pic.copies[key] = to;
+    return to;
+  }
+  const halvings = (ratio, most) => ratio > 1.3 ? Math.min(most, Math.round(Math.log2(ratio) + 0.12)) : 0;
 
   // Paint the next walls before they come into view, one a frame
   function warm(city, v, ahead) {
@@ -262,6 +187,12 @@
         const n = Math.max(1, Math.min(v.sharp > 1.5 ? 170 : 90, Math.ceil(Math.abs(span) / (3 + v.rough) * Math.max(1, v.sharp / 1.3)), Math.ceil(Math.max(change * v.sharp / (2.4 * v.rough), recede / (0.1 * v.rough)))));
         const slopeTop = (b.top - a.top) / span, slopeFoot = (b.foot - a.foot) / span;
         const ka = a.k, kb = b.k;
+        // Picture dots to screen dots, across the wall and down it
+        const across = Math.abs((sx1 - sx0) * (b.u - a.u)) / (Math.abs(span) * v.sharp), down = sh / (Math.max(a.foot - a.top, b.foot - b.top) * v.sharp || 1);
+        // Slower computers make do with every other size, which is far less to keep
+        const some = v.rough >= 1.8 ? 6 : 7;
+        const src = pic.copies ? copy(pic, halvings(across, 4) & some, halvings(down, 3) & some) : pic.c;
+        const kx = src.width / pic.w, ky = src.height / pic.h;
         for (let k = 0; k < n; k++) {
           const t0 = k / n, t1 = (k + 1) / n;
           const xa = a.x + span * t0, xb = a.x + span * t1;
@@ -277,7 +208,7 @@
           const seenTop = Math.max(0, top), low = seenTop + (Math.min(v.H, foot) - seenTop) * 0.75;
           const lean = slopeTop + (slopeFoot - slopeTop) * Math.max(0, Math.min(1, (low - top) / (tall || 1))), y = top - lean * width / 2;
           ctx.setTransform(B.a + B.c * lean, B.b + B.d * lean, B.c, B.d, B.a * left + B.c * y + B.e, B.b * left + B.d * y + B.f);
-          ctx.drawImage(pic.c, s0, 0, Math.max(0.5, s1 - s0), sh, 0, 0, width, tall);
+          ctx.drawImage(src, s0 * kx, 0, Math.max(0.5, (s1 - s0) * kx), sh * ky, 0, 0, width, tall);
         }
       }
       ctx.setTransform(B);
@@ -309,11 +240,13 @@
     const { ctx } = v, x = l.side * (FACE + l.set);
     const ends = wallEnds(v, x, z0, z1);
     if (!ends) return;
+    ends.z0 = z0;
     const far = ends[0].relZ, fade = Math.min(1, (v.see - far) / 260);
     if (fade <= 0) return;
     const haze = Math.min(0.62, Math.pow(Math.max(0, far - 160) / 1300, 1.1) * 0.8);
     ctx.save();
     ctx.globalAlpha = fade;
+    if (l.tower) drawLot(city, l.tower, v, ahead + l.tower.z0 - l.z0);
     const front = picture(city, l, false, v);
     hang(v, front, ends, 0, l.h, 0, front.w, haze);
 
@@ -327,6 +260,13 @@
       if (a.scale > 0.12 && l.roof !== 'mansard') roof(v, l, a, b, haze);
     }
     if (l.roof === 'mansard') mansard(v, l, x, z0, z1, haze);
+    else if (l.roof === 'spire') spire(v, x + l.side * l.depth * 0.5, (z0 + z1) / 2, l.h, z1 - z0);
+    else if (ends[0].scale > 0.3 && /masonry|loft|arcade/.test(Fronts.lookOf(l).k)) {
+      // The cornice hangs over the sidewalk, dark underneath
+      band(v, x, z0, z1, l.h - 6, l.h - 3.5, x - l.side * 0.07, '#1a1816');
+      band(v, x - l.side * 0.07, z0, z1, l.h - 3.5, l.h + 0.5, x - l.side * 0.07, `rgba(82,77,72,${(1 - haze * 0.5).toFixed(2)})`);
+    }
+    if (l.name === 'The Drake Hotel') roofSign(v, l, ends);
     if (l.roof === 'chimneys') chimneys(v, l, x, z0, z1);
     if (ends[0].scale > 0.16) for (const s of l.shops) drawShop(s, v, z0 + (s.z - l.z0), x);
     if (l.home && l.floors > 11 && ends[0].scale > 0.16) canopy(v, x, l.side, (z0 + z1) / 2);
@@ -340,7 +280,7 @@
     if (l.floors >= 9) {
       ctx.fillStyle = shadeOf(l, haze);
       ctx.fillRect(mid - wide * 0.22, y - 13 * s, wide * 0.44, 13.5 * s);
-    } else if (l.look === 'brick' && l.id % 4 === 0) {
+    } else if (/rows|loft/.test(Fronts.lookOf(l).k) && l.id % 4 === 0) {
       const r = 8 * s;
       ctx.fillStyle = '#1f1a17';
       ctx.fillRect(mid - r * 0.8, y - 8 * s, 1.5 * s, 8 * s);
@@ -356,7 +296,7 @@
   }
 
   function shadeOf(l) {
-    return l.look === 'glass' || l.look === 'steel' || l.look === 'darkglass' ? '#1b2127' : '#3d3b39';
+    return /curtain|mies|bronze/.test(Fronts.lookOf(l).k) ? '#1b2127' : '#3d3b39';
   }
 
   function band(v, x, z0, z1, y0, y1, x2, colour) {
@@ -389,6 +329,42 @@
     }
   }
 
+  // Pointed roof of the old Furniture Mart: blue tiles between four pinnacles
+  function spire(v, x, z, h, wide) {
+    if (z < v.camZ + 40) return;
+    const { ctx } = v, p = v.at(x, z), s = p.scale, y = p.y - h * s, r = Math.max(14, wide * 0.4) * s;
+    ctx.fillStyle = '#2c3a55';
+    ctx.beginPath();
+    ctx.moveTo(p.x - r * 0.75, y);
+    ctx.lineTo(p.x, y - 52 * s);
+    ctx.lineTo(p.x + r * 0.75, y);
+    ctx.fill();
+    ctx.fillStyle = '#6d5f48';
+    for (const i of [-1, 1]) ctx.fillRect(p.x + i * r - 2.5 * s, y - 24 * s, 5 * s, 24 * s);
+  }
+
+  // The big letters on the Drake's roof
+  let drakeSign = null;
+  function roofSign(v, l, ends) {
+    if (!drakeSign) {
+      const c = root.document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const g = c.getContext('2d');
+      g.strokeStyle = 'rgba(58,54,52,0.9)';
+      g.lineWidth = 3;
+      for (let x = 20; x < 512; x += 52) { g.beginPath(); g.moveTo(x, 128); g.lineTo(x, 60); g.stroke(); }
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '700 92px Georgia, "Times New Roman", serif';
+      g.fillStyle = '#c98790';
+      g.fillText('The Drake', 256, 62, 490);
+      drakeSign = { c, w: 512, h: 128 };
+    }
+    const z = ends.z0 + (l.z1 - l.z0) / 2, half = Math.min(45, (l.z1 - l.z0) * 0.42), w = wallEnds(v, l.side * (FACE + l.set), z - half, z + half);
+    if (w) hang(v, drakeSign, w, l.h + 1, l.h + 25, 0, drakeSign.w, 0);
+  }
+
   function chimneys(v, l, x, z0, z1) {
     // The Archbishop's House is known for its row of chimneys
     const { ctx } = v;
@@ -407,8 +383,19 @@
   function canopy(v, x, side, z) {
     // Doorman canopy of an apartment tower
     if (z - 7 < v.camZ + 40) return;
-    band(v, x, z - 7, z + 7, 19, 17, x - side * 0.3, '#23382f');
-    band(v, x - side * 0.3, z - 7, z + 7, 17, 13.5, x - side * 0.3, '#2d473b');
+    band(v, x, z - 7, z + 7, 27, 25, x - side * 0.3, '#23382f');
+    band(v, x - side * 0.3, z - 7, z + 7, 25, 20, x - side * 0.3, '#2d473b');
+    // The near edge you see from the road, and its two posts
+    const { ctx } = v, a = v.at(x, z - 7), b = v.at(x - side * 0.3, z - 7), c = v.at(x - side * 0.3, z + 7);
+    ctx.fillStyle = '#1f332b';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - 27 * a.scale);
+    ctx.lineTo(b.x, b.y - 25 * b.scale);
+    ctx.lineTo(b.x, b.y - 20 * b.scale);
+    ctx.lineTo(a.x, a.y - 20 * a.scale);
+    ctx.fill();
+    ctx.fillStyle = '#6d6249';
+    for (const p of [b, c]) ctx.fillRect(p.x - 0.5 * p.scale, p.y - 20 * p.scale, p.scale, 20 * p.scale);
   }
 
   const widths = new Map();
@@ -493,10 +480,10 @@
     // On the left the wall runs away to the right, so the words read the
     // right way round; on the right the picture has to be turned.
     const pic = board(s);
-    hang(v, pic, ends, 20, 28, s.side < 0 ? 0 : pic.w, s.side < 0 ? pic.w : 0, 0);
+    hang(v, pic, ends, 27, 36, s.side < 0 ? 0 : pic.w, s.side < 0 ? pic.w : 0, 0);
     if (AWNINGS[s.kind]) {
-      band(v, x, z0 + 1, z1 - 1, 20, 15, x - s.side * 0.2, AWNINGS[s.kind]);
-      band(v, x - s.side * 0.2, z0 + 1, z1 - 1, 15, 13, x - s.side * 0.2, 'rgba(230,220,196,0.4)');
+      band(v, x, z0 + 1, z1 - 1, 27, 21, x - s.side * 0.2, AWNINGS[s.kind]);
+      band(v, x - s.side * 0.2, z0 + 1, z1 - 1, 21, 18.6, x - s.side * 0.2, 'rgba(230,220,196,0.4)');
     }
     // Blade sign square to the traffic, which is the one you can read
     if (z < v.camZ + 60) return;
@@ -504,7 +491,7 @@
     if (k < 0.2 || k > 6) return;
     const rows = twoLines(s.name), [back, ink] = SIGNS[s.kind] || SIGNS.shop;
     const high = rows.length > 1 ? 17 : 11, wide = Math.min(40, 14 + Math.max(...rows.map((t) => t.length)) * 3.4);
-    const left = s.side < 0 ? a.x : a.x - wide * k, top = a.y - (33 + high) * k;
+    const left = s.side < 0 ? a.x : a.x - wide * k, top = a.y - (42 + high) * k;
     ctx.fillStyle = '#17181b';
     ctx.fillRect(left - (s.side > 0 ? 0 : 3 * k), top - 1.5 * k, (wide + 3) * k, 1.4 * k);
     const blade = sign(`shop|${s.name}`, wide, high, k * v.sharp, (g) => {
