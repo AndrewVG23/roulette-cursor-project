@@ -85,6 +85,7 @@
   <script src="rhyme-gloss.js?v=20261202"></script>
   <script src="phone.js?v=20270106"></script>
   <script src="wreck.js?v=20270103"></script>
+  <script src="foliage.js?v=20261230"></script>
   <script src="city-blocks.js?v=20270107"></script>
   <style>
     :root, [data-theme="light"] {
@@ -6717,16 +6718,19 @@
         if (zi % 2 === 1) d.props.push({ z: routeZ + 18, side: env.lakeSide, kind: 'tree', xOff: 0.38 });
         if (zi % 3 === 0) d.props.push({ z: routeZ + 28, side: env.lakeSide, kind: 'tree', xOff: 0.52 });
         if (zi % 5 === 0) d.props.push({ z: routeZ + 34, side: env.lakeSide, kind: 'bench', xOff: 0.62 });
+        if (zi % 4 === 1) d.props.push({ z: routeZ + 44, side: env.lakeSide, kind: 'shrub', xOff: 0.66 });
+        if (zi % 7 === 2) d.props.push({ z: routeZ + 50, side: env.lakeSide, kind: 'shrub', xOff: 0.44 });
+        if (zi % 3 !== 0) d.props.push({ z: routeZ + 5 + (zi % 5) * 6, side: env.lakeSide, kind: 'reeds', xOff: 1.13 + (zi % 4) * 0.07 });
         if (zi % 8 === 0) d.props.push({ z: routeZ + 42, side: env.lakeSide, kind: 'boat', xOff: 1.62 });
         if (zi % 3 === 0) d.props.push({ z: routeZ + 12, side: env.citySide, kind: 'light' });
-        if (zi % 4 === 0) d.props.push({ z: routeZ + 26, side: env.citySide, kind: 'hydrant' });
+        if (zi % 12 === 2) d.props.push({ z: routeZ + 26, side: env.citySide, kind: 'hydrant', xOff: -0.16 });
       } else {
         // Lamps take turns, one side of the street and then the other
         if (zi % 2 === 0) d.props.push({ z: routeZ + 10, side: zi % 4 === 0 ? -1 : 1, kind: 'light' });
         if (env.magMile && zi % 3 === 0) d.props.push({ z: routeZ + 22, side: -1, kind: 'newsstand' });
         if (env.goldCoast && zi % 4 === 0) d.props.push({ z: routeZ + 30, side: 1, kind: 'tree' });
         if (zi % 3 === 0 && !realBlocks()) d.props.push({ z: routeZ + 28, side: Math.sin(routeZ) > 0 ? -1 : 1, kind: 'dumpster' });
-        if (zi % 4 === 0) d.props.push({ z: routeZ + 40, side: Math.cos(routeZ) > 0 ? 1 : -1, kind: 'hydrant' });
+        if (zi % 12 === 7) d.props.push({ z: routeZ + 40, side: zi % 24 === 7 ? 1 : -1, kind: 'hydrant', xOff: -0.16 });
         if (zi % 5 === 0) d.props.push({ z: routeZ + 16, side: -1, kind: 'bus_shelter' });
       }
       // Debt-economy billboards — spaced along the route
@@ -8690,14 +8694,18 @@
     }
   }
 
-  /** Big randomized blast — fireballs, pebbles, sparks, soot (no screen flashes). */
+  // How much of a blast to draw. Slower computers and phones get less.
+  function blastShare() { return liteFx ? 0.55 : tier > 0 ? 0.8 : 1; }
+
+  /** One short blast: a little fire, smoke, pebbles and sparks (no screen flashes). */
   function spawnExplosion(screenX, screenY, impactDir, intensity, opts = {}) {
     const power = Math.max(0.55, intensity || 1) * (opts.power != null ? opts.power : 1);
     const scale = opts.scale != null ? opts.scale : 1;
     const drama = 0.7 + Math.random() * 0.9; // per-blast personality
+    const share = blastShare();
 
     // Rising fireball / ember clouds — bright but translucent
-    const fireN = opts.fire === false ? 0 : Math.floor(randRange(8, 16) + power * randRange(5, 12));
+    const fireN = opts.fire === false ? 0 : Math.round((randRange(3, 5) + power * randRange(1, 3)) * share);
     for (let i = 0; i < fireN; i++) {
       const life = randRange(0.28, 0.85);
       state.particles.push({
@@ -8715,10 +8723,10 @@
       });
     }
 
-    // Lots of soft smoke — more particles, lower opacity so the road stays readable
-    const sootN = Math.floor((randRange(18, 34) + power * randRange(10, 22)) * (opts.fire === false ? 0.3 : 1));
+    // A few soft puffs of smoke, thin and short so the road stays readable
+    const sootN = Math.round((randRange(4, 6) + power * randRange(1, 3)) * (opts.fire === false ? 0.6 : 1) * share);
     for (let i = 0; i < sootN; i++) {
-      const life = randRange(0.7, 1.8);
+      const life = randRange(0.5, 1.1);
       state.particles.push({
         type: 'smoke',
         x: screenX + randRange(-36, 36) * scale,
@@ -8734,11 +8742,11 @@
     }
 
     // Flaming pebbles — count and spray vary a lot
-    const pebbleN = Math.floor(randRange(12, 28) + power * randRange(10, 26) * drama);
+    const pebbleN = Math.round((randRange(4, 7) + power * randRange(2, 4) * drama) * share);
     if (opts.fire !== false) spawnPebbleBurst(screenX, screenY, impactDir, power * drama, pebbleN);
 
     // Spark fountain — wide scatter, sometimes a tight jet
-    const sparkN = Math.floor((randRange(16, 36) + power * randRange(10, 28)) * (opts.fire === false ? 0.4 : 1));
+    const sparkN = Math.round((randRange(7, 11) + power * randRange(3, 7)) * (opts.fire === false ? 0.7 : 1) * share);
     const jet = Math.random() > 0.55;
     for (let i = 0; i < sparkN; i++) {
       const ang = jet
@@ -9190,7 +9198,8 @@
     const hit = impactX || (Math.random() - 0.5) || 0.3;
     const dir = Math.sign(hit) || (Math.random() < 0.5 ? -1 : 1);
     const solid = !!(other && other.kind === 'police' && window.CarWreck);
-    spawnCrashFX(ground.x, ground.y - 16 * ground.scale, dir, intensity, { fire: !solid });
+    // Hitting a car sets off one blast, on that car (below)
+    if (!other) spawnCrashFX(ground.x, ground.y - 16 * ground.scale, dir, intensity);
 
     // Soft smash: launch the other car and adjust cash. Hard wreck costs HP + a life.
     const hard = !!opts.hard;
@@ -9718,7 +9727,7 @@
         car.crush = Math.min(1, (car.crush || 0) + dt * 0.55);
         car.speed *= Math.exp(-0.55 * dt);
         // Smoke trail off the wreck
-        if (car.spinT < 1.8 && Math.random() < dt * 14) {
+        if (car.spinT < 1.2 && Math.random() < dt * 7) {
           const p = projectWorld(car.x, car.flyY, car.z, d);
           state.particles.push({
             type: 'smoke',
@@ -13045,6 +13054,26 @@
     );
   }
 
+  // Rows of grass blades over the lawn, far to near. They thin out with distance,
+  // where the flat green underneath already looks right.
+  function drawLawn(d, rows, wIn, wOut) {
+    if (!window.Foliage) return;
+    const step = quality.lite ? 14 : 7;
+    const near = Math.max(rows[0].z, d.z - (d.camBack || 110) + 44);
+    const far = Math.min(rows[rows.length - 1].z, d.z + 420);
+    const alpha = ctx.globalAlpha;
+    const smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    for (let n = Math.floor(far / step); n * step > near; n--) {
+      const p = projectWorld(wIn, 0, n * step, d);
+      if (p.x > W || p.relZ > 480) continue;
+      ctx.globalAlpha = alpha * Math.min(1, (480 - p.relZ) / 300) * 0.9;
+      window.Foliage.drawTurf(ctx, p, (wOut - wIn) * 100 * p.scale, 5 * p.scale, n);
+    }
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = smooth;
+  }
+
   // LSD water side: curb → green buffer → trail → sand → lake (not road-to-water)
   function drawLake(d, all, fogAt) {
     const shore = (d.route.lakeEastOf ?? 2.55) - 0.5;
@@ -13067,6 +13096,7 @@
       // Park lawn + soft tree canopy tint, then the Lakefront Trail
       roadFill(solid([52, 92, 58]), [park, trail]);
       roadFill(clear('34,78,48', 0.16), [line(parkIn + 0.12, 5), line(trailIn - 0.08, 7)]);
+      drawLawn(d, rows, parkIn, trailIn);
       roadFill(solid([168, 166, 158]), [trail, sand]);
       roadFill(clear('198,196,186', 0.35), [line(trailIn + 0.04), line(sandIn - 0.04)]);
       // Wide sandy shelf before the water (Oak / North Ave style)
@@ -15067,6 +15097,172 @@
     ctx.restore();
   }
 
+  // Trees, shrubs and beach grass, grown in foliage.js
+  function drawPlant(kind, p, z) {
+    if (!window.Foliage) return;
+    const fog = Math.pow(Math.min(1, p.relZ / 1100), 1.3) * 0.7;
+    const wind = reduceMotion || quality.lite ? 0 : performance.now() / 1000;
+    window.Foliage.draw(ctx, kind, p, z, fog, canvas.height / H, wind);
+  }
+
+  // The Chicago Standard hydrant: red, stubby, two fat hose ports on the street
+  // side. The painted flange tells firefighters how big the water main is.
+  const HYDRANT_BANDS = [[134, 34, 30], [134, 34, 30], [186, 146, 44], [176, 174, 164], [46, 84, 138]];
+  const hydrantPics = {};
+  function hydrantPic(band, street) {
+    const key = band + ':' + street;
+    if (hydrantPics[key]) return hydrantPics[key];
+    const big = document.createElement('canvas');
+    big.width = 200; big.height = 240;
+    const g = big.getContext('2d');
+    const X = (v) => 100 + street * v;
+    const tone = (c, f) => `rgb(${c.map((v) => Math.round(Math.min(255, v * f)))})`;
+    const RED = [134, 34, 30];
+    // Round iron: dark on the left, brightest toward the moon, dark at the edge
+    const iron = (c, x0, x1) => {
+      const f = g.createLinearGradient(x0, 0, x1, 0);
+      f.addColorStop(0, tone(c, 0.38));
+      f.addColorStop(0.35, tone(c, 0.8));
+      f.addColorStop(0.68, tone(c, 1.32));
+      f.addColorStop(0.8, tone(c, 1.05));
+      f.addColorStop(1, tone(c, 0.5));
+      return f;
+    };
+    const drum = (c, half, y0, y1, bow) => {
+      g.fillStyle = iron(c, 100 - half, 100 + half);
+      g.beginPath();
+      g.moveTo(100 - half, y0);
+      g.lineTo(100 - half, y1);
+      g.quadraticCurveTo(100, y1 + bow * 2, 100 + half, y1);
+      g.lineTo(100 + half, y0);
+      g.quadraticCurveTo(100, y0 + bow * 2, 100 - half, y0);
+      g.fill();
+    };
+    const lid = (c, half, y, bow) => {
+      g.fillStyle = tone(c, 1.15);
+      g.beginPath();
+      g.ellipse(100, y, half, bow, 0, 0, Math.PI * 2);
+      g.fill();
+    };
+    const bolts = (half, y, bow) => {
+      for (let i = -3; i <= 3; i++) {
+        const t = i / 3.5, x = 100 + t * half, by = y + bow * Math.sqrt(1 - t * t);
+        g.fillStyle = 'rgba(20,8,8,0.7)';
+        g.fillRect(x - 3.5, by - 1, 7, 7);
+        g.fillStyle = 'rgba(214,150,136,0.5)';
+        g.fillRect(x - 2.5, by - 1, 5, 2);
+      }
+    };
+    // Shadow on the sidewalk
+    g.save();
+    g.translate(94, 226);
+    g.scale(80, 11);
+    const dark = g.createRadialGradient(0, 0, 0.3, 0, 0, 1);
+    dark.addColorStop(0, 'rgba(8,8,12,0.62)');
+    dark.addColorStop(1, 'rgba(8,8,12,0)');
+    g.fillStyle = dark;
+    g.fillRect(-1, -1, 2, 2);
+    g.restore();
+    // Foot flange and barrel
+    drum(RED, 45, 214, 222, 5);
+    lid(RED, 45, 214, 6);
+    bolts(43, 212, 5);
+    drum(RED, 33, 166, 212, 4);
+    g.fillStyle = 'rgba(10,4,4,0.35)';
+    g.fillRect(67, 172, 66, 10);
+    g.translate(0, 22);
+    // The far port, seen from the side, pointing at the street
+    const pipe = g.createLinearGradient(0, 74, 0, 122);
+    pipe.addColorStop(0, tone(RED, 1.3));
+    pipe.addColorStop(0.45, tone(RED, 0.85));
+    pipe.addColorStop(1, tone(RED, 0.35));
+    g.fillStyle = pipe;
+    const box = (a, b, y0, y1) => g.fillRect(Math.min(X(a), X(b)), y0, Math.abs(b - a), y1 - y0);
+    box(20, 62, 78, 118);
+    box(60, 78, 72, 124);
+    box(78, 86, 91, 105);
+    g.fillStyle = 'rgba(12,4,4,0.5)';
+    box(58, 61, 73, 123);
+    // Head and dome
+    g.fillStyle = iron(RED, 56, 144);
+    g.beginPath();
+    g.moveTo(60, 138);
+    g.lineTo(56, 88);
+    g.bezierCurveTo(57, 52, 78, 34, 100, 34);
+    g.bezierCurveTo(122, 34, 143, 52, 144, 88);
+    g.lineTo(140, 138);
+    g.quadraticCurveTo(100, 150, 60, 138);
+    g.fill();
+    const shine = g.createRadialGradient(121, 57, 0, 121, 57, 25);
+    shine.addColorStop(0, 'rgba(255,214,196,0.42)');
+    shine.addColorStop(1, 'rgba(255,214,196,0)');
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = shine;
+    g.fillRect(92, 32, 54, 54);
+    g.globalCompositeOperation = 'source-over';
+    // The painted flange under the ports
+    const paint = HYDRANT_BANDS[band];
+    drum(paint, 50, 138, 149, 5);
+    lid(paint, 50, 138, 6);
+    g.fillStyle = iron(RED, 60, 140);
+    g.beginPath();
+    g.ellipse(100, 136, 41, 5, 0, 0, Math.PI * 2);
+    g.fill();
+    bolts(48, 143, 5);
+    // Operating nut
+    drum(RED, 17, 29, 38, 2);
+    lid(RED, 17, 29, 3);
+    drum(RED, 8, 13, 28, 1);
+    lid(RED, 8, 13, 2);
+    // The near port and its cap, turned a little toward the street
+    const cx = X(-12), cy = 103;
+    g.fillStyle = tone(RED, 0.36);
+    g.beginPath();
+    g.ellipse(cx + 4 * street, cy + 3, 34, 35, 0, 0, Math.PI * 2);
+    g.fill();
+    const cap = g.createLinearGradient(cx - 26, cy + 28, cx + 24, cy - 30);
+    cap.addColorStop(0, tone(RED, 0.55));
+    cap.addColorStop(0.6, tone(RED, 1.02));
+    cap.addColorStop(1, tone(RED, 1.5));
+    g.fillStyle = cap;
+    g.beginPath();
+    g.ellipse(cx, cy, 29, 31, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(20,6,6,0.55)';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.ellipse(cx, cy, 21, 23, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = tone(RED, 0.4);
+    g.fillRect(cx - 8, cy - 7, 17, 17);
+    g.fillStyle = tone(RED, 1.35);
+    g.fillRect(cx - 7, cy - 8, 14, 14);
+    // Chain that keeps the cap from walking off
+    g.strokeStyle = 'rgba(38,34,34,0.9)';
+    g.lineWidth = 3;
+    g.setLineDash([4, 2]);
+    g.beginPath();
+    g.moveTo(X(-34), 122);
+    g.quadraticCurveTo(X(-40), 178, X(-8), 168);
+    g.quadraticCurveTo(X(16), 160, X(22), 132);
+    g.stroke();
+    // A smaller copy keeps far ones from sparkling
+    const small = document.createElement('canvas');
+    small.width = 50; small.height = 60;
+    const sg = small.getContext('2d');
+    sg.imageSmoothingQuality = 'high';
+    sg.drawImage(big, 0, 0, 50, 60);
+    return (hydrantPics[key] = { big, small });
+  }
+
+  function drawHydrant(p, pr) {
+    const band = Math.abs(Math.floor(pr.z / 56 / 12)) % HYDRANT_BANDS.length;
+    const pic = hydrantPic(band, -pr.side);
+    const h = 14 * p.scale, w = h * 200 / 240;
+    const src = h * canvas.height / H > 75 ? pic.big : pic.small;
+    ctx.drawImage(src, p.x - w / 2, p.y - h * 0.945, w, h);
+  }
+
   function drawStreetProp(pr, d) {
     if (pr.kind === 'pothole') {
       const p = projectWorld(pr.x != null ? pr.x : 0, 0, pr.z, d);
@@ -15203,14 +15399,7 @@
       ctx.ellipse(head.x, head.y + 1.6 * k, 4.6 * k, 1.3 * k, 0, 0, Math.PI * 2);
       ctx.fill();
     } else if (pr.kind === 'hydrant') {
-      const k = p.scale;
-      ctx.fillStyle = '#7e2a24';
-      ctx.fillRect(p.x - 2.6 * k, p.y - 10 * k, 5.2 * k, 10 * k);
-      ctx.fillRect(p.x - 4.4 * k, p.y - 7.6 * k, 8.8 * k, 2.6 * k);
-      ctx.fillRect(p.x - 3.4 * k, p.y - 1.4 * k, 6.8 * k, 1.4 * k);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 10 * k, 2.6 * k, Math.PI, 0);
-      ctx.fill();
+      drawHydrant(p, pr);
     } else if (pr.kind === 'dumpster') {
       ctx.fillStyle = '#3a5a3a';
       ctx.fillRect(p.x - 16 * p.scale, p.y - 22 * p.scale, 32 * p.scale, 22 * p.scale);
@@ -15219,17 +15408,9 @@
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
       ctx.fillRect(p.x - 4 * p.scale, p.y - 20 * p.scale, 3 * p.scale, 16 * p.scale);
     } else if (pr.kind === 'tree') {
-      ctx.fillStyle = '#4a3828';
-      ctx.fillRect(p.x - 3 * p.scale, p.y - 14 * p.scale, 6 * p.scale, 14 * p.scale);
-      ctx.fillStyle = '#2a5038';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 20 * p.scale, 12 * p.scale, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#346040';
-      ctx.beginPath();
-      ctx.arc(p.x - 5 * p.scale, p.y - 16 * p.scale, 8 * p.scale, 0, Math.PI * 2);
-      ctx.arc(p.x + 6 * p.scale, p.y - 18 * p.scale, 7 * p.scale, 0, Math.PI * 2);
-      ctx.fill();
+      drawPlant('tree', p, pr.z);
+    } else if (pr.kind === 'shrub' || pr.kind === 'reeds') {
+      drawPlant(pr.kind, p, pr.z);
     } else if (pr.kind === 'bench') {
       ctx.fillStyle = '#3a3a40';
       ctx.fillRect(p.x - 14 * p.scale, p.y - 8 * p.scale, 28 * p.scale, 4 * p.scale);
@@ -15269,7 +15450,35 @@
     ctx.restore();
   }
 
+  // Smoke and fire are painted once and stamped, not shaded again for every puff.
+  const puffs = {};
+  function puff(kind) {
+    if (puffs[kind]) return puffs[kind];
+    const c = document.createElement('canvas');
+    c.width = c.height = 96;
+    const g = c.getContext('2d');
+    const shade = g.createRadialGradient(46, 43, 2, 48, 48, 48);
+    const stops = {
+      smoke: [[0, '120,114,104,1'], [0.4, '100,94,86,0.52'], [0.75, '80,76,70,0.21'], [1, '60,56,50,0']],
+      fire: [[0, '255,245,200,1'], [0.25, '255,170,60,0.75'], [0.55, '230,70,20,0.35'], [1, '40,10,5,0']],
+      soot: [[0, '10,9,8,1'], [0.28, '22,20,18,0.75'], [0.55, '36,32,28,0.35'], [0.82, '48,44,40,0.12'], [1, '20,18,16,0']]
+    }[kind];
+    for (const [at, colour] of stops) shade.addColorStop(at, `rgba(${colour})`);
+    g.fillStyle = shade;
+    g.fillRect(0, 0, 96, 96);
+    puffs[kind] = c;
+    return c;
+  }
+  function stampPuff(kind, x, y, rx, ry, alpha) {
+    if (alpha < 0.01) return;
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.drawImage(puff(kind), x - rx, y - ry, rx * 2, ry * 2);
+  }
+
   function drawDriveParticles() {
+    if (!state.particles.length) return;
+    const smoothing = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
     for (const p of state.particles) {
       const a = Math.max(0, p.life / (p.maxLife || 0.8));
       if (p.type === 'pebble') {
@@ -15278,47 +15487,10 @@
         const nx = p.vx / spd;
         const ny = p.vy / spd;
         const heat = Math.max(0, Math.min(1, (p.heat || 1) * a));
-        // Smoke puff trailing the rock
-        const sx = p.x - nx * s * 2.1;
-        const sy = p.y - ny * s * 2.1;
-        const sr = s * (1.6 + (1 - a) * 1.4);
-        const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
-        sg.addColorStop(0, `rgba(28,24,20,${0.55 * Math.max(heat, a * 0.45)})`);
-        sg.addColorStop(0.45, `rgba(48,42,36,${0.22 * Math.max(heat, a * 0.35)})`);
-        sg.addColorStop(1, 'rgba(30,26,22,0)');
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = sg;
-        ctx.beginPath();
-        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-        ctx.fill();
-        // Flame tongue trailing opposite travel
+        // A lick of fire trailing the rock
         if (heat > 0.12) {
-          const flameLen = s * (2.4 + heat * 2.2);
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(Math.atan2(p.vy, p.vx) + Math.PI);
-          const fg = ctx.createLinearGradient(0, 0, flameLen, 0);
-          fg.addColorStop(0, `rgba(255,236,150,${0.95 * heat})`);
-          fg.addColorStop(0.28, `rgba(255,140,40,${0.75 * heat})`);
-          fg.addColorStop(0.62, `rgba(220,55,18,${0.4 * heat})`);
-          fg.addColorStop(1, 'rgba(60,16,8,0)');
-          ctx.fillStyle = fg;
-          ctx.beginPath();
-          ctx.moveTo(0, -s * 0.5);
-          ctx.quadraticCurveTo(flameLen * 0.35, -s * (0.85 + heat * 0.25), flameLen, 0);
-          ctx.quadraticCurveTo(flameLen * 0.35, s * (0.85 + heat * 0.25), 0, s * 0.5);
-          ctx.closePath();
-          ctx.fill();
-          // Hot core
-          const core = ctx.createRadialGradient(s * 0.15, 0, 0, s * 0.15, 0, s * 0.7);
-          core.addColorStop(0, `rgba(255,250,210,${0.85 * heat})`);
-          core.addColorStop(0.5, `rgba(255,160,50,${0.35 * heat})`);
-          core.addColorStop(1, 'rgba(255,100,30,0)');
-          ctx.fillStyle = core;
-          ctx.beginPath();
-          ctx.arc(s * 0.1, 0, s * 0.7, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          const fr = s * (1.5 + heat);
+          stampPuff('fire', p.x - nx * s * 1.4, p.y - ny * s * 1.4, fr, fr, 0.8 * heat);
         }
         // Irregular pebble
         ctx.save();
@@ -15339,11 +15511,6 @@
         }
         ctx.closePath();
         ctx.fill();
-        if (heat > 0.1) {
-          ctx.strokeStyle = `rgba(255,150,50,${0.4 * heat})`;
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
-        }
         ctx.restore();
       } else if (p.type === 'shard') {
         ctx.save();
@@ -15411,47 +15578,13 @@
         ctx.stroke();
       } else if (p.type === 'smoke') {
         const r = p.size || 10;
+        const grow = 1 - a;
         if (p.exhaust) {
-          // Dark sooty plume — soft core, smoky falloff
-          const g = ctx.createRadialGradient(p.x - r * 0.1, p.y - r * 0.15, r * 0.05, p.x, p.y, r);
-          const baseA = a * 0.72;
-          g.addColorStop(0, `rgba(10,9,8,${baseA})`);
-          g.addColorStop(0.28, `rgba(22,20,18,${baseA * 0.75})`);
-          g.addColorStop(0.55, `rgba(36,32,28,${baseA * 0.35})`);
-          g.addColorStop(0.82, `rgba(48,44,40,${baseA * 0.12})`);
-          g.addColorStop(1, 'rgba(20,18,16,0)');
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, r * (1.05 + (1 - a) * 0.25), r * (0.85 + (1 - a) * 0.2), 0, 0, Math.PI * 2);
-          ctx.fill();
+          stampPuff('soot', p.x, p.y, r * (1.05 + grow * 0.25), r * (0.85 + grow * 0.2), a * 0.72);
         } else if (p.fireball) {
-          const soft = p.soft != null ? p.soft : 0.35;
-          const g = ctx.createRadialGradient(p.x, p.y - r * 0.15, r * 0.05, p.x, p.y, r);
-          const baseA = a * soft;
-          g.addColorStop(0, `rgba(255,245,200,${baseA})`);
-          g.addColorStop(0.25, `rgba(255,170,60,${baseA * 0.75})`);
-          g.addColorStop(0.55, `rgba(230,70,20,${baseA * 0.35})`);
-          g.addColorStop(1, 'rgba(40,10,5,0)');
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, r * (1.1 + (1 - a) * 0.35), r * (0.9 + (1 - a) * 0.25), 0, 0, Math.PI * 2);
-          ctx.fill();
+          stampPuff('fire', p.x, p.y, r * (1.1 + grow * 0.35), r * (0.9 + grow * 0.25), a * (p.soft ?? 0.35));
         } else {
-          // Soft translucent plume — volume without blotting out the scene
-          const soft = p.soft != null ? p.soft : 0.18;
-          const g = ctx.createRadialGradient(p.x - r * 0.08, p.y - r * 0.12, r * 0.05, p.x, p.y, r);
-          const baseA = a * soft;
-          g.addColorStop(0, `rgba(120,114,104,${baseA * 1.35})`);
-          g.addColorStop(0.4, `rgba(100,94,86,${baseA * 0.7})`);
-          g.addColorStop(0.75, `rgba(80,76,70,${baseA * 0.28})`);
-          g.addColorStop(1, 'rgba(60,56,50,0)');
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.ellipse(p.x, p.y, r * (1.15 + (1 - a) * 0.4), r * (0.9 + (1 - a) * 0.3), 0, 0, Math.PI * 2);
-          ctx.fill();
+          stampPuff('smoke', p.x, p.y, r * (1.15 + grow * 0.4), r * (0.9 + grow * 0.3), a * (p.soft ?? 0.18) * 1.35);
         }
       } else if (p.type === 'flash') {
         // Expanding explosion glare — hotter cores + optional shock ring
@@ -15495,6 +15628,7 @@
       }
     }
     ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = smoothing;
   }
 
   // Metres per degree and per-segment lengths for the GPS route, computed once.
