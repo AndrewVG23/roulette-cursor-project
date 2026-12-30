@@ -86,6 +86,8 @@
   <script src="phone.js?v=20270106"></script>
   <script src="wreck.js?v=20270109"></script>
   <script src="foliage.js?v=20261230"></script>
+  <script src="pavement.js?v=20261230"></script>
+<script src="metallic.js?v=20261230"></script>
   <script src="city-blocks.js?v=20270107"></script>
   <style>
     :root, [data-theme="light"] {
@@ -12161,27 +12163,32 @@
       };
       art.src = [0, 1].map((i) => read(WRX_ATLAS_IMG, i));
       art.map = [0, 1].map((i) => read(WRX_MAP_IMG, i));
-      art.shine = art.map.map((map) => {
-        const c = wrxSheet();
-        const out = new ImageData(WRX_W, WRX_H);
-        for (let i = 0; i < out.data.length; i += 4) {
-          out.data[i] = out.data[i + 1] = out.data[i + 2] = 255;
-          out.data[i + 3] = map.data[i + 1];
-        }
-        c.getContext('2d').putImageData(out, 0, 0);
-        return c;
-      });
     }
     const tone = carPaintOn() ? paintTone() : null;
     const paintKey = tone ? `${tone.metal ? 1 : 0}|${tone.target.join(',')}` : 'white';
     if (art.paintKey !== paintKey) {
       art.paintKey = paintKey;
+      const metal = !!(tone && tone.metal && window.Metallic);
+      art.metal = metal ? tone.target : null;
+      art.shine = art.map.map((map) => {
+        const c = wrxSheet();
+        const out = new ImageData(WRX_W, WRX_H);
+        for (let i = 0; i < out.data.length; i += 4) {
+          const p = i / 4;
+          const shine = map.data[i + 1];
+          out.data[i] = out.data[i + 1] = out.data[i + 2] = 255;
+          out.data[i + 3] = metal ? Metallic.glint(shine, map.data[i + 2], p % WRX_W, (p / WRX_W) | 0) : shine;
+        }
+        c.getContext('2d').putImageData(out, 0, 0);
+        return c;
+      });
       art.body = art.src.map((src, n) => {
         const c = wrxSheet();
         const out = new ImageData(new Uint8ClampedArray(src.data), WRX_W, WRX_H);
         const d = out.data;
         const map = art.map[n].data;
-        for (let i = 0; tone && i < d.length; i += 4) {
+        if (metal) Metallic.coat(d, map, WRX_W, WRX_H, tone.target, n);
+        for (let i = 0; tone && !metal && i < d.length; i += 4) {
           const k = map[i + 2] / 255;
           if (k < 0.02) continue;
           // The photo's light and shade carries the paint: full colour where the
@@ -12368,7 +12375,14 @@
       m.drawImage(kept.shine.canvas, 0, 0);
       m.setTransform(k, 0, 0, k, 0, 0);
       m.globalCompositeOperation = 'source-atop';
-      for (const l of lamps) paintLight(m, l, l.a);
+      for (const l of lamps) {
+        if (!art.metal) { paintLight(m, l, l.a); continue; }
+        // Metallic paint lights up in its own colour, with a thin bright
+        // streak where the clear coat mirrors the lamp itself.
+        const rgb = l.rgb.split(',').map((c, i) => Math.round(+c * (0.35 + 0.65 * art.metal[i] / 255))).join(',');
+        paintLight(m, { ...l, rgb, ry: l.ry * 1.15 }, l.a);
+        paintLight(m, { ...l, rgb: '255,226,184', rx: 150, ry: 15 }, l.a * 0.8);
+      }
       ctx.drawImage(m.canvas, -drawW / 2, top, drawW, drawH);
     }
 
@@ -13076,8 +13090,9 @@
     const pL = roadLine(rows, -DW.ROAD), pR = roadLine(rows, DW.ROAD);
     const at = (line, x) => line.map((p) => ({ x, y: p.y }));
     roadSurface(mid, solid([138, 134, 128]), [at(wL, -30), wL], [wR, at(wR, W + 30)]);
-    roadSurface(mid, solid([168, 164, 156]), [wL, pL], [pR, wR]);
+    roadSurface(mid, solid([152, 148, 140]), [wL, pL], [pR, wR]);
     roadSurface(mid, solid([42, 42, 46]), [pL, pR]);
+    drawWalks(d, rows, mid, fogAt);
     drawLake(d, rows, fogAt);
     roadFill(roadFade(mid, (rel) => `rgba(210,200,170,${0.26 * (1 - fogAt(rel))})`), roadStroke(pL, 1.4), roadStroke(pR, 1.4));
 
@@ -13106,6 +13121,66 @@
       [roadLine(rows, -0.042), roadLine(rows, -0.020)],
       [roadLine(rows, 0.020), roadLine(rows, 0.042)]
     );
+  }
+
+  // Concrete: the worn surface, then the curb and the joints between the slabs
+  function drawWalks(d, rows, mid, fogAt) {
+    const { Pavement } = window;
+    if (!Pavement) return;
+    const camZ = d.z - (d.camBack || 110);
+    const from = Math.max(24, (d.camY || 46) * 300 / (H * 0.56));
+    const seat = (side) => (across, z) => projectWorld(side * (DW.ROAD + across / 100), 0, z, d);
+    ctx.save();
+    // Trim the outer edge exactly. Slow computers skip that; it is hard to see
+    if (!quality.lite) {
+      ctx.beginPath();
+      for (const e of [-1, 1]) roadShape(roadLine(rows, e * DW.ROAD), roadLine(rows, e * DW.WALK));
+      ctx.clip();
+    }
+    for (const side of [-1, 1]) {
+      Pavement.draw(ctx, {
+        side, seat: seat(side), camZ, from, to: quality.lite ? 230 : 560, right: W,
+        dots: canvas.height / H, fine: quality.lite ? 0.0006 : 0.00022
+      });
+    }
+    ctx.restore();
+
+    const ink = (rgb, a) => roadFade(mid, (rel) => `rgba(${rgb},${a * (1 - fogAt(rel)) * Math.max(0, Math.min(1, (1500 - rel) / 900))})`);
+    const both = (x0, x1) => [-1, 1].map((e) => [roadLine(rows, e * x0), roadLine(rows, e * x1)]);
+    // Curb: damp gutter, dark face, worn bright edge, then the seam behind it
+    roadFill(ink('10,10,12', 0.4), ...both(DW.ROAD - 0.05, DW.ROAD));
+    roadFill(ink('44,41,38', 0.74), ...both(DW.ROAD, DW.ROAD + 0.022));
+    roadFill(ink('236,230,214', 0.3), ...both(DW.ROAD + 0.022, DW.ROAD + 0.034));
+    const seam = DW.ROAD + Pavement.CURB / 100, middle = (seam + DW.WALK) / 2;
+    roadFill(ink('38,34,30', 0.62), ...both(seam - 0.004, seam + 0.004), ...both(middle - 0.004, middle + 0.004));
+    if (!quality.lite) roadFill(ink('250,244,230', 0.16), ...both(seam + 0.004, seam + 0.009), ...both(middle + 0.004, middle + 0.009));
+
+    // Joints across, thinning out with distance
+    const far = quality.lite ? 260 : 620, bands = quality.lite ? 3 : 5;
+    const groove = [], lip = [];
+    for (let n = Math.ceil((camZ + from) / Pavement.SLAB); n * Pavement.SLAB < camZ + far; n++) {
+      const z = n * Pavement.SLAB, rel = z - camZ;
+      const band = Math.min(bands - 1, Math.floor(rel / far * bands));
+      for (const side of [-1, 1]) {
+        const at = seat(side);
+        const a = at(2.4, z - 0.45), b = at(Pavement.WIDE, z - 0.45), c = at(Pavement.WIDE, z + 0.45), e = at(2.4, z + 0.45);
+        if (side < 0 ? a.x < 0 : a.x > W) continue;
+        (groove[band] ||= []).push([a, b, c, e]);
+        if (rel < 200 && !quality.lite) lip.push([e, c, at(Pavement.WIDE, z + 1), at(2.4, z + 1)]);
+      }
+    }
+    const quads = (list, style) => {
+      ctx.fillStyle = style;
+      ctx.beginPath();
+      for (const q of list) {
+        ctx.moveTo(q[0].x, q[0].y);
+        for (const p of q.slice(1)) ctx.lineTo(p.x, p.y);
+        ctx.closePath();
+      }
+      ctx.fill();
+    };
+    groove.forEach((list, band) => quads(list, `rgba(38,34,30,${(0.66 * (1 - (band + 0.3) / bands)).toFixed(3)})`));
+    if (lip.length) quads(lip, 'rgba(250,244,230,0.17)');
   }
 
   // Rows of grass blades over the lawn, far to near. They thin out with distance,
