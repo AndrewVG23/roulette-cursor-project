@@ -447,16 +447,19 @@
 
     let detail = 2;
     let share = 1;
+    let last = null;
     const fitCanvas = () => {
       // Twice the screen's own pixels: the metal rim is about one pixel wide.
       // Slower computers ask for less with setDetail.
       share = canvas.clientHeight / (canvas.parentElement.clientHeight || 1) || 1;
-      const k = Math.min(3, window.devicePixelRatio || 1) * detail;
+      // Opened up for the map it is far bigger, so there is a limit.
+      const k = Math.min(Math.min(3, window.devicePixelRatio || 1) * detail, 1700 / (canvas.clientHeight || 1));
       const w = Math.round(canvas.clientWidth * k);
       const h = Math.round(canvas.clientHeight * k);
       if (w && h && (canvas.width !== w || canvas.height !== h)) {
         canvas.width = w;
         canvas.height = h;
+        if (last) api.draw(...last); // resizing wipes the picture
       }
     };
     new ResizeObserver(fitCanvas).observe(canvas);
@@ -481,7 +484,9 @@
         stale = true;
       },
       // yaw in radians, 0 facing you. travel moves the street lamps along.
-      draw(yaw, travel) {
+      // flat drops the slight tilt, so the screen is a true rectangle.
+      draw(yaw, travel, flat) {
+        last = [yaw, travel, flat];
         if (lost || !canvas.width) return;
         const m = new Date().getMinutes();
         if (stale || m !== minute) {
@@ -512,8 +517,8 @@
         gl.enable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
         gl.useProgram(phone);
-        const ct = Math.cos(TILT);
-        const st = Math.sin(TILT);
+        const ct = Math.cos(flat ? 0 : TILT);
+        const st = Math.sin(flat ? 0 : TILT);
         gl.uniformMatrix3fv(u.turn, false, [c, st * s, -ct * s, 0, ct, st, s, -st * c, ct * c]);
         gl.uniform3f(u.lens, lx, ly, 0);
         gl.uniform1f(u.travel, travel || 0);
