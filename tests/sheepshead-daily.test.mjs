@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as S from '../sheepshead.js';
+import * as Old from '../sheepshead-20261229.js';
 import {
-  DEAL_COUNT, FIRST_DAY, dailyDeal, dealNumber, finishSave, localDay, openSave, replayDeal, shareText, verdict
+  DEAL_COUNT, FIRST_DAY, dailyDeal, dealNumber, finishSave, localDay, openSave, replayDeal, shareText, usesOldPlay, verdict
 } from '../sheepshead-daily.js';
 import { createBoard, ensureSchema } from '../functions/_board.mjs';
 import { handleRequest } from '../functions/http.mjs';
@@ -12,8 +13,11 @@ import { dailyPage } from '../functions/sheepshead/daily.js';
 
 const dayAt = (n) => new Date(Date.parse(FIRST_DAY) + n * 86400000).toISOString().slice(0, 10);
 
+const rulesFor = (day) => (usesOldPlay(day) ? Old : S);
+
 // The Hard computer plays every seat, including yours.
 function computerScore(deal) {
+  const S = rulesFor(deal.day);
   const hands = deal.hands.map((hand) => hand.slice());
   hands[0] = hands[0].concat(deal.blind);
   const buried = S.chooseBury(hands[0], 'hard');
@@ -86,6 +90,7 @@ test('the daily link has its own title and preview text', async () => {
 
 // Legal moves for a deal: rank chooses which legal card to take each time.
 function someMoves(deal, last = false) {
+  const S = rulesFor(deal.day);
   const eight = deal.hands[0].concat(deal.blind);
   const buried = S.chooseBury(eight, 'hard');
   const six = eight.filter((card) => !buried.includes(card));
@@ -104,6 +109,12 @@ function someMoves(deal, last = false) {
   };
   return moves.concat(search([]));
 }
+
+test('days through December 29 keep the old play and score, and new play starts after', () => {
+  assert.equal(usesOldPlay('2026-12-29'), true);
+  assert.equal(usesOldPlay('2026-12-30'), false);
+  assert.deepEqual([0, 1, 2].map((n) => dailyDeal(S, dayAt(n)).score), [62, 76, 62]);
+});
 
 test('a replay refuses moves that break the rules', () => {
   const deal = dailyDeal(S, dayAt(0));
@@ -131,7 +142,7 @@ test('the daily board works out the score itself and keeps the first one', async
   const deal = dailyDeal(S, day);
   const first = someMoves(deal);
   const other = someMoves(deal, true);
-  const score = replayDeal(S, deal, first).points;
+  const score = replayDeal(rulesFor(day), deal, first).points;
   const ann = 'a'.repeat(32);
   const bob = 'b'.repeat(32);
 

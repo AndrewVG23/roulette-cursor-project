@@ -3,7 +3,8 @@
 // These passwords only protect a game name.
 
 import * as Sheepshead from '../sheepshead.js';
-import { dailyDeal, dealNumber, replayDeal } from '../sheepshead-daily.js';
+import * as OldSheepshead from '../sheepshead-20261229.js';
+import { dailyDeal, dealNumber, replayDeal, usesOldPlay } from '../sheepshead-daily.js';
 
 const PBKDF2_ITERATIONS = 8000;
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -429,8 +430,9 @@ export function createBoard(db) {
       const isGuest = (row) => /^Guest \d{4}$/.test(row.name);
       let nameError = '';
       if (!posted && input.moves != null) {
-        const deal = dailyDeal(Sheepshead, day);
-        const result = replayDeal(Sheepshead, deal, input.moves);
+        const rules = usesOldPlay(day) ? OldSheepshead : Sheepshead;
+        const deal = dailyDeal(rules, day);
+        const result = replayDeal(rules, deal, input.moves);
         if (!result) return { status: 400, body: { error: 'moves' } };
         // Every finish goes on the board, under a guest name until there is a better one.
         for (let n = 0; n < 5 && !posted; n += 1) {

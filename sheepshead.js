@@ -240,22 +240,46 @@ function wouldWin(card, trick) {
   return trickWinner(trial).seat === -1;
 }
 
-function friendWinning(winSeat, seat, ctx) {
-  if (winSeat === seat) return true;
-  if (ctx.partner == null) return false;
+// The picker and partner are one side and everyone else is the other. Until the
+// partner is known, nobody counts on a teammate.
+function sameSide(other, seat, ctx) {
+  if (other === seat) return true;
+  if (ctx.picker == null || (ctx.partner == null && ctx.calledAce)) return false;
   const makers = [ctx.picker, ctx.partner];
-  return makers.includes(seat) && makers.includes(winSeat);
+  return makers.includes(seat) === makers.includes(other);
 }
 
-function knownPartner(hand, trick, ctx) {
+// Whether a teammate's winning card should hold up: nobody from the other side
+// is still to play, or the card is a queen.
+function trickIsSafe(win, trick, seat, ctx) {
+  if (win.card.rank === 'Q') return true;
+  for (let step = 1; step < 5 - trick.length; step += 1) {
+    if (!sameSide((seat + step) % 5, seat, ctx)) return false;
+  }
+  return true;
+}
+
+// Schmear: give a teammate's trick the most points, and fail before trump.
+function schmear(legal, trick) {
+  const giving = legal.filter((card) => !isTrump(card) || !wouldWin(card, trick));
+  return lowest(giving.length ? giving : legal, (card) => power(card) - points(card) * 10);
+}
+
+// The partner is known to the whole table once the called ace is face up.
+function shownPartner(trick, ctx) {
   if (!ctx) return null;
   if (ctx.partner != null) return ctx.partner;
   if (!ctx.calledAce) return null;
   const shown = trick.find((play) => (
     play.card.rank === 'A' && play.card.suit === ctx.calledAce && play.seat !== ctx.picker
   ));
-  if (shown) return shown.seat;
-  if (ctx.seat === ctx.picker) return null;
+  return shown ? shown.seat : null;
+}
+
+function knownPartner(hand, trick, ctx) {
+  const shown = shownPartner(trick, ctx);
+  if (shown != null) return shown;
+  if (!ctx || !ctx.calledAce || ctx.seat === ctx.picker) return null;
   const holds = hand.some((card) => card.rank === 'A' && card.suit === ctx.calledAce);
   return holds ? ctx.seat : null;
 }
@@ -293,7 +317,7 @@ function easyPlay(hand, trick, ctx) {
 function mediumPlay(hand, trick, ctx) {
   const keep = keptSuit(ctx);
   const legal = legalPlays(hand, trick[0] && trick[0].card, keep, ctx && ctx.calledAce);
-  const partner = ctx && ctx.partner != null ? ctx.partner : null;
+  const partner = shownPartner(trick, ctx);
   const playCtx = { ...ctx, partner };
   if (!trick.length) {
     const trump = legal.filter(isTrump);
@@ -306,23 +330,13 @@ function mediumPlay(hand, trick, ctx) {
     return lowest(legal, power);
   }
   const win = trickWinner(trick);
-  const friendly = friendWinning(win.seat, playCtx.seat, playCtx);
+  const friendly = sameSide(win.seat, playCtx.seat, playCtx);
   const beaters = legal.filter((card) => wouldWin(card, trick));
   const trickPoints = trick.reduce((sum, play) => sum + points(play.card), 0);
   if (!friendly && beaters.length && (trickPoints >= 8 || isTrump(trick[0].card) || playCtx.seat === playCtx.picker)) {
     return lowest(beaters, power);
   }
-  if (friendly) {
-    const ducks = legal.filter((card) => !wouldWin(card, trick));
-    const pool = ducks.length ? ducks : legal;
-    return lowest(pool, (card) => -(points(card) * 10 + power(card)));
-  }
-  const led = suitKey(trick[0].card);
-  const canFollow = hand.some((card) => suitKey(card) === led);
-  if (!canFollow && trickPoints >= 10) {
-    const trumps = legal.filter(isTrump);
-    if (trumps.length) return lowest(trumps, power);
-  }
+  if (friendly) return schmear(legal, trick);
   return lowest(legal, (card) => points(card) * 10 + power(card));
 }
 
@@ -347,23 +361,13 @@ function hardPlay(hand, trick, ctx) {
     return lowest(legal, power);
   }
   const win = trickWinner(trick);
-  const friendly = friendWinning(win.seat, playCtx.seat, playCtx);
+  const friendly = sameSide(win.seat, playCtx.seat, playCtx);
   const beaters = withoutSpareTen(legal.filter((card) => wouldWin(card, trick)), trick);
   const trickPoints = trick.reduce((sum, play) => sum + points(play.card), 0);
   if (!friendly && beaters.length && (trickPoints >= 8 || isTrump(trick[0].card) || playCtx.seat === playCtx.picker)) {
     return lowest(beaters, power);
   }
-  if (friendly) {
-    const ducks = legal.filter((card) => !wouldWin(card, trick));
-    const pool = withoutSpareTen(ducks.length ? ducks : legal, trick);
-    return lowest(pool, (card) => -(points(card) * 10 + power(card)));
-  }
-  const led = suitKey(trick[0].card);
-  const canFollow = hand.some((card) => suitKey(card) === led);
-  if (!canFollow && trickPoints >= 10) {
-    const trumps = legal.filter(isTrump);
-    if (trumps.length) return lowest(trumps, power);
-  }
+  if (friendly && trickIsSafe(win, trick, playCtx.seat, playCtx)) return schmear(legal, trick);
   return lowest(withoutSpareTen(legal, trick), (card) => points(card) * 10 + power(card));
 }
 

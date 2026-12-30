@@ -231,7 +231,7 @@ test('the partner leads the called ace after the trump is gone', () => {
 test('the picker does not trump the called ace once it is on the table', () => {
   const trick = [{ seat: 1, card: c('AH') }];
   const picker = { seat: 0, picker: 0, partner: null, calledAce: 'h' };
-  assert.equal(cardCode(choosePlay([c('JD'), c('7C'), c('9S')], trick, picker)), '9S');
+  assert.equal(isTrump(choosePlay([c('JD'), c('7C'), c('9S')], trick, picker)), false);
 });
 
 test('the ace is played ahead of its ten, and a loose ten stays in hand', () => {
@@ -294,4 +294,47 @@ test('leaster goes to the fewest points among players who took a trick', () => {
     []
   ];
   assert.equal(leasterWinner(taken), 0);
+});
+
+test('a defender schmears on another defender instead of trumping over them', () => {
+  // Clubs are called and led. The ace falls, seat 3 trumps it, and seat 4 is last.
+  const trick = [
+    { seat: 0, card: c('7C') }, { seat: 1, card: c('AC') }, { seat: 2, card: c('8C') }, { seat: 3, card: c('JD') }
+  ];
+  const last = { seat: 4, picker: 0, partner: null, calledAce: 'c' };
+  for (const level of ['medium', 'hard']) {
+    assert.equal(cardCode(choosePlay([c('10S'), c('QC'), c('7D'), c('9H')], trick, { ...last, level })), '10S', level);
+    // Still true on later tricks, once the partner is known.
+    const later = [{ seat: 0, card: c('KH') }, { seat: 1, card: c('9H') }, { seat: 2, card: c('AH') }, { seat: 3, card: c('7H') }];
+    assert.equal(cardCode(choosePlay([c('10S'), c('QC'), c('7D')], later, { ...last, partner: 1, level })), '10S', level);
+  }
+});
+
+test('the picking side gives fail points before trump', () => {
+  const trick = [{ seat: 1, card: c('QC') }, { seat: 2, card: c('7D') }, { seat: 3, card: c('8D') }, { seat: 4, card: c('9D') }];
+  const heart = [{ seat: 1, card: c('AH') }, { seat: 2, card: c('7H') }, { seat: 3, card: c('8H') }, { seat: 4, card: c('9H') }];
+  for (const level of ['medium', 'hard']) {
+    const picker = { seat: 0, picker: 0, partner: 1, calledAce: 'h', level };
+    assert.equal(cardCode(choosePlay([c('AS'), c('10C'), c('QD')], heart, picker)), 'AS', level);
+    assert.equal(cardCode(choosePlay([c('10S'), c('QD'), c('7C')], heart, picker)), '10S', level);
+    assert.equal(cardCode(choosePlay([c('AS'), c('QD')], trick, picker)), 'QD', level);
+  }
+});
+
+test('a trump that cannot win is not wasted on the other side', () => {
+  const trick = [
+    { seat: 0, card: c('7C') }, { seat: 2, card: c('AC') }, { seat: 3, card: c('10C') }, { seat: 1, card: c('QC') }
+  ];
+  for (const level of ['medium', 'hard']) {
+    const ctx = { seat: 4, picker: 0, partner: 1, calledAce: 's', level };
+    assert.equal(cardCode(choosePlay([c('JD'), c('7H')], trick, ctx)), '7H', level);
+  }
+});
+
+test('hard saves its points when the other side can still take the trick', () => {
+  const ctx = { seat: 3, picker: 0, partner: 1, calledAce: 'c' };
+  const jack = [{ seat: 1, card: c('KS') }, { seat: 2, card: c('JD') }];
+  assert.equal(cardCode(choosePlay([c('AH'), c('7H')], jack, ctx)), '7H');
+  const queen = [{ seat: 1, card: c('KS') }, { seat: 2, card: c('QS') }];
+  assert.equal(cardCode(choosePlay([c('AH'), c('7H')], queen, ctx)), 'AH');
 });

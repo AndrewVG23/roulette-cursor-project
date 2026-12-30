@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://upload.wikimedia.org" crossorigin>
   <link rel="preconnect" href="https://en.wikipedia.org" crossorigin>
   <link rel="preconnect" href="https://api.gbif.org" crossorigin>
-  <link rel="modulepreload" href="/sheepshead.js?v=20261227">
-  <link rel="modulepreload" href="/sheepshead-daily.js?v=20261229">
+  <link rel="modulepreload" href="/sheepshead.js?v=20261230">
+  <link rel="modulepreload" href="/sheepshead-daily.js?v=20261230">
   <link rel="modulepreload" href="/sheepshead-life.js?v=20261205">
   <link rel="modulepreload" href="/sheepshead-photo-library.js?v=20261202">
   <link rel="modulepreload" href="/sheepshead-net.js?v=20261202">
@@ -1094,8 +1094,8 @@
   </article>
 </div>
 <script type="module">
-import * as S from '/sheepshead.js?v=20261227';
-import * as Daily from '/sheepshead-daily.js?v=20261229';
+import * as S from '/sheepshead.js?v=20261230';
+import * as Daily from '/sheepshead-daily.js?v=20261230';
 import {
   assignDeck, basemapTileUrl, cacheThumbs, cachedThumb, cleanExtract, commonNameFromTitle,
   englishVernacular, gbifMatchUrl, gbifSpeciesSearchUrl, gbifSpeciesUrl, isBinomial, lineageFromTaxon, listOrders,
@@ -1180,6 +1180,7 @@ const netRoomId = roomIdFromLocation(window.location);
 const netMode = Boolean(netRoomId);
 const dailyMode = !netMode && /\/sheepshead\/daily\/?$/.test(window.location.pathname);
 let daily = null;
+let dailyRules = S;
 let dailySave = null;
 let dailyPractice = false;
 let dailyReplay = [];
@@ -3217,7 +3218,7 @@ async function playTrick(leader) {
       const ctx = { seat, picker, partner: aceSeen ? partner : null, calledAce: alone ? null : calledAce, level };
       card = leaster
         ? S.chooseLeasterPlay(hands[seat], trick, level)
-        : S.choosePlay(hands[seat], trick, ctx);
+        : (daily ? dailyRules : S).choosePlay(hands[seat], trick, ctx);
     }
     removeCard(seat, card);
     trick.push({ seat, card });
@@ -3651,7 +3652,7 @@ async function playDaily(practice) {
   showDailyResult();
 }
 
-function bootDaily() {
+async function bootDaily() {
   level = 'hard';
   paintLevel();
   document.body.classList.add('is-daily');
@@ -3659,6 +3660,7 @@ function bootDaily() {
   link.href = '/sheepshead';
   link.textContent = 'Regular game';
   daily = Daily.dailyDeal(S, Daily.localDay());
+  if (Daily.usesOldPlay(daily.day)) dailyRules = await import('/sheepshead-20261229.js');
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(Daily.SAVE_KEY)); } catch (_) { /* start over */ }
   dailySave = Daily.openSave(saved, daily.day);
