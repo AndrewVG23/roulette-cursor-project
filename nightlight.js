@@ -9,10 +9,11 @@
   const HAZE = [64, 60, 63];        // the glow over the city, where all distance ends
   const NIGHT = [98, 103, 122];     // light left where no lamp reaches
   const LAMP = [255, 196, 132];
+  const GLOW = [255, 226, 168];     // many lamps together, spread thin
   const SHOP = [255, 184, 112];
   const BEAM = [255, 238, 208];
-  const REACH = 62;                 // how far along the street one lamp carries
-  const WIDE = 128;                 // and how far across it
+  const REACH = 448;                // how far along the street one lamp carries
+  const WIDE = 128;                 // and how far across it, in road units
   const COLS = 288;
   const PAD = 40;
 
@@ -38,6 +39,37 @@
     g.restore();
   }
 
+  // How much lamplight reaches a spot along the street from each side. Every
+  // lamp swells and fades over several lamp gaps, so together they add up to a
+  // steady level and nothing blinks as you drive under them.
+  function steady(lamps, z, side) {
+    let sum = 0;
+    for (const l of lamps) {
+      if (l.x * side < 0) continue;
+      const t = Math.abs(l.z - z) / REACH;
+      if (t < 1) sum += 0.5 + 0.5 * Math.cos(Math.PI * t);
+    }
+    return Math.min(1, sum / 2);
+  }
+
+  // That steady light as a soft-edged band down one side of the street
+  function band(o, side, near, a) {
+    if (a < 0.01) return;
+    const mid = side * 0.95, spots = [];
+    for (let i = 0; i <= 9; i++) spots.push(near + 1000 * (i / 9) ** 2);
+    // Whole steps of plain colour: see-through layers round off into stripes.
+    // Far off the haze has already taken over, so no fade is needed.
+    const layers = 8;
+    g.fillStyle = `rgb(${GLOW.map((c) => Math.round(c * a / layers))})`;
+    for (let n = 1; n <= layers; n++) {
+      const half = WIDE / 100 * 1.5 * n / layers;
+      g.beginPath();
+      spots.forEach((z, i) => { const p = o.at(mid - half, z); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); });
+      for (let i = spots.length - 1; i >= 0; i--) { const p = o.at(mid + half, spots[i]); g.lineTo(p.x, p.y); }
+      g.fill();
+    }
+  }
+
   // o: ctx, W, H, top (where the ground meets the sky), at(x, z) => screen spot,
   // clear(y) => 0 far .. 1 near, camZ, z, x (your car), lamps, shops [{x, z, half}]
   function ground(o) {
@@ -61,15 +93,19 @@
     g.setTransform(k, 0, 0, rows / tall, PAD * k, -top * rows / tall);
     g.globalCompositeOperation = 'lighter';
     const near = camZ + 26;
+    for (const side of [-1, 1]) band(o, side, near, 0.32 * steady(o.lamps, o.z, side));
+    // Single pools only show well ahead, where they drift slowly, and melt into
+    // the steady light long before you reach them
     for (const l of o.lamps) {
       const far = l.z - camZ;
-      if (far > 1000) continue;
-      pool(at, l.x, l.z, WIDE, REACH, near, LAMP, 0.88 * Math.min(1, (1000 - far) / 350));
+      if (far < 300 || far > 1000) continue;
+      const seen = Math.min(1, (far - 300) / 320);
+      pool(at, l.x, l.z, WIDE, 95, near, LAMP, 0.42 * seen * seen * Math.min(1, (1000 - far) / 350));
     }
     for (const s of o.shops) {
       const far = s.z - camZ;
       if (far > 560) continue;
-      pool(at, s.x, s.z, 46, s.half + 12, near, SHOP, 0.4 * Math.min(1, (560 - far) / 260));
+      pool(at, s.x, s.z, 50, s.half + 45, near, SHOP, 0.2 * Math.min(1, (560 - far) / 260));
     }
     // Low beams: two soft lobes that run together a few car lengths ahead
     for (const [ahead, half, spread, long, a] of [[70, 36, 0.13, 42, 0.36], [140, 56, 0.16, 80, 0.46], [270, 84, 0.18, 150, 0.4]]) {
@@ -86,11 +122,7 @@
   // How brightly something standing in the street is lit, about 0.4 to 1.
   function on(lamps, x, z, car) {
     let sum = 0.46;
-    for (const l of lamps) {
-      const dz = (l.z - z) / (REACH * 1.15), dx = (l.x - x) / 1.5;
-      const far = dz * dz + dx * dx;
-      if (far < 1) sum += 0.5 * (1 - far) * (1 - far);
-    }
+    for (const side of [-1, 1]) sum += 0.2 * steady(lamps, z, side) * Math.max(0, 1 - Math.abs(x - side * 0.95) / 2.4);
     if (car) {
       const ahead = z - car.z;
       if (ahead > 20 && ahead < 320) sum += 0.34 * (1 - ahead / 320) * Math.max(0, 1 - Math.abs(x - car.x) / 0.9);

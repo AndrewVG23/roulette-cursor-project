@@ -85,7 +85,7 @@
   <script src="rhyme-gloss.js?v=20261202"></script>
   <script src="phone.js?v=20270106"></script>
   <script src="wreck.js?v=20270109"></script>
-  <script src="nightlight.js?v=20261230"></script>
+  <script src="nightlight.js?v=20261231"></script>
   <script src="foliage.js?v=20261231"></script>
   <script src="pavement.js?v=20261230"></script>
 <script src="metallic.js?v=20261230"></script>
@@ -12270,7 +12270,8 @@
         x: WRX_W * (0.5 + pr.side * 0.3 - (d.playerX || 0) * 0.2),
         // Slides from the roof down to the bumper as the lamp goes by overhead.
         y: 40 + (90 - ahead) / 160 * 330,
-        rx: 300, ry: 78, rgb: '255,196,118', a: 0.5 * near * near
+        // Slides over the paint at a crawl; at speed it would only flicker
+        rx: 320, ry: 130, rgb: '255,196,118', a: 0.34 * near * near / (1 + Math.abs(d.speed || 0) / 18)
       });
     }
     const cop = d.chaser;
@@ -12459,7 +12460,7 @@
     for (const pr of d.props) {
       if (pr.kind !== 'light') continue;
       const s = routeSignedDist(d.z, pr.z, len);
-      if (s < -190 || s > 900) continue;
+      if (s < -460 || s > 1400) continue;
       nightLamps.push({ x: pr.side * ((DW.ROAD + DW.WALK) * 0.5 + (pr.xOff || 0) - 0.42), z: d.z + s });
     }
     const shops = [];
