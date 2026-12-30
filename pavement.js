@@ -1,4 +1,4 @@
-// Night Drive sidewalks. The wear on the concrete (speckle, stains, cracks,
+// Night Drive sidewalks and asphalt. The wear on the concrete (speckle, stains, cracks,
 // patches, gum) is painted once as light and dark marks on clear sheets, then
 // laid along both sides of the street in perspective. The page draws the curb
 // and the joints between slabs itself, as exact lines.
@@ -214,19 +214,194 @@
     ctx.restore();
   }
 
+  // Asphalt: stone chips in tar, two darker tracks per lane where tyres have
+  // polished it, oil down the middle of the lanes, cracks sealed with tar and a
+  // patch or two. Laid over the paint as well, so the lines wear with the road.
+  const TAR = { WIDE: 200, LONG: 260, PX: 7, SHEETS: 2, LANES: [-71, -21, 21, 71] };
+  function* paintTar(n) { // in short steps, so painting never holds up a frame
+    const r = rng(n * 131 + 29);
+    const w = TAR.WIDE * TAR.PX, h = TAR.LONG * TAR.PX;
+    const c = canvas(w, h), g = c.getContext('2d');
+    const dark = (a) => `rgba(12,12,16,${a})`;
+    const pale = (a) => `rgba(236,232,224,${a})`;
+    const X = (u) => (u + TAR.WIDE / 2) * TAR.PX; // from the middle of the road
+
+    // Tyre tracks and the oily strip between them, the same all along
+    const strip = (mid, half, a) => {
+      const s = g.createLinearGradient(X(mid - half), 0, X(mid + half), 0);
+      for (const [t, k] of [[0, 0], [0.3, 0.8], [0.5, 1], [0.7, 0.8], [1, 0]]) s.addColorStop(t, dark(a * k));
+      g.fillStyle = s;
+      g.fillRect(X(mid - half), 0, half * 2 * TAR.PX, h);
+    };
+    for (const lane of TAR.LANES) {
+      strip(lane - 11, 8, 0.15);
+      strip(lane + 11, 8, 0.15);
+      strip(lane, 5, 0.1);
+    }
+
+    // Uneven tar, light and dark. Kept off the ends, where sheets meet.
+    const blot = (x, y, rx, ry, colour, a) => {
+      g.save();
+      g.translate(x, Math.max(ry, Math.min(h - ry, y)));
+      g.scale(rx, ry);
+      const s = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+      s.addColorStop(0, colour(a));
+      s.addColorStop(0.6, colour(a * 0.55));
+      s.addColorStop(1, colour(0));
+      g.fillStyle = s;
+      g.fillRect(-1, -1, 2, 2);
+      g.restore();
+    };
+    for (let i = 0; i < 60; i++) blot(r() * w, r() * h, 42 + r() * 150, 56 + r() * 210, r() < 0.6 ? dark : pale, 0.04 + r() * 0.07);
+    for (let i = 0; i < 9; i++) blot(X(TAR.LANES[Math.floor(r() * 4)] + (r() - 0.5) * 5), r() * h, 11 + r() * 20, 20 + r() * 42, dark, 0.16 + r() * 0.16);
+
+    // A trench dug up and filled in again
+    const px = X(n ? 30 : -84), py = h * (n ? 0.22 : 0.58), pw = (n ? 34 : 46) * TAR.PX, ph = (n ? 62 : 40) * TAR.PX;
+    g.fillStyle = dark(0.2);
+    g.fillRect(px, py, pw, ph);
+    g.strokeStyle = dark(0.5);
+    g.lineWidth = 5;
+    g.strokeRect(px, py, pw, ph);
+
+    // Fine wear along the way everyone drives, which still shows at speed
+    for (let i = 0; i < 900; i++) {
+      const long = (18 + r() * 70) * TAR.PX, y = r() * (h - long);
+      const s = g.createLinearGradient(0, y, 0, y + long), ink = r() < 0.5 ? pale : dark, a = ink === pale ? 0.03 + r() * 0.06 : 0.06 + r() * 0.1;
+      s.addColorStop(0, ink(0));
+      s.addColorStop(0.5, ink(a));
+      s.addColorStop(1, ink(0));
+      g.fillStyle = s;
+      g.fillRect(r() * w, y, 1.5 + r() * 4, long);
+    }
+    yield;
+
+    // The stones
+    for (let i = 0; i < 120000; i++) {
+      if (i % 8000 === 7999) yield;
+      const s = 1.2 + r() * r() * r() * 3.6, light = r() < 0.54;
+      g.fillStyle = light ? pale(0.05 + r() * r() * 0.32) : dark(0.12 + r() * 0.28);
+      g.fillRect(r() * w, r() * h, s, s * (0.7 + r() * 0.5));
+    }
+
+    // Cracks, some wandering along the road and some across, sealed with tar
+    const crack = (x, y, along, long, wide, a) => {
+      let lean = 0;
+      const pts = [[x, y]];
+      for (let gone = 0; gone < long;) {
+        const step = 10 + r() * 20;
+        lean = lean * 0.8 + (r() - 0.5) * 1.1;
+        if (along) { x += lean * step * 0.7; y += step; } else { x += step; y += lean * step * 0.7; }
+        if (y < 8 || y > h - 8 || x < 0 || x > w) break;
+        pts.push([x, y]);
+        gone += step;
+      }
+      g.lineJoin = g.lineCap = 'round';
+      for (const [colour, more, off] of [[pale(a * 0.16), 2.5, 1.5], [dark(a), 0, 0]]) {
+        g.strokeStyle = colour;
+        g.lineWidth = wide + more;
+        g.beginPath();
+        pts.forEach(([p, q], k) => (k ? g.lineTo(p + off, q + off) : g.moveTo(p + off, q + off)));
+        g.stroke();
+      }
+    };
+    for (let i = 0; i < 3; i++) crack(X(-90 + r() * 180), h * (0.05 + r() * 0.5), true, h * (0.2 + r() * 0.35), 5 + r() * 4, 0.5);
+    for (let i = 0; i < 3; i++) crack(X(-96 + r() * 110), h * (0.1 + r() * 0.8), false, w * (0.2 + r() * 0.4), 5 + r() * 4, 0.46);
+    for (let i = 0; i < 9; i++) crack(r() * w, h * (0.05 + r() * 0.85), r() < 0.5, 80 + r() * 220, 2.2, 0.5);
+    return c;
+  }
+
+  // Smaller copies, squashed separately across and along. Squashing it along the
+  // road is also what the eye does at speed, so fast driving uses those copies
+  // too: the stones run together into streaks instead of flickering.
+  const tar = [];
+  let tarSince = 0; // when the last sheet was ready; until then the road stays plain
+  function tarAt(n, across, along) {
+    const kept = tar[n];
+    const row = kept[across] || (kept[across] = []);
+    return row[along] || (row[along] = shrink(kept[0][0], (TAR.WIDE * TAR.PX) >> across, (TAR.LONG * TAR.PX) >> along));
+  }
+
+  // Laid in strips that meet under the painted lines, so each one leans its own
+  // way toward the horizon, and in slices that start on whole rows of the screen,
+  // so no seams show. seat(across, z): across in units from the middle of the
+  // road. travel: road units covered since the last frame.
+  const CUTS = [-100, -42, 0, 42, 100];
+  function asphalt(ctx, { seat, camZ, from, to, dots, travel = 0, fine = 0.0002, alpha = 1 }) {
+    if (!tarSince) return;
+    alpha *= Math.min(1, (performance.now() - tarSince) / 700);
+    const m = ctx.getTransform();
+    const line = (z, whole) => CUTS.map((u) => {
+      const p = seat(u, z);
+      const y = m.b * p.x + m.d * p.y + m.f;
+      return { x: m.a * p.x + m.c * p.y + m.e, y: whole ? Math.round(y) : y, scale: p.scale };
+    });
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    let rel = from, near = line(camZ + rel, true);
+    while (rel < to) {
+      const z0 = camZ + rel, tile = Math.floor(z0 / TAR.LONG + 1e-6);
+      const next = Math.min(rel + Math.max(0.5, rel * rel * fine), (tile + 1) * TAR.LONG - camZ, to);
+      const z1 = camZ + next, far = line(z1, true);
+      if (near[2].y - far[2].y < 1 && next < to && next < (tile + 1) * TAR.LONG - camZ) {
+        // Less than a row high: take a longer slice
+        fine *= 1.5;
+        continue;
+      }
+      const wide = near[2].scale * dots / TAR.PX;                         // screen dots per sheet dot
+      const tall = Math.min((near[2].y - far[2].y) / ((z1 - z0) * TAR.PX), 3.2 / (travel * TAR.PX || 1));
+      const across = Math.max(0, Math.min(4, Math.floor(-Math.log2(wide) + 0.3)));
+      const level = Math.max(0, Math.min(7, -Math.log2(Math.max(1e-3, tall)) + 0.3)), along = Math.floor(level);
+      // Each copy melts into the next, so there is no line where they change
+      const melt = along < 7 ? Math.max(0, (level - along - 0.5) * 2) : 0;
+      for (const [more, share] of melt > 0.02 ? [[0, 1 - melt], [1, melt]] : [[0, 1]]) {
+        const pic = tarAt(((tile % TAR.SHEETS) + TAR.SHEETS) % TAR.SHEETS, across, along + more);
+        const v0 = Math.max(0, (z0 - tile * TAR.LONG) / TAR.LONG * pic.height);
+        const rows = Math.min(pic.height, (z1 - tile * TAR.LONG) / TAR.LONG * pic.height) - v0;
+        if (rows <= 0.0005) continue;
+        // Every other pair is turned over, so the same patch is slow to return
+        const turn = Math.floor(tile / TAR.SHEETS) & 1, k = pic.width / TAR.WIDE;
+        ctx.globalAlpha = alpha * share * Math.min(1, (to - rel) / (to * 0.6));
+        for (let i = 0; i < CUTS.length - 1; i++) {
+          const a = near[i], b = near[i + 1], c = far[i], d = far[i + 1];
+          if (a.y <= c.y && b.y <= d.y) continue;
+          const u = CUTS[i] + TAR.WIDE / 2, w = (CUTS[i + 1] - CUTS[i]) * k;
+          const wx = (b.x - a.x + d.x - c.x) / 2, wy = (b.y - a.y + d.y - c.y) / 2;
+          const ox = (a.x + b.x - wx) / 2, oy = (a.y + b.y - wy) / 2, ex = (c.x + d.x - wx) / 2, ey = (c.y + d.y - wy) / 2;
+          ctx.setTransform(wx / w, wy / w, (ex - ox) / rows, (ey - oy) / rows, ox, oy);
+          if (turn) {
+            ctx.transform(-1, 0, 0, 1, w, 0);
+            ctx.drawImage(pic, (TAR.WIDE - u) * k - w, v0, w, rows, 0, 0, w, rows);
+          } else ctx.drawImage(pic, u * k, v0, w, rows, 0, 0, w, rows);
+        }
+      }
+      rel = next;
+      near = far;
+    }
+    ctx.restore();
+  }
+
   // Paint the sheets while the page is idle, so a drive never waits for them.
   function paintQuietly() {
     const later = root.requestIdleCallback ? (f) => root.requestIdleCallback(f, { timeout: 2500 }) : (f) => setTimeout(f, 90);
-    let n = 0;
+    let n = 0, tarring = null;
     const next = () => {
-      if (n >= SHEETS) return;
-      sheet(n++);
+      if (n < TAR.SHEETS) {
+        tarring = tarring || paintTar(n);
+        const step = tarring.next();
+        if (!step.done) return later(next);
+        tar[n] = [[step.value]];
+        tarring = null;
+        for (let along = 1; along < 8; along++) tarAt(n, 0, along);
+        if (n === TAR.SHEETS - 1) tarSince = performance.now();
+      } else if (n < TAR.SHEETS + SHEETS) sheet(n - TAR.SHEETS);
+      else return;
+      n++;
       later(next);
     };
     later(next);
   }
 
-  root.Pavement = { draw, sheet, WIDE, SLAB, CURB, LONG };
+  root.Pavement = { draw, asphalt, sheet, WIDE, SLAB, CURB, LONG };
   if (document.readyState === 'complete') paintQuietly();
   else root.addEventListener('load', paintQuietly, { once: true });
 })(window);

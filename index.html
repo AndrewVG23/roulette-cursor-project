@@ -83,11 +83,11 @@
   <script src="orientation.js?v=20261229"></script>
   <script src="music.js?v=20261230"></script>
   <script src="rhyme-gloss.js?v=20261202"></script>
-  <script src="phone.js?v=20270107"></script>
+  <script src="phone.js?v=20270108"></script>
   <script src="wreck.js?v=20270109"></script>
   <script src="nightlight.js?v=20261231"></script>
   <script src="foliage.js?v=20261231"></script>
-  <script src="pavement.js?v=20261230"></script>
+  <script src="pavement.js?v=20261231"></script>
 <script src="metallic.js?v=20261230"></script>
   <script src="city-blocks.js?v=20270108"></script>
   <style>
@@ -1390,24 +1390,23 @@
     .dpad.drive-mode .down { opacity: 0.35; pointer-events: none; }
     .panel-inner.drive-phase .controls { display: none; }
     /* Tapped open, the phone grows and lies on its side: map on the left of
-       the screen, places to go on the right. --open-l is its long side. */
-    .panel-inner.drive-phase.phone-open .phone-ctl {
+       the screen, places to go on the right. --open-l is its long side.
+       phone-big is the size; it outlasts phone-open while movePhone puts it back. */
+    .panel-inner.drive-phase.phone-big .phone-ctl {
       --open-l: clamp(430px, 40vw, 580px);
       width: var(--open-l) !important;
       height: calc(var(--open-l) * 540 / 1024) !important;
-      transform-origin: 0 100%;
-      animation: phone-grow 260ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .panel-inner.drive-phase.phone-open .phone-scene {
+    .panel-inner.drive-phase.phone-big .phone-scene {
       --phone-w: calc(var(--open-l) * 540 / 1024) !important;
       position: absolute;
       left: calc((var(--open-l) - var(--phone-w)) / 2);
       top: calc((var(--phone-w) - var(--open-l)) / 2);
       transform: rotate(-90deg);
-      animation: phone-lie-down 260ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    @keyframes phone-grow { from { transform: scale(0.45); } }
-    @keyframes phone-lie-down { from { transform: rotate(0deg); } }
+    .phone-actions { transition: opacity 160ms ease; }
+    .panel-inner.phone-moving .phone-actions { opacity: 0; }
+    .panel-inner:not(.phone-open) .map-nav { pointer-events: none; }
     .phone-map[hidden] { display: none; }
     .phone-map {
       /* The glass inside the rim, as phone.js draws it face on */
@@ -1422,14 +1421,12 @@
       border-radius: calc(var(--open-l, 430px) * 0.058);
       background: #0b0d10;
       pointer-events: none; /* a tap on the map reaches the phone and closes it */
-      animation: phone-map-on 180ms ease 130ms backwards;
     }
     .phone-scene:not(.is-solid) ~ .phone-map {
       --rim-x: 2.8%;
       --rim-y: 2.8%;
       border-radius: calc(var(--open-l, 430px) * 0.088);
     }
-    @keyframes phone-map-on { from { opacity: 0; } }
     /* The camera island, on the left now the phone is on its side */
     .phone-map::before {
       content: '';
@@ -1496,18 +1493,18 @@
       color: #14100a;
     }
     /* The rhyme buttons and song chip have nothing to sit beside while the map is up */
-    .panel-inner.phone-open > .freestyle-dock,
-    .panel-inner.phone-open > .now-playing { display: none !important; }
-    .panel-inner.phone-open .phone-actions {
+    .panel-inner.phone-big > .freestyle-dock,
+    .panel-inner.phone-big > .now-playing { display: none !important; }
+    .panel-inner.phone-big .phone-actions {
       left: 0;
       transform: none;
       flex-direction: row;
       width: auto;
     }
-    .panel-inner.phone-open .phone-action { min-width: 92px; }
+    .panel-inner.phone-big .phone-action { min-width: 92px; }
     /* Fingers: two columns of taller buttons */
     @media (hover: none), (pointer: coarse) {
-      .panel-inner.drive-phase.phone-open .phone-ctl { --open-l: min(calc(100vw - 20px), 470px); }
+      .panel-inner.drive-phase.phone-big .phone-ctl { --open-l: min(calc(100vw - 20px), 470px); }
       .map-nav {
         grid-template-columns: 1fr 1fr;
         width: 49%;
@@ -1523,17 +1520,12 @@
       }
     }
     @media (hover: none) and (orientation: landscape), (pointer: coarse) and (orientation: landscape) {
-      .panel-inner.drive-phase.phone-open .phone-ctl {
+      .panel-inner.drive-phase.phone-big .phone-ctl {
         --open-l: min(48vw, 470px, calc((100vh - 136px) * 1024 / 540));
       }
     }
     @media (hover: hover) and (pointer: fine) and (max-width: 520px) {
-      .panel-inner.drive-phase.phone-open .phone-ctl { --open-l: calc(100vw - 24px); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .panel-inner.drive-phase.phone-open .phone-ctl,
-      .panel-inner.drive-phase.phone-open .phone-scene,
-      .phone-map { animation: none; }
+      .panel-inner.drive-phase.phone-big .phone-ctl { --open-l: calc(100vw - 24px); }
     }
     .lives-pips {
       display: flex;
@@ -5401,14 +5393,16 @@
     dt = Math.min(0.05, Math.max(0, dt));
 
     if (isPhoneOpen() && !overlay.hidden) setHelpOpen(false);
-    const mapUp = isPhoneOpen();
+    const bigness = phoneBigness();
+    // Still until the map has faded, then the spin picks up as it stands
+    const mapUp = isPhoneOpen() || bigness > 0.5;
     if (mapUp) {
       // Shortest way round to face you, then hold still under the map
       const off = phoneYawDeg > 180 ? phoneYawDeg - 360 : phoneYawDeg;
       const left = Math.abs(off) < 0.5 || phoneReduceMotion.matches ? 0 : off * Math.exp(-dt * 16);
       phoneYawDeg = (left + 360) % 360;
       phoneSpinRate = 0;
-      if (off === 0 && phoneHeld) return;
+      if (off === 0 && phoneHeld && !phoneMove) return;
       phoneHeld = off === 0;
     } else if (!phoneReduceMotion.matches && !phoneSpinPaused && freestylePanel?.hidden !== false) {
       const faceOn = Math.cos(phoneYawRad()) > PHONE_SPIN_FACE_ON;
@@ -5426,7 +5420,7 @@
     applyPhoneYaw();
     // Street lamps slide across the glass at the speed you're driving.
     if (solidPhone) {
-      solidPhone.draw(phoneYawRad(), phoneReduceMotion.matches ? 0.3 : (state.drive?.z || 0) / 300, mapUp);
+      solidPhone.draw(phoneYawRad(), phoneReduceMotion.matches ? 0.3 : (state.drive?.z || 0) / 300, bigness);
     }
   }
 
@@ -5758,9 +5752,78 @@
     if (helpPanel.hidden === show) helpPanel.hidden = !show;
   }
 
+  // Opening and closing are one motion between the phone's place on the dash
+  // and its big sideways self. A tap part way through turns it round.
+  let phoneMove = null; // { opening, body, map } while it is on the way
+
+  // 0 in its place on the dash, 1 opened up
+  function phoneBigness() {
+    if (!phoneMove) return panelInner?.classList.contains('phone-big') ? 1 : 0;
+    const p = phoneMove.body.effect.getComputedTiming().progress ?? 1;
+    return Math.max(0, Math.min(1, phoneMove.opening ? p : 1 - p));
+  }
+
+  function settlePhone(open) {
+    const wasBig = panelInner?.classList.contains('phone-big');
+    const move = phoneMove;
+    phoneMove = null;
+    panelInner?.classList.toggle('phone-big', open);
+    panelInner?.classList.remove('phone-moving');
+    move?.body.cancel();
+    move?.map.cancel();
+    if (!open && phoneMapEl) phoneMapEl.hidden = true;
+    phoneHeld = false;
+    if (move && wasBig && !open) {
+      for (const el of [document.getElementById('freestyleDock'), nowPlayingEl]) {
+        el?.animate([{ opacity: 0 }, {}], { duration: 220, easing: 'ease-out' });
+      }
+    }
+  }
+
+  function movePhone(open) {
+    if (!panelInner || !phoneCtlEl) return;
+    if (phoneMove) {
+      if (phoneMove.toOpen === open) return;
+      phoneMove.toOpen = open;
+      phoneMove.body.reverse();
+      phoneMove.map.reverse();
+      return;
+    }
+    if (panelInner.classList.contains('phone-big') === open) return;
+    if (phoneReduceMotion.matches || !phoneCtlEl.animate) {
+      settlePhone(open);
+      return;
+    }
+    panelInner.classList.remove('phone-big');
+    const home = phoneSceneEl.getBoundingClientRect();
+    panelInner.classList.add('phone-big', 'phone-moving');
+    const big = phoneCtlEl.getBoundingClientRect();
+    phoneMapEl.hidden = false;
+    const dx = home.left + home.width / 2 - big.left - big.width / 2;
+    const dy = home.top + home.height / 2 - big.top - big.height / 2;
+    const away = { transform: `translate(${dx}px, ${dy}px) rotate(90deg) scale(${home.height / big.width})` };
+    const here = { transform: 'translate(0px, 0px) rotate(0deg) scale(1)' };
+    const timing = open
+      ? { duration: 340, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+      : { duration: 560, easing: 'cubic-bezier(0.5, 0, 0.18, 1.08)', fill: 'both' };
+    phoneMove = {
+      opening: open,
+      toOpen: open,
+      body: phoneCtlEl.animate(open ? [away, here] : [here, away], timing),
+      map: phoneMapEl.animate(
+        open
+          ? [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }]
+          : [{ opacity: 1 }, { opacity: 0, offset: 0.36 }, { opacity: 0 }],
+        { duration: timing.duration, fill: 'both' }
+      )
+    };
+    phoneMove.body.onfinish = () => settlePhone(phoneMove.toOpen);
+  }
+
   function setHelpOpen(open) {
     if (state.phase !== 'drive') {
       panelInner?.classList.remove('phone-open');
+      settlePhone(false);
       helpBtn?.setAttribute('aria-expanded', 'false');
       hideMapNav();
       updateReplayButton();
@@ -5769,6 +5832,7 @@
       return;
     }
     panelInner?.classList.toggle('phone-open', open);
+    movePhone(open);
     helpBtn?.setAttribute('aria-expanded', String(open));
     helpBtn?.setAttribute('aria-label', open ? 'Close the map' : 'Open the map on your phone');
     if (open && state.drive) syncMapNav(state.drive);
@@ -5993,7 +6057,8 @@
   }
 
   function hideMapNav() {
-    if (phoneMapEl) phoneMapEl.hidden = true;
+    // On the way back to the dash, settlePhone puts it away
+    if (phoneMapEl && !phoneMove) phoneMapEl.hidden = true;
   }
 
   function getNavExit(d, exitId) {
@@ -6060,6 +6125,7 @@
   function setPhaseUI() {
     if (state.phase !== 'drive') {
       panelInner?.classList.remove('phone-open');
+      settlePhone(false);
       helpBtn?.setAttribute('aria-expanded', 'false');
       stopPhoneRhymeLoop();
     }
@@ -13101,6 +13167,7 @@
     return [side(-1), side(1)];
   }
 
+  let roadEdges = null; // left and right edge of the asphalt this frame
   let roadTop = 0; // where the street meets the sky this frame
   function drawRoadway(d, zStart, segLen, segs) {
     const fogFar = segs * segLen;
@@ -13111,6 +13178,7 @@
     roadTop = mid[mid.length - 1].y;
     const wL = roadLine(rows, -DW.WALK), wR = roadLine(rows, DW.WALK);
     const pL = roadLine(rows, -DW.ROAD), pR = roadLine(rows, DW.ROAD);
+    roadEdges = [pL, pR];
     const at = (line, x) => line.map((p) => ({ x, y: p.y }));
     roadSurface(mid, solid([124, 120, 112]), [at(wL, -30), wL], [wR, at(wR, W + 30)]);
     roadSurface(mid, solid([152, 148, 140]), [wL, pL], [pR, wR]);
@@ -13119,24 +13187,7 @@
     drawLake(d, rows, fogAt);
     roadFill(roadFade(mid, (rel) => `rgba(210,200,170,${0.26 * (1 - fogAt(rel))})`), roadStroke(pL, 1.4), roadStroke(pR, 1.4));
 
-    // Dashed lane marks — fade at dash boundaries so stripes don't pop
-    const dashPeriod = segLen * 3;
-    const lanes = [roadLine(rows, -DW.LANE), roadLine(rows, DW.LANE)];
-    for (let i = rows.length - 2; i >= 0; i--) {
-      const z0 = rows[i].z;
-      if (Math.floor(z0 / dashPeriod) % 2 !== 0) continue;
-      const phase = (z0 % dashPeriod) / dashPeriod;
-      const dashAlpha = phase < 0.12 ? phase / 0.12 : phase > 0.88 ? (1 - phase) / 0.12 : 1;
-      ctx.strokeStyle = `rgba(236,232,220,${0.5 * (1 - fogAt(mid[i].relZ)) * dashAlpha})`;
-      ctx.lineWidth = Math.max(1, 1.6 * mid[i].scale);
-      ctx.beginPath();
-      for (const lane of lanes) {
-        const a = lane[i], b = lane[i + 1], part = segLen / (rows[i + 1].z - z0);
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(a.x + (b.x - a.x) * part, a.y + (b.y - a.y) * part);
-      }
-      ctx.stroke();
-    }
+    drawDashes(d, rows[rows.length - 1].z, fogAt);
 
     // Double yellow, as ribbons whose edges taper and bend with the lane
     roadFill(
@@ -13144,6 +13195,62 @@
       [roadLine(rows, -0.042), roadLine(rows, -0.020)],
       [roadLine(rows, 0.020), roadLine(rows, 0.042)]
     );
+  }
+
+  // The wear on the road, over the paint and the crossings and under the light
+  function drawAsphalt(d) {
+    if (!window.Pavement?.asphalt) return;
+    const camZ = d.z - (d.camBack || 110);
+    ctx.save();
+    if (!quality.lite) {
+      ctx.beginPath();
+      roadShape(roadEdges[0], roadEdges[1]);
+      ctx.clip();
+    }
+    window.Pavement.asphalt(ctx, {
+      seat: (across, z) => projectWorld(across / 100, 0, z, d),
+      camZ, from: Math.max(24, (d.camY || 46) * 300 / (H * 0.56)), to: quality.lite ? 260 : 620,
+      dots: canvas.height / H, travel: (d.speed || 0) * DW.MPH_Z / 60, fine: quality.lite ? 0.0008 : 0.0002
+    });
+    ctx.restore();
+  }
+
+  // Dashed lane marks. Each one is fixed to its own stretch of road and drawn as
+  // an exact shape, so it slides toward you instead of hopping between slices of
+  // the street. Far off, where dashes are finer than the screen can show, they
+  // melt into one faint line rather than flicker.
+  const DASH = { LONG: 42, EVERY: 84, HALF: 0.01 };
+  function drawDashes(d, zFar, fogAt) {
+    const camZ = d.z - (d.camBack || 110);
+    const near = camZ + 14;
+    const paint = (z0, z1, alpha) => {
+      z0 = Math.max(z0, near);
+      z1 = Math.min(z1, zFar);
+      if (z1 <= z0 || alpha < 0.01) return;
+      const cuts = 4; // enough to bend with the street
+      ctx.fillStyle = `rgba(236,232,220,${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      for (const lane of [-DW.LANE, DW.LANE]) {
+        const left = [], right = [];
+        for (let i = 0; i <= cuts; i++) {
+          const p = projectWorld(lane, 0, z0 + (z1 - z0) * i / cuts, d);
+          const half = Math.max(0.5, DASH.HALF * 100 * p.scale);
+          left.push({ x: p.x - half, y: p.y });
+          right.push({ x: p.x + half, y: p.y });
+        }
+        roadShape(left, right);
+      }
+      ctx.fill();
+    };
+    for (let n = Math.floor(near / DASH.EVERY); n * DASH.EVERY < zFar; n++) {
+      const z = n * DASH.EVERY;
+      const rel = Math.max(14, z + DASH.LONG / 2 - camZ);
+      const tall = (d.camY || 46) * 300 * DASH.EVERY / (rel * rel); // one dash and gap on screen
+      const clear = Math.max(0, Math.min(1, (tall - 2.5) / 6));
+      const alpha = 0.6 * (1 - fogAt(rel));
+      paint(z, z + DASH.LONG, alpha * (0.5 + 0.5 * clear));
+      paint(z + DASH.LONG, z + DASH.EVERY, alpha * (0.5 - 0.5 * clear));
+    }
   }
 
   // Concrete: the worn surface, then the curb and the joints between the slabs
@@ -16908,6 +17015,7 @@
     const city = realBlocks();
     const view = city ? cityView(d) : null;
     if (city) for (const c of city.cross) window.CityBlocks.drawCrossRoad(c, view, routeSignedDist(d.z, c.z, pathLen));
+    drawAsphalt(d);
     if (window.NightLight) lightGround(d, city, pathLen);
     else drawPlayerHeadlights(d);
 

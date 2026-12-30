@@ -484,7 +484,7 @@
         stale = true;
       },
       // yaw in radians, 0 facing you. travel moves the street lamps along.
-      // flat drops the slight tilt, so the screen is a true rectangle.
+      // flat, 0 to 1, takes out the slight tilt; at 1 the screen is a true rectangle.
       draw(yaw, travel, flat) {
         last = [yaw, travel, flat];
         if (lost || !canvas.width) return;
@@ -517,8 +517,8 @@
         gl.enable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
         gl.useProgram(phone);
-        const ct = Math.cos(flat ? 0 : TILT);
-        const st = Math.sin(flat ? 0 : TILT);
+        const ct = Math.cos(TILT * (1 - (flat || 0)));
+        const st = Math.sin(TILT * (1 - (flat || 0)));
         gl.uniformMatrix3fv(u.turn, false, [c, st * s, -ct * s, 0, ct, st, s, -st * c, ct * c]);
         gl.uniform3f(u.lens, lx, ly, 0);
         gl.uniform1f(u.travel, travel || 0);
