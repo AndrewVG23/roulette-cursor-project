@@ -14,7 +14,7 @@
   const PX = { floor: 14, bay: 14, ground: 38 };
   const SEE = 1500;
   const KEEP = 130;    // pictures held at once
-  const HAZE = '50,47,54';
+  const HAZE = '64,60,63';
 
   // wall, trim, glass, window style
   const LOOKS = {
@@ -99,6 +99,9 @@
       g.fillStyle = `rgba(0,0,0,${(rnd() * 0.07).toFixed(3)})`;
       g.fillRect(0, y, w, 7);
     }
+    // Anything that glows is kept back and painted after the night goes on
+    const glows = [];
+    const glow = (colour, x, y, wide, high, a = 1, bar = false) => glows.push([colour, x, y, wide, high, a, bar]);
     const lit = l.look === 'vacant' ? 0 : l.home ? 0.27 : 0.15;
     const warm = ['#c99a58', '#b98a52', '#d6b27a', '#8f7a5c', '#a7a08c'];
     for (let f = 1; f < l.floors; f++) {
@@ -120,8 +123,9 @@
         const x = b * PX.bay, on = rnd() < lit;
         const inset = style === 'curtain' ? 1 : style === 'band' ? 1.5 : 3.5;
         const ww = PX.bay - inset * 2, wy = y + (style === 'curtain' ? 1 : 2), wh = style === 'curtain' ? PX.floor - 3 : style === 'band' ? PX.floor - 6 : PX.floor - 5;
-        g.fillStyle = on ? warm[(rnd() * warm.length) | 0] : glass;
-        g.globalAlpha = on ? 0.5 + rnd() * 0.4 : 1;
+        const shine = on ? [warm[(rnd() * warm.length) | 0], 0.6 + rnd() * 0.4] : null;
+        if (on && style !== 'arch') glow(shine[0], x + inset, wy, ww, wh, shine[1], style === 'hole' || style === 'board');
+        g.fillStyle = on && style === 'arch' ? shine[0] : glass;
         if (style === 'arch') {
           g.beginPath();
           g.arc(x + PX.bay / 2, wy + ww / 2, ww / 2, Math.PI, 0);
@@ -166,13 +170,15 @@
       const door = (bays / 2) | 0;
       for (let b = 0; b < bays; b++) {
         const x = b * PX.bay;
-        const glow = small ? rnd() < 0.3 : b === door || (!l.home && rnd() < 0.5);
-        g.fillStyle = glow ? '#97784d' : '#1b2027';
-        if (small) g.fillRect(x + 4, gy + 11, PX.bay - 8, 13);
-        else g.fillRect(x + 1.5, gy + 11, PX.bay - 3, PX.ground - 14);
+        const open = small ? rnd() < 0.3 : b === door || (!l.home && rnd() < 0.5);
+        g.fillStyle = '#1b2027';
+        const pane = small ? [x + 4, gy + 11, PX.bay - 8, 13] : [x + 1.5, gy + 11, PX.bay - 3, PX.ground - 14];
+        g.fillRect(...pane);
+        if (open && b !== door) glow('#b38c58', ...pane, 0.85);
         if (b === door) {
           g.fillStyle = small ? '#2a1a14' : '#c39e68';
           g.fillRect(x + 4, gy + 14, PX.bay - 8, PX.ground - 14);
+          if (!small) glow('#d8b27a', x + 4, gy + 14, PX.bay - 8, PX.ground - 14);
         }
       }
       for (const s of l.shops) {
@@ -181,11 +187,9 @@
         g.fillRect(mid - hw, gy + 3, hw * 2, PX.ground - 3);
         const n = Math.max(2, Math.round(hw / 6));
         for (let i = 0; i < n; i++) {
-          g.fillStyle = i === (n >> 1) ? '#7e6340' : ['#b98f56', '#c79f66', '#a98456'][i % 3];
-          g.fillRect(mid - hw + 1.5 + i * (hw * 2 - 3) / n, gy + 16, (hw * 2 - 3) / n - 1.2, PX.ground - 19);
+          glow(i === (n >> 1) ? '#8e7048' : ['#d2a566', '#deb478', '#c09764'][i % 3], mid - hw + 1.5 + i * (hw * 2 - 3) / n, gy + 16, (hw * 2 - 3) / n - 1.2, PX.ground - 19);
         }
-        g.fillStyle = 'rgba(20,16,14,0.45)';
-        for (let i = 0; i < n * 2; i++) g.fillRect(mid - hw + 2 + rnd() * (hw * 2 - 5), h - 9 - rnd() * 6, 2.4, 9);
+        for (let i = 0; i < n * 2; i++) glow('#14100e', mid - hw + 2 + rnd() * (hw * 2 - 5), h - 9 - rnd() * 6, 2.4, 9, 0.45);
       }
     }
     if (l.roof === 'cornice' || l.roof === 'mansard') {
@@ -195,6 +199,25 @@
       g.fillRect(0, 4, w, 1.5);
       for (let x = 1; x < w; x += 5) g.fillRect(x, 1.5, 2, 2.5);
     }
+    // Night: street lamps reach the first few floors, the rest is dim and blue
+    const span = Math.max(h, 190), night = g.createLinearGradient(0, h, 0, h - span);
+    const dim = end ? 0.8 : 1;
+    for (const [px, r, gr, b] of [[0, 255, 226, 190], [34, 240, 210, 178], [78, 186, 172, 164], [140, 138, 142, 160], [190, 122, 130, 156]]) {
+      night.addColorStop(px / span, `rgb(${[r, gr, b].map((c) => Math.round(c * dim))})`);
+    }
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = night;
+    g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
+    for (const [colour, x, y, wide, high, a, bar] of glows) {
+      g.globalAlpha = a;
+      g.fillStyle = colour;
+      g.fillRect(x, y, wide, high);
+      if (!bar) continue;
+      g.fillStyle = 'rgba(20,14,10,0.55)';
+      g.fillRect(x + wide / 2 - 0.5, y, 1, high);
+    }
+    g.globalAlpha = 1;
     pic = { c, w: c.width, h: c.height, fine: v.fine };
     city.pictures.set(key, pic);
     if (city.pictures.size > KEEP) city.pictures.delete(city.pictures.keys().next().value);
@@ -504,7 +527,7 @@
     const z = v.z + ahead;
     if (z - 12 < v.camZ + 30 || z - v.camZ > 1000) return;
     const { ctx } = v;
-    ctx.fillStyle = `rgba(38,38,43,${Math.min(1, (1000 - (z - v.camZ)) / 300)})`;
+    ctx.fillStyle = `rgba(80,78,78,${Math.min(1, (1000 - (z - v.camZ)) / 300)})`;
     for (const side of c.left ? [-1] : [-1, 1]) {
       const a = v.at(side * 1.0, z - 12), b = v.at(side * 5.5, z - 12), e = v.at(side * 5.5, z + 12), f = v.at(side * 1.0, z + 12);
       ctx.beginPath();

@@ -225,8 +225,22 @@
     return c;
   }
 
+  // Night over a plant: blue and dim up top, a little lamplight lower down.
+  function night(c, low, high) {
+    const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, c.height);
+    f.addColorStop(0, `rgba(10,15,30,${1 - high})`);
+    f.addColorStop(0.75, `rgba(16,16,22,${1 - low})`);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = f;
+    g.fillRect(0, 0, c.width, c.height);
+    g.restore();
+  }
+
   // Three sizes, so far trees do not sparkle, and a flat haze-coloured copy.
   function finish(big, haze) {
+    night(big, 0.62, 0.5);
     const sizes = [big];
     for (let n = 0; n < 2; n++) {
       let from = sizes[sizes.length - 1];
@@ -247,7 +261,7 @@
   }
 
   const TREES = [['maple', 11], ['locust', 24], ['elm', 37], ['locust', 58], ['maple', 71]];
-  const HAZE = [126, 120, 108];
+  const HAZE = [64, 60, 63];
   const BEDS = {
     tree: TREES.map(([kind, seed]) => () => finish(growTree(kind, seed), HAZE)),
     shrub: [5, 19].map((seed) => () => finish(growShrub(seed), HAZE)),
