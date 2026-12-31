@@ -1,5 +1,6 @@
 // Builds assets/chicago-blocks.js: the real buildings, businesses and cross
-// streets along the Night Drive route, from OpenStreetMap.
+// streets along the Night Drive route, from OpenStreetMap, with floor counts
+// and building years from the City of Chicago's Building Footprints.
 //
 //   node scripts/build-chicago-blocks.mjs [folder for the downloads]
 //
@@ -39,6 +40,28 @@ async function load(name) {
   return JSON.parse(readFileSync(file, 'utf8')).elements;
 }
 
+// City of Chicago Building Footprints: floors and year built, by outline
+async function loadCity() {
+  const file = join(CACHE, 'city.json');
+  if (!existsSync(file)) {
+    const [s, w, n, e] = BOX.split(',');
+    const q = new URLSearchParams({
+      $select: 'the_geom,f_add1,st_name1,stories,no_stories,year_built,bldg_name1,bldg_statu',
+      $where: `within_box(the_geom,${n},${w},${s},${e})`, $limit: '20000'
+    });
+    const res = await fetch(`https://data.cityofchicago.org/resource/syp8-uezg.json?${q}`);
+    if (!res.ok) throw new Error(`City of Chicago: ${res.status}`);
+    writeFileSync(file, await res.text());
+  }
+  return JSON.parse(readFileSync(file, 'utf8')).filter((r) => r.the_geom && r.bldg_statu !== 'PROPOSED').map((r) => {
+    const ring = r.the_geom.coordinates[0][0];
+    return {
+      ring, floors: Math.max(+r.stories || 0, 0), year: +r.year_built > 1800 ? +r.year_built : 0,
+      lat: ring.reduce((a, p) => a + p[1], 0) / ring.length, lon: ring.reduce((a, p) => a + p[0], 0) / ring.length
+    };
+  });
+}
+
 // Checked by hand on Dec 28, 2026. OpenStreetMap still lists these, but they
 // have closed, been renamed, or could not be confirmed.
 const LEAVE_OUT = [
@@ -74,28 +97,96 @@ const KEEP_FIRST = [
   'Joe\'s Seafood, Prime Steak & Stone Crab', 'Whole Foods Market', 'Mastro\'s Steakhouse', 'Clark Street Ale House - River North'
 ];
 
-// Fronts described from the buildings themselves: wall material, roof shape.
-const LOOK = {
-  '860 Lake Shore Drive': ['steel'], '880 Lake Shore Drive': ['steel'],
-  'Esplanade Apartments I': ['darkglass'], 'Esplanade Apartments II': ['darkglass'],
-  '1000 North Lake Shore Plaza': ['concrete'], '840 North Lake Shore Drive': ['limestone'], 'Lake Shore Center': ['tan'],
-  'Abbott Hall': ['limestone'], 'Arthur Rubloff Building': ['glass'], 'Levy Mayer Hall': ['limestone'],
-  '999 North Lake Shore Drive': ['brick', 'mansard'], '229 East Lake Shore Drive': ['limestone'],
-  '219 East Lake Shore Drive': ['limestone'], '209 East Lake Shore Drive': ['limestone'], '199 East Lake Shore Drive': ['limestone'],
-  'Drake Tower': ['tan'], 'The Carlyle': ['limestone'], 'The Deco North Lake Shore': ['brick'],
-  'International Museum of Surgical Science': ['limestone', 'cornice'], 'International College of Surgeons': ['limestone', 'cornice'],
-  'Consulate General of the Republic of Poland in Chicago': ['limestone', 'cornice'],
-  '1550 North Lake Shore Drive': ['concrete'], '1555 North Astor': ['concrete'],
-  'Archbishop\'s House': ['brick', 'chimneys'], 'Germania Club Building': ['tan', 'cornice'],
-  'The Newberry Library': ['granite', 'cornice'], 'Bush Temple of Music': ['tan', 'mansard'],
-  'Chicago History Museum': ['brick'], 'Fort Dearborn Post Office': ['tan'], 'Portillo\'s': ['brick'],
-  'Optima Signature': ['glass'], 'Time-Life Building': ['bronze'], 'One Bennett Park': ['limestone'],
-  'American Medical Association': ['glass'], 'InterContinental Chicago Hotel': ['limestone', 'cornice'],
-  'The Sinclair': ['glass'], 'The Aurélien': ['glass'], 'Parkview West': ['glass'], 'Moment': ['glass'],
-  'Streeter Place': ['concrete'], 'The Streeter': ['concrete'], 'Viceroy Chicago': ['glass'], '500 North Lake Shore Drive': ['glass'],
-  'Lake Shore Plaza': ['concrete'], 'Hotel Felix': ['tan'], 'Former Rainforest Cafe': ['vacant'], 'Former Hard Rock Cafe': ['vacant']
+// Floor counts that neither map has right: [floors, where it was checked]
+const FLOORS = {
+  'Drake Tower': [30, 'skyscrapercenter.com'], 'The Mayfair Condominiums': [18, 'skyscraperpage.com'],
+  'The Drake Hotel': [13, 'City of Chicago'], 'The Sinclair': [35, 'skyscrapercenter.com'], '61 Banks Street': [8, 'draperandkramer.com'],
+  'Chicago Marriott Downtown Magnificent Mile': [46, 'skydb.net'], 'Bush Temple of Music': [5, 'National Register form: five and a roof storey'],
+  'The Newberry Library': [5, 'five tall storeys to the street'], 'The Shops at North Bridge': [5, 'mall front'], 'Viceroy Chicago': [18, 'gpchicago.com'], 'North Bridge Self Park': [6, 'decks only; the hotel above is its own building']
 };
-for (const n of ['Kilmer', 'Faulkner', 'Alcott', 'Bryant', 'Lowell', 'Cummings', 'Dickinson', 'Eliot']) LOOK[`${n} House`] = ['concrete'];
+
+// Each front as it stands: how it is built (see LOOKS in facades.js), its
+// roof, and a narrower tower if it has one: [floors, share of the width, roof].
+// Checked against openly licensed photos on Wikimedia Commons and the state's
+// 2022 North Lake Shore Drive historic survey.
+const LOOK = {
+  '680 North Lake Shore Drive': ['mart', '', [29, 0.3, 'spire']], '600 Lake Shore Drive': ['glassslab'], '530 Lake Shore Drive': ['postmodern'],
+  '540 Lake Shore Drive': ['loft'], 'The Wade': ['concrete'], 'Abbott Hall': ['collegiate'], 'Levy Mayer Hall': ['collegiate'],
+  'Arthur Rubloff Building': ['silver'], '840 North Lake Shore Drive': ['limestone'], 'Lake Shore Center': ['buffband'],
+  'The Plaza on DeWitt': ['grid'], '860 Lake Shore Drive': ['steel'], '880 Lake Shore Drive': ['steel'], '257 East Delaware Place': ['buff'],
+  'Esplanade Apartments I': ['darkglass'], 'Esplanade Apartments II': ['darkglass'], '990 North Lake Shore Drive': ['ribs'],
+  '999 North Lake Shore Drive': ['redbay', 'mansard'], '229 East Lake Shore Drive': ['limestone'], '219 East Lake Shore Drive': ['limestone'],
+  '209 East Lake Shore Drive': ['limestone'], '199 East Lake Shore Drive': ['limestone'], 'The Mayfair Condominiums': ['limestone'],
+  'Drake Tower': ['tan'], 'The Drake Hotel': ['drake'], '1000 North Lake Shore Plaza': ['greenslab'], 'The Carlyle': ['slab'],
+  '1100 North Lake Shore Drive': ['whitegrid'], '1110 North Lake Shore Drive': ['whitegrid'], '1120 North Lake Shore Drive': ['tan'],
+  '1130 North Lake Shore Drive': ['redbay'], '1150 North Lake Shore Drive': ['buffband'], '1200 North Lake Shore Drive': ['limestone'],
+  '1212 Lake Shore Drive Condominium': ['tanribs'], '1240 North Lake Shore Drive': ['grid'], '1242 North Lake Shore Drive': ['buff'],
+  '1300 North Lake Shore Drive': ['glassslab'], '61 Banks Street': ['poststone'], '1350 North Lake Shore Drive': ['brickband'],
+  '1360 North Lake Shore Drive': ['brickband'], 'The Deco North Lake Shore': ['buff'], '1418 North Lake Shore Drive': ['postmodern'],
+  '1420 North Lake Shore Drive': ['tan'], '1430 North Lake Shore Drive': ['buff'], '1440 North Lake Shore Drive': ['brickband'],
+  '1448 North Lake Shore Drive': ['tan'], '1500 North Lake Shore Drive': ['limestone'], '1540 North Lake Shore Drive': ['redbay', 'mansard'],
+  '1550 North Lake Shore Drive': ['slab'], '1555 North Astor': ['tanribs'], 'International Museum of Surgical Science': ['limestone', 'cornice'],
+  'International College of Surgeons': ['limestone', 'cornice'], 'Consulate General of the Republic of Poland in Chicago': ['limestone', 'cornice'],
+  'Archbishop\'s House': ['mansion', 'chimneys'], '1550 North State Parkway': ['limestone', 'mansard'], 'The Constellation': ['spine'],
+  'Chicago History Museum': ['museum', 'cornice'], 'Germania Club Building': ['loft', 'cornice'], 'Fortnightly of Chicago': ['redbay', 'cornice'],
+  '20 East Cedar': ['gothic'], '70 East Cedar Street': ['limestone'], '33 East Cedar Street': ['buffband'],
+  '40 East Cedar': ['brickband'], 'Viceroy Chicago': ['viceroy'], 'Newberry Plaza': ['tangrid'], '1111 North Dearborn': ['concrete'],
+  'Gold Coast Galleria': ['postmodern'], 'The Newberry Library': ['granite', 'cornice'], 'Bush Temple of Music': ['bush', 'mansard'],
+  'Perillo BMW': ['silver'], 'Fort Dearborn Post Office': ['lowmodern'], 'Portillo\'s': ['lowbrick'], 'McDonald\'s': ['glass'], 'U.S. Bank': ['brick'],
+  'Hotel Felix': ['tan'], 'Former Rainforest Cafe': ['vacant'], 'Former Hard Rock Cafe': ['vacant'], 'Blue Chicago': ['loft'],
+  'Grand Plaza Apartments': ['postgrey'], 'Grand Plaza': ['postgrey'], 'American Medical Association': ['ama'], 'AT&T': ['loft'],
+  'Chicago Marriott Downtown Magnificent Mile': ['tangrid'], 'InterContinental Chicago Hotel': ['limestone', 'cornice', [42, 0.42, '']],
+  'Michigan Terrace Condos': ['concrete'], 'Optima Signature': ['greenglass'], 'The Grand Ohio Condominiums': ['postmodern'], 'Time-Life Building': ['bronze'],
+  'One Bennett Park': ['limestone', '', [69, 0.6, '']], 'The Sinclair': ['blueglass'], 'The Aurélien': ['silver'], 'Parkview West': ['glassslab'],
+  'Moment': ['blueglass'], 'Streeter Place': ['glassslab'], 'The Streeter': ['glassslab'], '355 East Ohio Street': ['glass'], '500 North Lake Shore Drive': ['blueglass'],
+  'Lake Shore Plaza': ['greyband'], 'River East Center': ['silver'], 'Nordstrom': ['poststone'], 'The Shops at North Bridge': ['poststone'],
+  'The Church of Jesus Christ of Latter-day Saints': ['brickband']
+};
+for (const n of ['Faulkner', 'Alcott', 'Bryant', 'Lowell', 'Cummings', 'Dickinson', 'Eliot']) LOOK[`${n} House`] = ['whitegrid'];
+LOOK['Kilmer House'] = ['greyband'];
+const LOWER = { 'One Bennett Park': 55, 'InterContinental Chicago Hotel': 24, '680 North Lake Shore Drive': 16 };
+
+// The city's record for the footprint that covers most of a building
+function cityRecord(b, records) {
+  const ring = b.ring, votes = new Map();
+  const inside = (x, y, r) => {
+    let c = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+    return c;
+  };
+  const own = ring.map((p) => [p.lon, p.lat]), xs = own.map((p) => p[0]), ys = own.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const near = records.filter((r) => Math.abs(r.lat - b.lat) < 0.0014 && Math.abs(r.lon - b.lon) < 0.0018);
+  let spots = 0;
+  for (let i = 0; i < 12; i++) for (let j = 0; j < 12; j++) {
+    const x = x0 + (x1 - x0) * (i + 0.5) / 12, y = y0 + (y1 - y0) * (j + 0.5) / 12;
+    if (!inside(x, y, own)) continue;
+    spots++;
+    for (const r of near) if (inside(x, y, r.ring)) votes.set(r, (votes.get(r) || 0) + 1);
+  }
+  const best = [...votes].sort((a, c) => c[1] - a[1])[0];
+  return best && best[1] > spots * 0.5 ? best[0] : null;
+}
+
+// What a building of this kind and age is made of, when it is not named above
+function usualLook(b, l, floors, year, home, street) {
+  const h = hash(b.id), long = l.z1 - l.z0, addr = `${b.tags['addr:street'] || ''}`;
+  const pick = (...names) => [names[h % names.length]];
+  if (/Sandburg|Schiller/.test(addr) && floors < 6) return ['townhouse'];
+  if (/Sutton|Goethe/.test(addr) && floors < 6 || year >= 1960 && home && floors < 6) return ['townhouse80'];
+  if (floors <= 2) return year && year < 1940 ? pick('lowstone', 'lowbrick', 'loft') : pick('lowmodern', 'lowbrick', 'lowstone');
+  if (floors <= 5) {
+    if (year >= 1950) return pick('lowbrick', 'lowstone', 'lowmodern');
+    if (street === 'Cedar') return pick('greystone', 'greystone', 'redrow');
+    if (street === 'Lake Shore') return pick('greystone', 'limestone', 'redrow');
+    if (long > 46) return pick('loft', 'lofttan', 'loftgrey', 'loft');
+    return street === 'Division' ? pick('redrow', 'greystone', 'redrow', 'brownrow') : pick('redrow', 'brownrow', 'loft', 'lofttan');
+  }
+  if (year >= 2000) return floors > 15 ? pick('glassslab', 'glass', 'postgrey') : pick('poststone', 'postmodern', 'glassslab');
+  if (year >= 1980) return pick('postmodern', 'postgrey', 'concrete', 'postmodern');
+  if (year >= 1946 || (!year && floors > 24)) return floors > 15 ? pick('grid', 'slab', 'concrete', 'brickband') : pick('buffband', 'brickband', 'greyband');
+  return pick('tan', 'brick', 'buff', 'limestone');
+}
 
 const BLOCK_NO = {
   Grand: '530 N', Ohio: '600 N', Huron: '700 N', Chicago: '800 N', Delaware: '900 N', Oak: '1000 N',
@@ -158,13 +249,15 @@ const streetOf = (z) => z < 8878 ? 'Lake Shore' : z < 11528 ? 'North' : z < 1512
   : z < 17352 ? 'Lake Shore' : z < 18056 ? 'Cedar' : z < 18856 ? 'Maple' : z < 23356 ? 'Clark' : 'Grand';
 const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
-function buildLots(samples, elements) {
-  const buildings = [];
+function buildLots(samples, elements, records) {
+  const buildings = [], parts = [];
   for (const e of elements) {
     const ring = e.geometry || (e.members || []).filter((m) => m.role === 'outer' && m.geometry).flatMap((m) => m.geometry);
     const kind = e.tags.building;
     if (!ring || ring.length < 3 || ['roof', 'no', 'bridge', 'kiosk'].includes(kind)) continue;
     const lat = ring.reduce((s, p) => s + p.lat, 0) / ring.length, lon = ring.reduce((s, p) => s + p.lon, 0) / ring.length;
+    // Towers drawn separately inside a larger outline only lend their height
+    if (e.tags['building:part']) { parts.push({ lat, lon, floors: parseFloat(e.tags['building:levels']) || 0 }); continue; }
     buildings.push({ id: `${e.type}${e.id}`, tags: e.tags, ring, lat, lon });
   }
   const lots = [];
@@ -178,7 +271,7 @@ function buildLots(samples, elements) {
       const lake = p.z < 8800;
       // Lake Shore Drive's right side is the park and the lake
       if (lake && side === 1) { close(); continue; }
-      const nx = p.hn * side, ny = -p.he * side, reach = lake ? 112 : 48;
+      const nx = p.hn * side, ny = -p.he * side, reach = lake ? (p.z > 4140 && p.z < 4440 ? 190 : 112) : 48;
       let hit = null;
       for (const b of buildings) {
         if (Math.hypot((b.lon - p.lon) * M_LON, (b.lat - p.lat) * M_LAT) > 230) continue;
@@ -220,47 +313,35 @@ function buildLots(samples, elements) {
   let guessed = 0;
   const list = clear.map((l) => {
     const t = l.b.tags, name = t.name || '';
+    const known = name || [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ');
+    const deck = ['parking', 'garage'].includes(t.building) || /Self Park/.test(name);
+    const rec = cityRecord(l.b, records), year = parseInt(t.start_date, 10) || (rec && rec.year) || 0;
     let floors = parseFloat(t['building:levels']);
     if (!(floors > 0) && parseFloat(t.height) > 0) floors = Math.round(parseFloat(t.height) / 3.4);
+    if (!(floors > 0)) {
+      const lats = l.b.ring.map((p) => p.lat), lons = l.b.ring.map((p) => p.lon);
+      floors = Math.max(0, ...parts.filter((p) => p.lat > Math.min(...lats) && p.lat < Math.max(...lats) && p.lon > Math.min(...lons) && p.lon < Math.max(...lons)).map((p) => p.floors));
+    }
+    if (!(floors > 0) && !deck && rec) floors = rec.floors;
+    if (FLOORS[known]) floors = FLOORS[known][0];
     let guess = 0;
     if (!(floors > 0)) {
       guess = 1; guessed++;
       const long = l.z1 - l.z0 > 90;
-      floors = ['apartments', 'hotel', 'office'].includes(t.building) ? (long ? 14 : 5) : t.building === 'parking' || t.building === 'garage' ? 5 : 3 + hash(l.b.id) % 2;
+      floors = ['apartments', 'hotel', 'office'].includes(t.building) ? (long ? 14 : 5) : deck ? 5 : 3 + hash(l.b.id) % 2;
     }
     const d = l.ds.sort((a, b) => a - b)[l.ds.length >> 1];
     const set = l.z0 < 8800 ? 0.35 + Math.max(0, d - 43) / 26 : Math.max(0, d - 13) / 20;
-    let look = LOOK[name];
-    if (!look) {
-      const h = hash(l.b.id) % 10;
-      if (['parking', 'garage'].includes(t.building)) look = ['parking'];
-      else if (floors <= 5) look = [h < 5 ? 'brick' : h < 8 ? 'tan' : 'limestone', h % 3 === 0 ? 'cornice' : ''];
-      else if (floors <= 15) look = [h < 4 ? 'brick' : h < 8 ? 'tan' : 'limestone'];
-      else look = [h < 5 ? 'concrete' : h < 7 ? 'tan' : 'glass'];
-    }
+    const home = /apartments|residential|house|terrace|dormitory/.test(t.building) ? 1 : 0;
+    const look = LOOK[known] || (deck ? ['parking'] : usualLook(l.b, l, Math.round(floors), year, home, streetOf(l.z0)));
+    if (LOWER[known]) floors = LOWER[known];
     const no = [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ');
     return {
       z0: l.z0, z1: l.z1, side: l.side, floors: Math.min(75, Math.round(floors)), set: +Math.min(3, set).toFixed(2),
-      depth: +Math.max(0.5, Math.min(2.6, l.depth / 14)).toFixed(2), look: look[0], roof: look[1] || '', name, addr: no, guess,
-      home: /apartments|residential|house|terrace|dormitory/.test(t.building) ? 1 : 0
+      depth: +Math.max(0.5, Math.min(2.6, l.depth / 14)).toFixed(2), look: look[0], roof: look[1] || '', tower: look[2], name, addr: no, guess, home
     };
   }).sort((a, b) => a.z0 - b.z0 || a.side - b.side);
   return { list, guessed, total: list.length };
-}
-
-// Every other tall building, for the skyline behind the street
-function buildTall(elements) {
-  const known = /Willis|Trump|Aon Center|St\. Regis|Franklin|Prudential|311 South|Chase Tower|^Aqua|Blue Cross|Crain|875 N|900 N|Water Tower Place|Park Tower|Magnificent Mile$|Palmolive|One Chicago|Marina City|Wrigley|Tribune|NBC|Lake Point/;
-  const out = [];
-  for (const e of elements) {
-    const t = e.tags, ring = e.geometry || (e.members || []).filter((m) => m.geometry).flatMap((m) => m.geometry);
-    const floors = parseFloat(t['building:levels']) || 0, h = parseFloat(t.height) || floors * 3.2;
-    if (h < 60 || known.test(t.name || '') || !ring || ring.length < 3) continue;
-    const lats = ring.map((p) => p.lat), lons = ring.map((p) => p.lon);
-    const w = Math.sqrt(Math.max(200, (Math.max(...lats) - Math.min(...lats)) * M_LAT * (Math.max(...lons) - Math.min(...lons)) * M_LON));
-    out.push([+((Math.max(...lats) + Math.min(...lats)) / 2).toFixed(5), +((Math.max(...lons) + Math.min(...lons)) / 2).toFixed(5), Math.round(h), Math.round(Math.min(60, w))]);
-  }
-  return out.sort((a, b) => b[2] - a[2]);
 }
 
 // Phone map: outlines of the buildings near the drive and every named street.
@@ -379,25 +460,24 @@ const map = box.window.GOLD_COAST_MAP;
 const route = trueRoute(map.route);
 const samples = sampleRoute(route);
 const [places, buildings, streets] = [await load('places'), await load('buildings'), await load('streets')];
-const { list: lots, guessed } = buildLots(samples, buildings);
+const { list: lots, guessed } = buildLots(samples, buildings, await loadCity());
 const { shops, subway } = buildShops(samples, places, lots);
 const cross = buildCross(samples, streets);
-const tall = buildTall(buildings);
 
 const pack = (rows) => `[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]`;
 writeFileSync(join(ROOT, 'assets/chicago-blocks.js'), `/* Night Drive street fronts: real buildings, businesses and cross streets.
    Map data © OpenStreetMap contributors, ODbL (openstreetmap.org/copyright).
+   Some floor counts and years: City of Chicago, data.cityofchicago.org (modified).
    Built by scripts/build-chicago-blocks.mjs on ${new Date().toISOString().slice(0, 10)}. Do not edit by hand. */
 window.CHICAGO_BLOCKS = {
 credit: '© OpenStreetMap contributors',
 route: ${JSON.stringify(route)},
-lots: ${pack(lots.map((l) => [l.z0, l.z1, l.side, l.floors, l.set, l.depth, l.look, l.roof, l.home, l.name || l.addr]))},
+lots: ${pack(lots.map((l) => [l.z0, l.z1, l.side, l.floors, l.set, l.depth, l.look, l.roof, l.home, l.name || l.addr, ...(l.tower ? [l.tower] : [])]))},
 shops: ${pack(shops.map((s) => [s.z, s.side, s.half, s.name, s.kind, s.addr]))},
 cross: ${pack(cross.map((c) => [c.z, c.label, c.no, c.left]))},
 subway: ${pack(subway.map((s) => [s.z, s.side]))},
-tall: ${JSON.stringify(tall)},
 outlines: ${JSON.stringify(buildOutlines(samples, buildings))},
 streets: ${JSON.stringify(buildStreets(streets))}
 };
 `);
-console.log(`${lots.length} buildings (${guessed} without a floor count), ${shops.length} businesses, ${cross.length} cross streets, ${subway.length} subway entrances, ${tall.length} tall buildings`);
+console.log(`${lots.length} buildings (${guessed} without a floor count), ${shops.length} businesses, ${cross.length} cross streets, ${subway.length} subway entrances`);
