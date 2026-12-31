@@ -88,6 +88,7 @@
   <script src="nightlight.js?v=20261231"></script>
   <script src="foliage.js?v=20261231"></script>
   <script src="pavement.js?v=20261231"></script>
+  <script src="traffic-cars.js?v=20270111"></script>
 <script src="metallic.js?v=20261230"></script>
   <script src="city-blocks.js?v=20270108"></script>
   <style>
@@ -8632,6 +8633,7 @@
     if (def.kind === 'taxi') return '#d4a017';
     if (def.kind === 'bus') return '#e8e6e0';
     if (def.kind === 'police') return '#1a2330';
+    if (!def.cool && window.TrafficCars) return window.TrafficCars.paint();
     const palette = def.colors || CAR_PALETTE;
     return palette[Math.floor(Math.random() * palette.length)];
   }
@@ -8686,6 +8688,7 @@
     const roof = def.roof != null ? def.roof : (rear?.roof != null ? rear.roof : stats.roof);
     const wMul = rear?.wMul || 1;
     const color = carColorFor(def);
+    if (def.kind !== 'police') window.TrafficCars?.expect(window.TrafficCars.bodyOf(def.model, def.kind), color);
     d.traffic.push({
       z: d.z + ahead,
       x: lane + (Math.random() - 0.5) * 0.04,
@@ -12844,6 +12847,34 @@
     );
     drawCopLightBar(drawW, drawH, s, opts.alert || 'low');
     ctx.restore();
+  }
+
+  // Everyone else on the road: photographed 3D cars from traffic-cars.js. Says
+  // no until the pictures are in, and the drawn car below stands in.
+  function drawPhotoCar(car, p, d, fade) {
+    const cars = window.TrafficCars;
+    if (!cars) return false;
+    // It fades away as it slides past the camera, like the rest of the street
+    const a = fade * Math.max(0, Math.min(1, (p.relZ - 34) / 20));
+    if (a <= 0.01) return true;
+    // Which side of it shows: where it is across the view, less any bend ahead
+    const q = projectWorld(car.x, car.flyY || 0, car.z + 40, d);
+    const across = (p.x - W / 2) / p.scale;
+    const bend = q.relZ - p.relZ > 5 ? ((q.x - W / 2) / q.scale - across) / (q.relZ - p.relZ) : 0;
+    const crush = car.smashed ? Math.min(1, car.crush || 0) : 0;
+    ctx.save();
+    ctx.globalAlpha *= a;
+    const done = cars.draw(ctx, {
+      body: car.body || (car.body = cars.bodyOf(car.model, car.kind)),
+      color: car.color, x: p.x, y: p.y + (car.bob || 0) * p.scale, scale: p.scale, deep: p.relZ,
+      turn: across / p.relZ - bend - (car.smashed ? 0 : (car.yaw || 0) * 0.5),
+      light: window.NightLight ? window.NightLight.on(nightLamps, car.x, car.z, { x: d.playerX, z: d.z }) : 1,
+      lean: car.smashed ? (car.roll || 0) + (car.yaw || 0) : 0,
+      tip: car.smashed ? Math.min(0.85, (car.flyY || 0) * 0.05) : car.pitch || 0,
+      crush
+    });
+    ctx.restore();
+    return done;
   }
 
   // Rear / 3rd-person car render — smooth gradients, glass, wheels, kind-specific trim.
@@ -17079,7 +17110,8 @@
       const fly = car.flyY || 0;
       const p = projectWorld(car.x, fly, car.z, d);
       if (p.relZ < 30 || p.relZ > 1250 || p.scale < 0.05) continue;
-      const carFade = Math.max(0, Math.min(1, (1250 - p.relZ) / 280));
+      let carFade = Math.max(0, Math.min(1, (1250 - p.relZ) / 280));
+      if (car.kind !== 'police' && drawPhotoCar(car, p, d, carFade)) continue;
       ctx.save();
       ctx.globalAlpha = carFade;
       const carOpts = {
